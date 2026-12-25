@@ -21,7 +21,7 @@ function seeded(seed){
 // One locally drawn atlas. Its pixels are reusable across map seeds; each
 // landscape owns a GPU texture which is retired together with its materials.
 let nursery;
-function drawPlants(){
+export function drawPlants(){
   if(nursery)return nursery;
   const canvas=document.createElement('canvas');
   canvas.width=canvas.height=TILE*4;
@@ -50,7 +50,7 @@ function drawPlants(){
     ctx.closePath();ctx.fill();
     if(size>14)line(x,y,x+x1*.85,y+y1*.85,.9,'#ffeaaa66');
   }
-  const patina=['#384528','#4a5929','#617337','#778842','#899d4b','#a0ad53','#bdc665','#d2d37c'];
+  const patina=['#2b3921','#405229','#546433','#6a7b3b','#7f8f49','#95a355','#abba6c','#c8cc83'];
   function broad(n){
     const nodes=[];
     for(let i=0;i<14;i++){
@@ -58,7 +58,7 @@ function drawPlants(){
       const x=192+Math.cos(angle)*d,y=192+Math.sin(angle)*d*(.68+rnd()*.25);
       line(190,240,x,y,5,'#645130');
       const rad=29+rnd()*22;
-      ellipse(x+3,y+8,rad*.93,rad*.8,angle,patina[0]);
+      ellipse(x+3,y+8,rad*.75,rad*.66,angle,patina[0]);
       nodes.push([x,y,angle,rad]);
     }
     for(const [x,y,a,rad] of nodes){
@@ -71,7 +71,7 @@ function drawPlants(){
         for(let k=0;k<9;k++){
           const t=.1+k/10;
           const angle=b+(k%2?.82:-.82)+rnd()*.5;
-          const size=10+11*rnd();
+          const size=8+9*rnd();
           leaf(x+r*u*t,y+r*v*t,angle,size,patina[Math.min(7,base+Math.floor(rnd()*2.1+t*1.9))]);
         }
         leaf(x0,y0,b,12+6*rnd(),patina[base+2]);
@@ -104,7 +104,7 @@ function drawPlants(){
   // Vertically streaked bark. Forked lateral branches are drawn at their real
   // positions in space rather than embedded in a camera-facing canopy.
   tile(6,()=>{
-    ctx.fillStyle='#674532';ctx.fillRect(0,0,TILE,TILE);
+    ctx.fillStyle='#604d38';ctx.fillRect(0,0,TILE,TILE);
     for(let i=0;i<3700;i++){
       let x=rnd()*TILE,y=rnd()*TILE;
       line(x,y,x+7*rnd()-3.5,y-6-81*rnd(),.6+rnd()*4.4,

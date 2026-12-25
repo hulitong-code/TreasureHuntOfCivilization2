@@ -314,3 +314,8 @@ dialog{min-width:0;width:clamp(min(460px,92vw),58vw,670px);max-width:92vw;
 @media(max-width:340px){
   #district{padding-inline:4px;font-size:12px}
 }
+#scenery-load{
+  position:fixed;top:calc(var(--safe-t) + 16px);left:50%;transform:translateX(-50%);
+  white-space:nowrap;pointer-events:none;padding:.55em 1.15em;
+  border:1px solid #e8c98354;background:#13241fd9;color:#f1dfb0;font:13px var(--sans)
+}

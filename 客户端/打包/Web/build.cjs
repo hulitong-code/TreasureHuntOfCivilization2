@@ -73,9 +73,9 @@ async function run(){
 <link rel="icon" href="./icon.png">
 <link rel="canonical" href="https://3swordsmen.com/wenming2/">`)
   .replace('<script defer src="scene.js">','<link rel="stylesheet" href="./web.css">\n<link rel="stylesheet" href="./brand.css">\n<script defer src="brand.js"></script>\n<script defer src="scene.js">')
-  .replace('<main id="home">','<main id="home"><div class="web-brand"><a href="https://3swordsmen.com/">三剑客</a><span id="delivery">4K 模型 · 0.2.2</span><a id="river-link" href="?view=river">看渡口</a></div>')
+  .replace('<main id="home">','<main id="home"><div class="web-brand"><a href="https://3swordsmen.com/">三剑客</a><span id="delivery">4K 模型 · 0.2.3</span><a id="river-link" href="?view=village">看新村落</a></div>')
   .replace('data-cmd="exit"><span>退出游戏','data-cmd="site"><span>返回官网')
-  .replaceAll('0.2.0','0.2.2').replaceAll('夏代预览版', '夏代网页预览版');
+  .replaceAll('0.2.0','0.2.3').replaceAll('夏代预览版', '夏代网页预览版');
  write('client.js',read('client.js').replace("home:'exit'",'home:null')
   .replace("localStorage.getItem('graphics-v1')","localStorage.getItem('wmqs2-graphics')")
   .replace("localStorage.setItem('graphics-v1'", "localStorage.setItem('wmqs2-graphics'")

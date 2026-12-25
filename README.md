@@ -1,18 +1,18 @@
 # 利葛特的文明求索2
 
-[**在三剑客直接试玩**](https://3swordsmen.com/wenming2/) · [直达渡口](https://3swordsmen.com/wenming2/?view=river) · [直达秋林](https://3swordsmen.com/wenming2/?view=forest) · [画质对比与实机截图](docs/夏朝地图画质对比.md)
+[**在三剑客直接试玩**](https://3swordsmen.com/wenming2/) · [进入行军地图](https://3swordsmen.com/wenming2/?view=valley) · [柳岸人家](https://3swordsmen.com/wenming2/?view=village) · [直达秋林](https://3swordsmen.com/wenming2/?view=forest) · [画质对比与实机截图](docs/夏朝地图画质对比.md)
 
-**夏代网页预览版 0.2.2**　从[三剑客官网首页](https://3swordsmen.com/)的「文明求索2」卡片也可直接进入。网页版优先更新，离线桌面版保留 0.2.0。当前只开放夏代的渭河渡口、人物志、三维图鉴和画面设置。经营、战争与朝代交接仍在设计中。
+**夏代网页预览版 0.2.3**　从[三剑客官网首页](https://3swordsmen.com/)的「文明求索2」卡片也可直接进入。网页版优先更新，离线桌面版保留 0.2.0。当前只开放夏代的渭河渡口、人物志、三维图鉴和画面设置。经营、战争与朝代交接仍在设计中。
 
-网页版统一加载原版模型。点主菜单右上角「看渡口」，观察船边的涟漪和栈桥倒影。向右切换一次进入「秋林深处」，可拖动镜头查看分层树冠和林下的阴影。点「返回行军」可俯瞰整个渡口。
+主菜单右上角选「看新村落」，从水面望向苇湾。沿岸可见垂柳、晒网架和陶罐。点击左右箭头，可近看[茅顶农舍](https://3swordsmen.com/wenming2/?view=farm)、[织棚](https://3swordsmen.com/wenming2/?view=loom)和[望楼](https://3swordsmen.com/wenming2/?view=watch)。点「返回行军」可俯瞰渡口。
 
-![泊舟听水，木栈桥和独木舟的实时倒影](docs/screenshots/web22-river.png)
+![柳岸人家，织棚、栈桥与垂柳](docs/screenshots/web23-village.png)
 
 ## 在渭河渡口试一次行军
 
-从主界面进入「河谷行军」。初次打开使用种子「河洛」。选中河卫，点击对岸一处空地，观察他们如何绕开深水、从浅滩渡河。再派勘河人进山，两支队伍会同时移动。每支队伍有自己的行动力圆环，途中可以改道，体力不足时会自动休整。
+从主界面进入「河谷行军」。初次打开使用种子「河洛」。地图默认不选中队伍。左键选中河卫，再左键点击对岸空地，观察他们如何绕开深水、从浅滩渡河。右键取消选择，鼠标恢复箭头，河卫继续赶路。再派勘河人进山，两支队伍会同时移动。每支队伍有自己的行动力圆环，途中可以改道，体力不足时会自动休整。
 
-![夏代河谷与行军路线](docs/screenshots/web22-march.png)
+![夏代河谷与行军路线](docs/screenshots/web23-march.png)
 
 夏朝地图使用 120 × 80 的地形采样范围。地图连续显示，行军可以落在任意可通行的位置。「随机」重绘河流、山林、浅滩和聚落位置。输入相同种子可以重现同一张地图。
 
@@ -24,7 +24,7 @@
 | --- | --- |
 | ![丹霞赤壁](docs/screenshots/web-red.png) | ![河卫与旗手](docs/screenshots/web-guard.png) |
 
-![秋林深处](docs/screenshots/web22-forest.png)
+![秋林深处](docs/screenshots/web23-forest.png)
 
 ## 夏代人物志
 

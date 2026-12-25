@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {valleyLight} from './lighting.js';
 import {generateValley} from './valley.js';
 import {createMarch} from './march.js';
 import {buildLandscape,palette,topography} from './landscape.js';
@@ -18,7 +19,7 @@ function createWorld(){
  const web=!!document.documentElement.dataset.models;
  root.innerHTML=`
   <canvas id="valley" aria-label="河谷地形"></canvas>
-  <canvas id="orders" aria-label="点选队伍，点击地面行军，拖动平移，滚轮缩放" tabindex="0"></canvas>
+  <canvas id="orders" aria-label="左键选队，左键点地行军，右键取消选择，拖动平移，滚轮缩放" tabindex="0"></canvas>
   <div class="w-vignette"></div>
   <div class="w-ribbon">
     <button data-cmd="home" class="w-return" title="返回主界面">‹ <span>主界面</span></button>
@@ -34,6 +35,7 @@ function createWorld(){
     <button data-cmd="pause" title="暂停菜单 · Esc">菜单</button>
   </div>
   <div class="w-vista" hidden>
+   ${web?'<small id="scenery-load" hidden></small>':''}
    <button id="returnOrders">‹ 返回行军</button>
    <button id="previousSpot" aria-label="上一景">‹</button><b id="spot"></b><button id="nextSpot" aria-label="下一景">›</button>
    <span>拖动环视　滚轮缩放　V 返回</span>
@@ -54,7 +56,7 @@ function createWorld(){
   </div>
   <div class="w-panel">
    <div id="squads"></div>
-   <div class="w-hint"><span>点地行军 · 拖动平移 · 滚轮缩放</span><span id="orderHelp">圆环显示剩余行动力</span></div>
+    <div class="w-hint"><span>左键选队与行军 · 右键取消选择</span><span id="orderHelp">圆环显示剩余行动力</span></div>
   </div>
   <div class="w-clock"><output id="time">00:00</output><button id="halt" title="停止所选队伍 · X">驻足</button><button id="hold" title="暂停或继续 · 空格">暂停</button></div>`;
  const $=id=>root.querySelector('#'+id), surface=$('orders'), pen=surface.getContext('2d');
@@ -62,10 +64,7 @@ function createWorld(){
  const renderer=new T.WebGLRenderer({canvas:$('valley'),antialias:true,powerPreference:'high-performance'});
  const scene=new T.Scene(),camera=new T.OrthographicCamera(-1,1,1,-1,.05,180);
  scene.background=new T.Color(0x627a6f);
- const light=new T.DirectionalLight(0xffedcc,2.93);
- light.shadow.bias=-.00015;light.shadow.normalBias=.012;
- renderer.shadowMap.type=T.PCFSoftShadowMap;
- scene.add(new T.HemisphereLight(0xc3deff,0xedd4ae,1.26),light,light.target);
+ const lighting=valleyLight(renderer,scene),light=lighting.key;
  const models=dyes.map((d,i)=>buildCompany(i,d));
  scene.add(...models);
  let config, data, land, sample, march, roads,selected, guide, dragging,hover,preview, noticeTimer;
@@ -83,7 +82,7 @@ function createWorld(){
    surface.focus({preventScroll:true});
   };
   $('see-mountain').onclick=()=>sightseeing(true,-1);
-  $('see-squad').onclick=()=>sightseeing(true,selected.id,true);
+  $('see-squad').onclick=()=>sightseeing(true,selected?.id??0,true);
  }
  const lens=new T.PerspectiveCamera(34,1,.03,150);
  camera.layers.enable(1);lens.layers.enable(1);
@@ -98,7 +97,7 @@ function createWorld(){
   lens.lookAt(at.x,y,at.z);
   // 竖屏镜头离主体更远，远雾需要在可见地形块的尽头之前合拢。
   const haze=clamp((lens.aspect-.55)/.9,0,1);
-  scene.fog=new T.Fog(0xdfdfc9,range*1.02,range*(1.52+.66*haze));
+  scene.fog=new T.Fog(0xc5d2d1,range*1.09,range*(1.52+.66*haze));
   scene.background.copy(scene.fog.color);
  }
  function peakTitle(){
@@ -125,12 +124,20 @@ function createWorld(){
    {...near('field'),name:'河畔秋收',yaw:.29,pitch:.54,raise:.25,size:4.8},
    ...(web?[
     {...bay,name:'泊舟听水',shift:2.12*direction,yaw:1.12*direction,pitch:.44,raise:.12,size:Math.max(4.1,2.82*w/h)},
-    {...grove,name:'秋林深处',yaw:open?Math.atan2(open.x-grove.x,open.z-grove.z):.62,pitch:.51,raise:.55,size:Math.max(4.2,2.85*w/h)}
+    {...grove,name:'秋林深处',yaw:open?Math.atan2(open.x-grove.x,open.z-grove.z):.62,pitch:.51,raise:.55,size:Math.max(4.2,2.85*w/h)},
+    {...bay,name:'柳岸人家',view:'village',shift:.56*direction,yaw:1.47*direction,pitch:.5,raise:.33,size:Math.max(5.4,4.28*w/h)},
+    ...(land.farmstead?[{...land.farmstead,name:'苇湾农舍',view:'farm',yaw:land.farmstead.angle+.42,pitch:.44,raise:.28,size:Math.max(2.91,1.78*w/h)}]:[]),
+    ...(land.weavery?[{...land.weavery,name:'村落织棚',view:'loom',yaw:land.weavery.angle-.48,pitch:.45,raise:.29,size:Math.max(3.06,1.89*w/h)}]:[]),
+    ...(land.watch?[{...land.watch,name:'高岸望楼',view:'watch',yaw:land.watch.angle+2.19,pitch:.49,raise:.59,size:Math.max(3.12,2.37*w/h)}]:[])
    ]:[]),
-   ...(land.council?[{x:land.council.x,z:land.council.z,name:'议事大屋',yaw:land.council.angle+.37,
+   ...(land.council?[{x:land.council.x,z:land.council.z,name:'议事大屋',view:'hall',yaw:land.council.angle+.37,
      pitch:.46,raise:.54,size:Math.max(3.3,w/h*2.84)}]:[]),
    {...peak,name:'北麓山林',peak:web,yaw:-.36,pitch:.51,raise:.71,size:Math.max(6.3,4.27*w/h)}
   ];
+  if(typeof index==='string'){
+   const found=spots.findIndex(p=>p.view===index);
+   index=found>=0?found:0;
+  }
   vista.index=(index+spots.length)%spots.length;
   const at=spots[vista.index];at.x+=at.shift||0;
   if(at.unit)at.yaw=land.portraitYaw(at.unit,models[at.unit.id].rotation.y);
@@ -154,7 +161,7 @@ function createWorld(){
   }
  }
  $('look').onclick=()=>sightseeing(true);$('returnOrders').onclick=()=>sightseeing(false);
- if(web)window.openScenery=view=>sightseeing(true,({river:5,forest:6,ford:3,dock:0})[view]??0);
+ if(web)window.openScenery=view=>sightseeing(true,({river:5,forest:6,ford:3,dock:0})[view]??view);
  $('previousSpot').onclick=()=>visit(vista.index-1);$('nextSpot').onclick=()=>visit(vista.index+1);
  let running=false,covered=false,paused=false,mist=false, follow=false;
  let w,h,ratio,cx,cz,span,px,depth,xMax,zMax;
@@ -188,13 +195,11 @@ function createWorld(){
   renderer.setSize(w,h,false);rangeKey='';if(span)frameView();
  }
  function frameView(){
-  span=vista?clamp(span,vista.at.unit?Math.max(.97,w/h*.78):3.2,Math.max(10.4,w/h*4.5)):clamp(span,4.5,Math.min(45,39*w/h));px=w/span;depth=h/(S*px);
+  span=vista?clamp(span,vista.at.unit?Math.max(.97,w/h*.78):vista.at.view?2.1:3.2,Math.max(10.4,w/h*4.5)):clamp(span,4.5,Math.min(45,39*w/h));px=w/span;depth=h/(S*px);
   cx=clamp(cx,span*.5+.1,xMax-span*.5-.1);
   cz=clamp(cz,depth*.5+.1,zMax-depth*.5-.1);
   const r=Math.max(span,depth)*(vista?1.14:.68)+2;
-  Object.assign(light.shadow.camera,{left:-r,right:r,top:r,bottom:-r,near:.1,far:130});
-  light.shadow.camera.updateProjectionMatrix();
-  light.position.set(cx-31,40,cz+18);light.target.position.set(cx,0,cz);
+  lighting.frame(cx,cz,r);
   const b=h/(2*px);
   Object.assign(camera,{left:-span/2,right:span/2,top:b,bottom:-b});
   camera.position.set(cx,92*S,cz+92*C);camera.lookAt(cx,0,cz);camera.updateProjectionMatrix();
@@ -227,9 +232,17 @@ function createWorld(){
   cx+=at.x-after.x;cz+=at.z-after.z;follow=false;frameView();
  }
  function select(i,locate=false){
-  selected=march.units[i];rangeKey='';preview=null;hoverTime=0;
+  selected=march.units[i]??null;rangeKey='';preview=hover=null;hoverTime=0;
   cards.forEach(({el},j)=>el.setAttribute('aria-pressed',String(i===j)));
-  follow=locate;
+  follow=!!selected&&locate;
+  surface.style.cursor=selected?'crosshair':'default';
+  $('find').disabled=!selected;
+  $('halt').disabled=selected?.goal==null;
+  setText($('terrain'),'');
+  if(!selected){
+   setText($('orderHelp'),'请选择队伍　·　拖动平移，滚轮缩放');
+   return;
+  }
   if(locate){endGuide();center(selected)}
   $('orderHelp').textContent='行动力 '+selected.max+'　·　点选队伍可跟随';
  }
@@ -243,7 +256,7 @@ function createWorld(){
   $('seed').value=seed;
   setText($('district'),'渭河渡口');
   models.forEach(m=>m.rotation.y=.54);
-  select(0);overview();drawAtlas();pause(false);
+  select(null);overview();drawAtlas();pause(false);
   try{localStorage.setItem('valley-v2',JSON.stringify({seed}))}catch{}
  }
  function regen(seed){
@@ -307,7 +320,8 @@ function createWorld(){
  const layer=document.createElement('canvas'), ink=layer.getContext('2d');
  const brush=document.createElement('canvas'), mask=brush.getContext('2d');
  function area(){
-  const stamp=[selected.id,Math.round(selected.ap*6),selected.cell,cx,cz,span,w,h,mist,guide?.index,guide?.person.id,march.seen.size].join('|');
+  if(!selected&&(!mist||guide))return;
+  const stamp=[selected?.id,selected&&Math.round(selected.ap*6),selected?.cell,cx,cz,span,w,h,mist,guide?.index,guide?.person.id,march.seen.size].join('|');
   if(rangeKey!==stamp){
    const W=layer.width=brush.width=Math.ceil(w*.5), H=layer.height=brush.height=Math.ceil(h*.5);
    function mark(index){
@@ -321,11 +335,13 @@ function createWorld(){
     ink.globalCompositeOperation='destination-out';ink.filter='blur('+Math.max(3,px*.17)+'px)';
     ink.drawImage(brush,0,0);ink.globalCompositeOperation='source-over';mask.clearRect(0,0,W,H);
    }
-   mask.fillStyle=tones[selected.id];
-   for(const i of march.range(selected).keys())mark(i);
-   ink.filter='blur('+Math.max(3,px*.21)+'px)';ink.globalAlpha=.09;ink.drawImage(brush,0,0);
+   if(selected){
+    mask.fillStyle=tones[selected.id];
+    for(const i of march.range(selected).keys())mark(i);
+    ink.filter='blur('+Math.max(3,px*.21)+'px)';ink.globalAlpha=.09;ink.drawImage(brush,0,0);
+   }
    // 一条柔和的高亮线标出单次补给的大致范围，不显示底层寻路样本。
-   if(!guide){
+   if(selected&&!guide){
     mask.globalCompositeOperation='source-in';
     mask.fillStyle='#fff3be';mask.fillRect(0,0,W,H);
     mask.globalCompositeOperation='destination-out';
@@ -413,7 +429,7 @@ function createWorld(){
   }
   const clock=Math.floor(time),pad=v=>String(v).padStart(2,'0');
   setText($('time'),pad(Math.floor(clock/60))+':'+pad(clock%60));
-  $('halt').disabled=selected.goal===null;
+  $('halt').disabled=selected?.goal==null;
   inset();
  }
  function identify(pt){
@@ -425,7 +441,7 @@ function createWorld(){
   return found;
  }
  function inspect(){
-  preview=null;surface.style.cursor=dragging?'grabbing':'crosshair';
+  preview=null;surface.style.cursor=dragging?'grabbing':selected?'crosshair':'default';
   if(!hover||dragging){setText($('terrain'),'');return}
   const unit=identify(hover);
   if(unit){
@@ -434,15 +450,17 @@ function createWorld(){
   }
   const at=unproject(hover.x,hover.y),index=march.pick(at.x,at.z),c=data.cells[index];
   if(!c){setText($('terrain'),'地图边界');return}
-  preview=march.route(selected,at);
   const where=ridges?.has(index)?mountainTypes[ridges.get(index)].label:kinds[c.kind];
   const location=[c.site||where,c.resource,roads.has(index)?'旧路':''].filter(Boolean).join(' · ');
+  if(!selected){setText($('terrain'),location);return}
+  preview=march.route(selected,at);
   const cost=preview.ok?'预计消耗 '+preview.cost.toFixed(1)+(preview.cost>selected.ap?'　途中休整':''):preview.reason;
   setText($('terrain'),location+'　'+cost);
  }
- function order(pt,force=false){
+ function order(pt){
   const unit=identify(pt);
-  if(unit&&!force){select(unit.id);return}
+  if(unit){select(unit.id);return}
+  if(!selected)return;
   const plan=march.go(selected,unproject(pt.x,pt.y));
   if(!plan.ok){notice(plan.reason);return}
   endGuide();preview=null;
@@ -466,15 +484,20 @@ function createWorld(){
    }
    const breadth=span*Math.max(1.95,1.8*h/w);
    land.update(cx,cz,breadth,breadth,vista.clock,config.aniso);
+   if(web){
+    const message=$('scenery-load');
+    message.hidden=!land.loading;
+    if(land.loading)setText(message,'正在载入近景 · 剩余 '+land.loading+' 件');
+   }
    land.reflect(renderer,lens,config.quality);
-   renderer.render(scene,lens);return;
+   lighting.draw(lens,config.quality,vista.clock);return;
   }
   if(!paused){march.tick(dt);time+=dt}
   if(keys.size){
    follow=false;
    const down=k=>Number(keys.has(k));
    cx+=(down('d')-down('a'))*span*dt*.52;cz+=(down('s')-down('w'))*span*dt*.52;frameView();
-  }else if(follow&&(selected.x!==cx||selected.z!==cz))center(selected);
+  }else if(follow&&selected&&(selected.x!==cx||selected.z!==cz))center(selected);
   if(now-hoverTime>105||!hoverTime){inspect();hoverTime=now}
   land.update(cx,cz,span,depth,time,config.aniso);
   for(const u of march.units){
@@ -483,7 +506,7 @@ function createWorld(){
    m.userData.walk(time,u.moving,span,ground,selected===u);
   }
   land.reflect(renderer,camera,config.quality);
-  renderer.render(scene,camera);paint();
+  lighting.draw(camera,config.quality,time);paint();
  }
  const point=e=>({x:e.clientX,y:e.clientY});
  const touches=new Map();
@@ -493,6 +516,12 @@ function createWorld(){
   return Math.hypot(a.x-b.x,a.y-b.y);
  }
  surface.onpointerdown=e=>{
+  if(e.button===2||(e.pointerType==='mouse'&&e.ctrlKey)){
+   e.preventDefault();dragging=null;
+   if(!vista)select(null);
+   return;
+  }
+  if(e.button!==0)return;
   surface.focus({preventScroll:true});surface.setPointerCapture(e.pointerId);
   if(e.pointerType==='touch'){
    touches.set(e.pointerId,point(e));
@@ -522,21 +551,26 @@ function createWorld(){
  };
  surface.onpointerup=e=>{
   touches.delete(e.pointerId);
-  if(!vista&&dragging&&!dragging.moved)order(point(e),e.button===2);
+  if(!vista&&e.button===0&&dragging&&!dragging.moved)order(point(e));
   dragging=null;hoverTime=0;
  };
  surface.onlostpointercapture=e=>{dragging=null;touches.delete(e.pointerId)};
  surface.onpointerleave=()=>{hover=null;hoverTime=0};
- surface.oncontextmenu=e=>e.preventDefault();
+ root.oncontextmenu=e=>{
+  if(e.target.closest('input,select'))return;
+  e.preventDefault();
+  if(!vista&&selected){dragging=null;select(null)}
+ };
  surface.onwheel=e=>{e.preventDefault();zoom(Math.exp(clamp(e.deltaY,-150,150)*.0019),e.clientX,e.clientY)};
  chart.onpointerdown=e=>{
+  if(e.button!==0||(e.pointerType==='mouse'&&e.ctrlKey))return;
   const box=chart.getBoundingClientRect();follow=false;
   center({x:(e.clientX-box.left)*xMax/box.width,z:(e.clientY-box.top)*zMax/box.height});
  };
  $('near').onclick=()=>zoom(.76);$('far').onclick=()=>zoom(1/.76);
- $('find').onclick=()=>select(selected.id,true);$('gather').onclick=()=>{endGuide();overview()};
+ $('find').onclick=()=>{if(selected)select(selected.id,true)};$('gather').onclick=()=>{endGuide();overview()};
  $('hold').onclick=()=>pause(!paused);
- $('halt').onclick=()=>{march.stop(selected);setText($('orderHelp'),selected.name+' · 原地恢复行动力')};
+ $('halt').onclick=()=>{if(selected){march.stop(selected);setText($('orderHelp'),selected.name+' · 原地恢复行动力')}};
  $('nextClue').onclick=nextGuide;$('endClue').onclick=endGuide;
  $('mist').onclick=()=>{
   mist=!mist;$('mist').setAttribute('aria-pressed',String(mist));
@@ -576,7 +610,7 @@ function createWorld(){
    surface.focus({preventScroll:true});
    cancelAnimationFrame(raf);raf=requestAnimationFrame(animate);
   },
-  settings,leave(){if(vista)sightseeing(false);running=false;resetInput();cancelAnimationFrame(raf)},
+  settings,leave(){if(vista)sightseeing(false);running=false;resetInput();lighting.release();cancelAnimationFrame(raf)},
   suspend(flag){covered=flag;resetInput()}
  };
 }

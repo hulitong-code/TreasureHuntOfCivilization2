@@ -4,7 +4,7 @@
  *   node 客户端/源码/pack-models.cjs cliff oak      # 仅处理指定模型
  *   node 客户端/源码/pack-models.cjs --nature       # 仅处理十件自然资产
  *   node 客户端/源码/pack-models.cjs --buildings    # 仅处理四件建筑
- *   node 客户端/源码/pack-models.cjs --web          # 为网页版编码五支队伍与议事大屋
+ *   node 客户端/源码/pack-models.cjs --web          # 网页专用的人物、院舍与林木
  *   node 客户端/源码/pack-models.cjs --check         # 核对全部原件和运行文件，不写入
  *   node 客户端/源码/pack-models.cjs --force         # 从原件重新编码自然资产和建筑
  */
@@ -18,7 +18,10 @@ const NATURE = ['cliff','bank','oak','pine','reed','millet','canoe','landing','o
 const BUILDINGS = ['cottage','granary','kiln','tower'];
 const web=process.argv.slice(2).includes('--web');
 const IDS = web ? require('../打包/Web/models.cjs').extras : [...ARCHIVED,...NATURE,...BUILDINGS];
-const SOURCE = path.resolve(__dirname, web?'../../发布/模型原件-网页0.2.1':'../../发布/模型原件-0.2.0');
+function sourceDirectory(id) {
+  const version=web?(require('../打包/Web/models.cjs').grove.includes(id)?'网页0.2.3':'网页0.2.1'):'0.2.0';
+  return path.resolve(__dirname,'../../发布/模型原件-'+version);
+}
 const OUTPUT = path.resolve(__dirname, web?'../打包/Web/assets':'../app/assets');
 const MIB = 1024 * 1024;
 const align = n => Math.ceil(n/4)*4;
@@ -133,7 +136,7 @@ async function verify(source,output,roles) {
 }
 
 async function pack(id,{check,force}) {
-  const src=path.join(SOURCE,id+'.glb'),dst=path.join(OUTPUT,id+'.glb');
+  const src=path.join(sourceDirectory(id),id+'.glb'),dst=path.join(OUTPUT,id+'.glb');
   if(!fs.existsSync(src)) {
     if(check)throw new Error('缺少原件');
     console.log(id,'等待原件');

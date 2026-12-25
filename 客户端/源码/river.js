@@ -155,7 +155,7 @@ export function createRiver(){
     }
 
     // 迎光的碎金集中在短小的波峰，远景仅留下较粗的波面起伏。
-    vec3 halfWay=normalize(eye+normalize(vec3(-.68,.97,.36)));
+    vec3 halfWay=normalize(eye+normalize(vec3(-36.,35.,17.)));
     float alignment=dot(slope,normalize(halfWay.xz+vec2(.001)));
     float glint=alignment+.31*(high-.5);
     float light=smoothstep(.26,.84,glint);

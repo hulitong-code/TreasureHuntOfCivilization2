@@ -1,11 +1,31 @@
 import {readModel} from './assets.js';
+import {canopyDetail} from './canopy.js';
 import * as T from 'three';
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
 
-// 近处使用 Meshy 原网格。远景保留分区内的林带、芦苇、田垄和碎岩。
-const sizes={cliff:8,outcrop:8,bank:9,reed:9,oak:6,pine:8,willow:4,millet:7,canoe:2,landing:1,cottage:8,tower:2,kiln:2,granary:2,council:1};
-const buildings=new Set(['council','tower','cottage','kiln','granary']);
-const trees=new Set(['oak','pine','willow','reed','millet']);
+// 网页近景使用 Tripo 和 Meshy 模型，远处共用程序林带和院舍。
+const sizes={cliff:8,outcrop:8,bank:9,reed:9,oak:6,pine:8,willow:4,millet:7,canoe:2,landing:1,cottage:8,tower:2,kiln:2,granary:2,council:1,
+ farmstead:4,weavery:3,watchhut:1,waterwillow:4,elm:5,ridgepine:6};
+const buildings=new Set(['council','tower','cottage','kiln','granary','farmstead','weavery','watchhut']);
+const woodland=new Set(['waterwillow','elm','ridgepine']);
+const trees=new Set(['oak','pine','willow','reed','millet',...woodland]);
+const variants={willow:'waterwillow',oak:'elm',pine:'ridgepine'};
+const wind={value:0};
+// 以树脚为固定端，叶尖随风轻摆。阴影与水上倒影共用同一形变。
+function groveWind(shader){
+ shader.uniforms.breeze=wind;
+ shader.vertexShader='uniform float breeze; attribute vec3 branch;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+  #include <begin_vertex>
+  vec3 anchor=instanceMatrix[3].xyz;
+  float phase=dot(anchor.xz,vec2(1.46,.74))+breeze*1.67;
+  float tip=smoothstep(.15,1.,branch.y);
+  float flutter=dot(branch,vec3(6.,8.,3.))+breeze*3.24;
+  transformed.x+=branch.z*(.013*tip*sin(phase)+.005*sin(flutter));
+  transformed.z+=branch.z*.006*tip*cos(phase+.31*flutter);
+ `);
+}
+const windDepth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking});
+windDepth.onBeforeCompile=groveWind;
 const dock=new Set(['canoe','landing']);
 const cache=new Map();
 const loader=new GLTFLoader();
@@ -31,14 +51,70 @@ async function load(id,res){
  const size=bounds.getSize(new T.Vector3()),center=bounds.getCenter(new T.Vector3());
  const scale=1/(trees.has(id)?size.y:Math.max(size.x,size.z));
  const origin=new T.Matrix4().makeTranslation(-center.x,-bounds.min.y,-center.z);
- const frame=new T.Matrix4().makeRotationY(dock.has(id)&&size.z>size.x?Math.PI/2:0);
+ // 各模型的正面与原点不同，统一将门、台阶和塔梯转向院门。
+ const front={farmstead:Math.PI,weavery:Math.PI,watchhut:-Math.PI/2};
+ const frame=new T.Matrix4().makeRotationY(front[id]??(dock.has(id)&&size.z>size.x?Math.PI/2:0));
  frame.scale(new T.Vector3(scale,scale*(id==='cliff'?1.15:1),scale));frame.multiply(origin);
  const parts=[],maps=new Set();
  scene.traverse(node=>{
   if(!node.isMesh)return;
   const {geometry,material}=node;
   for(const v of Object.values(material))if(v?.isTexture)maps.add(v);
-  parts.push({geometry,material,frame:frame.clone().multiply(node.matrixWorld)});
+  const local=frame.clone().multiply(node.matrixWorld);
+  if(woodland.has(id)){
+   const pos=geometry.attributes.position,weight=new Float32Array(pos.count*3);
+   const pt=new T.Vector3(),worldScale=new T.Vector3().setFromMatrixScale(local);
+   for(let i=0;i<pos.count;i++){
+    pt.fromBufferAttribute(pos,i).applyMatrix4(local);
+    weight[3*i]=pt.x+pt.z;weight[3*i+1]=pt.y;
+    weight[3*i+2]=Math.min(1,pt.y*pt.y+Math.hypot(pt.x,pt.z)*.6)/worldScale.x;
+   }
+   geometry.setAttribute('branch',new T.BufferAttribute(weight,3));
+   material.onBeforeCompile=groveWind;
+   if(id==='ridgepine'){
+    // 校正原模型过红的松皮和偏青蓝的松针，保留底色明暗及法线细节。
+    material.onBeforeCompile=shader=>{
+     groveWind(shader);
+     shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+      #include <map_fragment>
+      vec3 albedo=diffuseColor.rgb;
+      float bark=smoothstep(.004,.035,albedo.r-albedo.g);
+      float tone=dot(albedo,vec3(.32,.53,.15));
+      vec3 twig=vec3(1.35,.77,.47)*(tone+.018);
+      vec3 needle=mix(vec3(.26,.62,.43),vec3(.65,.78,.39),smoothstep(.03,.29,tone))*tone;
+      diffuseColor.rgb=mix(needle,twig,bark);
+     `);
+    };
+   }
+   if(id==='waterwillow'){
+    material.onBeforeCompile=shader=>{
+     groveWind(shader);
+     shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+      #include <map_fragment>
+      vec3 leaf=diffuseColor.rgb;
+      float verdant=smoothstep(-.026,.012,leaf.g-leaf.r);
+      diffuseColor.rgb=mix(leaf,leaf*vec3(.91,1.13,.66)+vec3(.006,.014,.001),verdant);
+     `);
+    };
+   }
+   const detail=canopyDetail(id,geometry,material,local,groveWind);
+   if(detail)parts.push(detail);
+  }
+  if(buildings.has(id)||woodland.has(id)){
+   material.metalness=0;
+   if(material.normalMap)material.normalScale.multiplyScalar(1.16);
+  }
+  if(id==='farmstead'||id==='watchhut'||id==='weavery'){
+   material.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+     #include <map_fragment>
+     vec3 straw=diffuseColor.rgb;
+     float dry=smoothstep(.064,.34,straw.r-straw.b)*smoothstep(.032,.18,straw.g);
+     diffuseColor.rgb=mix(straw,.71*straw+vec3(.012,.024,.043),dry);
+    `);
+   };
+  }
+  parts.push({geometry,material,frame:local});
  });
  // “极致”保留4K。普通视距限制小物件显存用量，场景切换时复用纹理。
  const images=new Map();
@@ -68,17 +144,18 @@ function request(id,res){
    if(cache.get(id)===entry)entry.asset=asset;
    else release(asset);
   }
-  catch{console.warn('地貌模型载入失败，保留远景细节',id)}
+  catch{entry.failed=true;console.warn('地貌模型载入失败，保留远景细节',id)}
  });
  pump();
  return entry;
 }
 
 export function createScenery(scene){
+ const web=!!document.documentElement.dataset.models;
  const batches=new Map();
  const matrix=new T.Matrix4(),rot=new T.Quaternion(),v=new T.Vector3(),s=new T.Vector3(),tmp=new T.Matrix4();
  const up=new T.Vector3(0,1,0),color=new T.Color();
- let last='',missing=false,visible,ordered;
+ let last='',missing=false,visible,ordered,loading=0;
  function clear(batch){for(const mesh of batch.meshes){mesh.removeFromParent();mesh.dispose()}}
  function render(id,points,time){
   const batch=batches.get(id);
@@ -100,8 +177,10 @@ export function createScenery(scene){
   }
  }
  return {
+  get loading(){return loading},
   invalidate(){last=''},
   update(patches,cx,cz,w,h,time,aniso){
+   wind.value=time;
    const res=document.documentElement.dataset.models==='4k'||aniso>=16?4096:aniso>=8?2048:1024;
    const key=[res,cx,cz,w,h].join('-');
    if(key!==last){
@@ -111,7 +190,8 @@ export function createScenery(scene){
      if(w>31&&!dock.has(p.id)&&!buildings.has(p.id))continue;
      if(w>18&&p.id==='millet')continue;
      if(Math.abs(p.x-cx)>w*.5+p.r||Math.abs(p.z-cz)>h*.5+p.r+.8)continue;
-     (visible[p.id]??=[]).push(p);
+     const id=web?(p.variant||variants[p.id]||p.id):p.id;
+     (visible[id]??=[]).push(p);
     }
     const priority=p=>Math.hypot(cx-p.x,cz-p.z)/p.r;
     ordered=Object.entries(visible);
@@ -119,22 +199,23 @@ export function createScenery(scene){
      points.sort((a,b)=>priority(a)-priority(b));
      points.length=Math.min(points.length,Math.ceil(sizes[id]*(aniso<=2&&!buildings.has(id)?.45:1)));
     }
-    const rank=([id,points])=>dock.has(id)?-1:priority(points[0]);
+    const rank=([id,points])=>dock.has(id)?-.5:priority(points[0])*(buildings.has(id)||woodland.has(id)?.54:1);
     ordered.sort((a,b)=>rank(a)-rank(b));
     for(const id of batches.keys())if(!visible[id])render(id,[],time);
    }
    if(missing){
-    missing=false;
+    missing=false;loading=0;
     for(const [id,points] of ordered){
      const current=batches.get(id);
      const entry=request(id,res);
      if(current&&entry!==current.entry){clear(current);batches.delete(id)}
      const asset=entry.asset;
-     if(!asset){missing=true;continue}
+     if(!asset){if(!entry.failed){missing=true;loading++}continue}
      if(!batches.has(id)){
-      const meshes=asset.parts.map(({geometry,material})=>{
+      const meshes=asset.parts.map(({geometry,material,detail})=>{
        const m=new T.InstancedMesh(geometry,material,sizes[id]);
-       m.name='河谷 · '+id;m.castShadow=m.receiveShadow=true;m.frustumCulled=false;
+       if(woodland.has(id)&&!detail)m.customDepthMaterial=windDepth;
+       m.name='河谷 · '+id;m.castShadow=!detail;m.receiveShadow=true;m.frustumCulled=false;
        scene.add(m);return m;
       });
       batches.set(id,{meshes,asset,entry});

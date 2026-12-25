@@ -173,8 +173,31 @@ export function buildLandscape(data,scene,sample,pick,units=[],ridges=null){
  homestead('高岸','granary',1.16);homestead('石滩','kiln',1.03);
  homestead('苇湾','cottage',1.06);homestead('高岸','tower',.8);
  for(const name of ['石滩','高岸','苇湾','石滩','高岸'])homestead(name,'cottage',.79+siteRand()*.24);
+ // 保留原来选址与碰撞范围。渡口两侧优先布置纺织棚和农舍，另保留土屋。
+ const homes=lots.filter(p=>p.id==='cottage').sort((a,b)=>
+   Math.hypot(a.x-bay.x,a.z-bay.z)-Math.hypot(b.x-bay.x,b.z-bay.z));
+ const watch=lots.find(p=>p.id==='tower');
+ if(web){
+  const styles=['farmstead','weavery','cottage','farmstead','weavery','farmstead'];
+  homes.forEach((p,i)=>p.variant=styles[i]);
+  if(watch)watch.variant='watchhut';
+ }
+ // 只在靠近水面的坚实河岸栽柳，不遮挡队伍、渔网、屋舍和码头。
+ function bankTree(){
+  for(const distance of [-2.06,1.63,-2.47,2.82,-2.91,3.22]){
+   const z=bay.z+distance;
+   let d=.25;
+   while(d<3.5&&sample(bay.x+upstream*d,z)>.124)d+=.04;
+   const x=bay.x+upstream*d,y=sample(x,z);
+   if(d>=3.5||y<.075||busy(x,z)||cells[pick(x,z)]?.kind==='ford')continue;
+   if(lots.some(p=>Math.hypot(x-p.x,z-p.z)<p.clearance+.42))continue;
+   if(roadPoints.some(p=>Math.hypot(x-p.x,z-p.z)<.39))continue;
+   return {id:'willow',x,z,y:y-.035,r:1.32,value:.96,angle:.72*upstream};
+  }
+ }
  const yards=courtyards(lots,sample,scene,centers);
  const pads=[...lots,...centers.map(({x,z})=>({x,z,clearance:1.21}))];
+ const willow=web&&bankTree();
  function occupiedYard(x,z){
   return pads.some(b=>Math.abs(b.x-x)<b.clearance&&
     (b.x-x)**2+(b.z-z)**2<b.clearance*b.clearance);
@@ -209,6 +232,7 @@ export function buildLandscape(data,scene,sample,pick,units=[],ridges=null){
   const batches={},plants=[],grass=[],crops=[],peaks=ridgeGeometry(T);
   const objects=group.userData.objects=lots.filter(p=>p.x>=x0&&p.x<x0+edge&&p.z>=z0&&p.z<z0+edge);
   const prop=(id,x,z,r,angle,y,value=.93+rand()*.15)=>objects.push({id,x,z,r,angle,y,value});
+  if(willow&&willow.x>=x0&&willow.x<x0+edge&&willow.z>=z0&&willow.z<z0+edge)objects.push(willow);
   if(bay.x>=x0&&bay.x<x0+edge&&bay.z>=z0&&bay.z<z0+edge&&shoreline){
    const dock=bay.x+upstream*(shoreline+.44);
    prop('landing',dock+upstream*.45,bay.z-.04,1.29,upstream===1?.15:Math.PI+.15,-.16,1);
@@ -254,7 +278,10 @@ export function buildLandscape(data,scene,sample,pick,units=[],ridges=null){
       }
       if(rand()>.38)prop('bank',ax,az,.61+rand()*.82,turn+rand()*.55,.002-.082*rand());
       prop('reed',ax+.24*sign,az+.23,.34+rand()*.32,rand()*6,.005);
-      if(!busy(x,z)&&!roadsSet.has(c.i)&&kind!=='field'&&rand()>.44)prop('willow',x,z,1.04+rand()*.41,rand()*6,sample(x,z)-.07);
+      if(!busy(x,z)&&!roadsSet.has(c.i)&&kind!=='field'&&rand()>.44){
+       const r=1.04+rand()*.41,angle=rand()*6,value=.93+rand()*.15;
+       if(!willow||Math.hypot(x-willow.x,z-willow.z)>1.32)prop('willow',x,z,r,angle,sample(x,z)-.07,value);
+      }
      }
     }
     let count=kind==='forest'?17:kind==='hill'?7:kind==='plain'&&!roadsSet.has(c.i)&&rand()>.57?3:0;
@@ -417,6 +444,8 @@ export function buildLandscape(data,scene,sample,pick,units=[],ridges=null){
  }
  return {
   council:lots.find(p=>p.id==='council'),
+  farmstead:homes[0],weavery:homes[1],watch,willow,
+  get loading(){return nature.loading},
   reflect(renderer,camera,quality){mirror.update(renderer,scene,camera,quality,patches)},
   // 用附近树冠、房屋与山石的近似轮廓选出视线更通透的一侧。
   portraitYaw(unit,facing){
