@@ -2,14 +2,13 @@ import {animateFelling} from './homeland-felling.js';
 import * as T from 'three';
 import {createBotany} from './botany.js';
 import {createScenery} from './scenery.js';
-import {buildHamlets} from './hamlets.js';
 import {gravelMap} from './earth.js';
 import {createRiver} from './river.js';
 import {riverMirror} from './reflections.js';
 import {valleyLight} from './lighting.js';
 import {createFarm} from './homeland-farm.js';
 import {createActors} from './homeland-actors.js';
-import {createHall} from './homeland-hall.js';
+import {createFoundingVillage} from './homeland-hall.js';
 import {createHamlet} from './homeland-hamlet.js';
 import {createResidents} from './homeland-residents.js';
 import {createVillagers,createOutpostVillagers} from './homeland-villagers.js';
@@ -62,36 +61,22 @@ function surveyTrail(scene,{ground,trail}){
 // 重开只替换地貌和村舍。保留 WebGL 上下文、人物骨架与已下载的高清模型。
 function buildRegion(scene,land,wet,nature){
  const region=new T.Group(),flora=createBotany();
- const {homes,shelters,ground,plots,ditch,hub}=land;
- const lots=homes.map(({x,z},i)=>({id:'cottage',variant:i===1?'farmstead':'cottage',x,z,
-  y:ground(x,z)-.03,r:i===1?1.54:1.25,angle:[-.29,.16,.31][i],value:1}));
- region.userData.objects=lots.slice();
- const {annexes}=buildHamlets({seed:land.seed,cells:[],sites:{},neighbors:[]},lots,true);
+ const {ground,plots,ditch}=land;
+ region.userData.objects=[];
  const country=buildCountryside(region,land,wet,flora),{patches}=country;
  const sites=buildSites(region,land),roads=createRoads(region,land);
  const village=createVillagers(region,land),villages=new Map(),children=createChildren(region,land);
- region.add(annexes);
- const road=surveyTrail(region,land),hall=createHall(region,ground,hub);
+ const road=surveyTrail(region,land),founding=createFoundingVillage(region,land);
  const farm=createFarm(region,ground,plots,ditch);
  scene.add(region);
  nature.invalidate();
- let moved=0,hamlet;
+ wet.uniforms.reflectStrength.value=0;
  return {
   patches,
   update(state,view,config){
-   if(moved!==state.moved){
-    moved=state.moved;
-    lots.forEach((lot,i)=>{
-     const {x,z}=i<moved?shelters[i]:homes[i];
-     Object.assign(lot,{x,z,y:ground(x,z)-.03});
-     annexes.children[i].position.set(x,lot.y,z);
-    });
+   if(founding.sync(state)){
     nature.invalidate();
-   }
-   if(hall.sync(region.userData.objects,state.founded))nature.invalidate();
-   if(state.founded){
-    hamlet??=createHamlet(region,land,state,lots);
-    hamlet(state);
+    wet.uniforms.reflectStrength.value=0;
    }
    country.update(view);roads(state.roads);
    animateFelling(patches,state.felled,state.time,nature);
@@ -109,9 +94,9 @@ function buildRegion(scene,land,wet,nature){
     outpost.fields.update(town.fields,0,state.time);
    }
    nature.update(patches,x,z,w,h,state.time,config.aniso);
-   hall.update(state);sites(state.time,state.facilities,state.houses);village(state);
+   sites(state.time,state.facilities,state.houses);village(state);
    children(state,view);
-   annexes.children.forEach((mesh,i)=>mesh.visible=!lots[i].modelReady);
+   founding.updateFallbacks();
    road(state.trail);farm.update(state.fields,state.drain,state.time);
    flora.update(state.time);
   },

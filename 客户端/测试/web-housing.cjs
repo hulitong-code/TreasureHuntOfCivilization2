@@ -67,7 +67,7 @@ async function run(){
   await shot('house');
   assert.match(await page.innerText('[data-locate=house-0]'),/居民屋/);
   await click('[data-locate=town-0]');
-  await click('#camp-admit');await wait({used:12,capacity:17});
+  assert.equal(await page.locator('#camp-admit').count(),0);
   await click('[data-recruit="1"]');await wait({units:2});
   await click('[data-list=units]');await click('[data-locate=unit-1]');
   await wait({selected:1});await shot('troops');

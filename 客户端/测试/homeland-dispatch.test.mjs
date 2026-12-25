@@ -8,11 +8,12 @@ import {townYield} from '../源码/homeland-stores.js';
 
 const land=generateHomeland('0DTX3DR');
 function start(){
- const game=createHomeland(land),march=createLocalMarch(land,land.ground);
- const s=game.state,chart={known:()=>false,explored:()=>true};
+ const known=new Set();
+ const game=createHomeland(land,p=>known.has(p)),march=createLocalMarch(land,land.ground);
+ const s=game.state,chart={known:p=>known.has(p),explored:()=>true};
  assert.equal(game.issue('found'),'');game.tick(16);
  const build=(kind,index=0)=>dispatchBuilding(game,land,march,chart,index,kind);
- return {game,s,chart,march,build};
+ return {game,s,chart,march,build,known};
 }
 
 test('聚点自动选址遇到资源、行动点或用地不足时不扣费、不占地',()=>{
@@ -45,7 +46,8 @@ test('一键派工保留行军命令，不能从其他聚点抽调待命劳作�
 });
 
 test('两支队伍并行施工时各占一处产地，竣工后详情与总账同步增产',()=>{
- const {game,s,build}=start();
+ const {game,s,build,known}=start();
+ for(const p of land.features)known.add(p);
  assert.equal(game.produce(6),'');game.tick(5);
  const baseline=townYield(s,s).wood;
  assert.equal(build('wood'),'');game.tick(1);
@@ -58,4 +60,26 @@ test('两支队伍并行施工时各占一处产地，竣工后详情与总账�
  assert.equal(townYield(s,s).wood,baseline+36);
  assert.equal(s.stores.rates.wood,baseline+36);
  assert.equal(s.stores.ledger.shell,10);
+});
+
+test('未探明产地时两种入口都不能派工，探明一种资源不解锁另一种',()=>{
+ for(const kind of ['wood','stone']){
+  const {game,s,march,known,build}=start(),crew=s.units[0];
+  const sites=land.features.filter(p=>p.kind===kind);
+  const other=kind==='wood'?'stone':'wood';
+  const before=structuredClone(s);
+  assert.match(build(kind),/探明/);
+  assert.match(game.issue('build',sites[0],march,crew),/探明/);
+  assert.deepEqual(s,before);
+  known.add(sites[0]);
+  assert.match(build(other),/探明/);
+  assert.equal(build(kind),'');
+  assert.equal(s.facilities[0].site,sites[0]);
+  assert.equal(s.ap,2);
+  game.tick(60);
+  assert.match(build(kind),/探明/);
+  assert.equal(s.facilities.length,1);
+  assert.equal(s.ap,5);
+  assert.ok(!crew.target&&!crew.job);
+ }
 });

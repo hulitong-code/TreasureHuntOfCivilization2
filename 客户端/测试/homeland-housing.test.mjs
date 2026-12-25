@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {generateHomeland} from '../源码/homeland-terrain.js';
-import {createHomeland,household} from '../源码/homeland-rules.js';
+import {createHomeland} from '../源码/homeland-rules.js';
 import {createLocalMarch,houseDoor} from '../源码/homeland-march.js';
 import {scatterPatch,edge} from '../源码/homeland-trees.js';
 import {lotReason} from '../源码/homeland-lots.js';
@@ -105,31 +105,26 @@ test('同一宅地从派工到竣工始终排他，两支劳作队可以在不�
  reject(game,west,march,other,/住宅|工地/);
 });
 
-test('完工先加五个名额，首次出生前可招纳，最后一个名额不能多招一人',()=>{
+test('居民屋完工只加五个名额，人口从首胎起逐个增加，最后一个名额用完后停育',()=>{
  const {game,march,state,crew}=start();
- assert.equal(game.admit(),'');
- game.tick(household.seconds);
- assert.equal(game.used(),12);
  assert.equal(game.issue('house',west,march,crew),'');
  game.tick(crew.job.remaining-.01);
  assert.equal(game.capacity(),12);
- assert.ok(game.admit());
- assert.equal(state.production,null);
+ assert.equal(game.family().pairs,0);
  game.tick(.01);
  assert.equal(game.capacity(),17);
- assert.equal(game.used(),12);
- for(const n of [2,2,1]){
-  const previous=game.used();
-  assert.equal(game.admit(),'');
-  const {men,women}=state.production.people;
-  assert.equal(men+women,n);
-  assert.equal(game.used(),previous);
-  game.tick(household.seconds);
-  assert.equal(game.used(),previous+n);
+ assert.equal(game.family().pairs,1);
+ for(let n=0;n<7;n++){
+  game.tick(29.99);
+  assert.equal(game.used(),10+n);
+  game.tick(.01);
+  assert.equal(game.used(),11+n);
+  assert.equal(state.births,n+1);
  }
+ game.tick(120);
  assert.equal(game.used(),17);
- assert.ok(game.admit());
- assert.equal(state.ap,5);
+ assert.equal(state.births,7);
+ assert.equal(state.children.length,0);
  assert.equal(state.production,null);
 });
 

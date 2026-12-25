@@ -9,7 +9,6 @@ export const residents = [
  {file:'workers',name:'劳作队',sex:'men',cost:3,seconds:5,benefit:'铺路 · 建场 · 建屋'}
 ];
 export const housing={wood:20,stone:10,seconds:6,capacity:5};
-export const household={id:'household',name:'招纳住户',cost:2,seconds:5};
 export const sexName=sex=>sex==='women'?'女':'男';
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 export const unitKey=(id,origin)=>origin*residents.length+id;
@@ -63,26 +62,6 @@ export function createTowns(state,land){
   if(!origin&&state.moved<land.homes.length)return '每迁一户可多住 2 人';
   return '本聚点人口已满，建居民屋可多住 '+housing.capacity+' 人';
  }
- function householdReason(origin=0){
-  if(!state.founded||!town(origin))return '请先建立聚点';
-  if(town(origin).production)return '聚点正在生产';
-  if(used(origin)>=capacity(origin))return capacityHint(origin);
-  return state.ap<household.cost?'需要 2 点行动点':'';
- }
- function incoming(origin=0){
-  const {men,women}=town(origin).population;
-  if(used(origin)>=capacity(origin))return {men:0,women:0};
-  if(capacity(origin)-used(origin)>=2)return {men:1,women:1};
-  return men<=women?{men:1,women:0}:{men:0,women:1};
- }
- function admit(origin=0){
-  const error=householdReason(origin);
-  if(error)return error;
-  const {id,cost:paid,seconds:duration}=household;
-  state.ap-=paid;
-  town(origin).production={id,paid,duration,remaining:duration,progress:0,people:incoming(origin)};
-  return '';
- }
  function productionReason(id,origin=0){
   const t=town(origin);
   if(!state.founded||!t)return '请先建立聚点';
@@ -90,7 +69,9 @@ export function createTowns(state,land){
   if(deployed(origin)>=capacity(origin))return '在外单位已达人口上限';
   if(t.production)return '聚点正在生产';
   const {sex}=residents[id];
-  if(t.population[sex]<1)return '缺少'+sexName(sex)+'居民，'+(t.children.some(c=>c.sex===sex)?'请等孩子成年或招纳住户':'请先招纳');
+  if(t.population[sex]<1)return '缺少成年'+sexName(sex)+'平民，请等孩子成年';
+  // 没有后继者时保留最后一位，避免所有同一性别平民出队后再也无法配对。
+  if(t.population[sex]===1&&!t.children.some(c=>c.sex===sex))return '需留一名'+sexName(sex)+'平民成家';
   if(state.ap<price(id,origin))return '需要 '+price(id,origin)+' 点行动点';
   return '';
  }
@@ -149,10 +130,6 @@ export function createTowns(state,land){
   item.progress=1-item.remaining/item.duration;
   if(item.remaining>1e-9)return;
   t.production=null;
-  if(item.id===household.id){
-   t.population.men+=item.people.men;t.population.women+=item.people.women;
-   return;
-  }
   const id=item.id,origin=t.index,{sex}=residents[id];
   // 同一聚点只有一个生产槽。直到人物到任前，村民仍保留在原住处。
   t.population[sex]--;
@@ -167,19 +144,31 @@ export function createTowns(state,land){
   }
   return best;
  }
+ // 从迁居队所属聚点分户，在训居民到任后原籍仍须保有一对成年平民。
+ function movingPairs(origin){
+  const {population,production}=town(origin);
+  const pending=residents[production?.id]?.sex;
+  const men=population.men-Number(pending==='men');
+  const women=population.women-Number(pending==='women');
+  return Math.max(0,Math.min(2,men-1,women-1));
+ }
  function settle(unit){
   if(!state.units.includes(unit)||unit.id!==2)return '请派迁居队前往村落';
   if(unit.job)return '迁居队正在转移住户';
   const site=nearestVillage(unit);
   if(!site||distance(unit,site)>2.25||unit.target)return '请先抵达村落';
   if(state.ap<3)return '设立聚点需要 3 点行动点';
+  const pairs=movingPairs(unit.origin),source=town(unit.origin);
+  if(!pairs)return source.name+'需有两对成年平民，迁出后留一对';
   const plots=villagePlots(land,site,state.houses);
+  source.population.men-=pairs;
+  source.population.women-=pairs;
   state.ap-=3;
   state.outposts.push({index:state.outposts.length+1,name:site.name,site,plots,fields:plots.map(()=>0),
-   population:{men:5,women:5},children:[],births:0,production:null});
+   population:{men:pairs,women:pairs},children:[],births:0,production:null});
   addUnit(6,state.outposts.length,true);
   return '';
  }
- return {town,has,price,count,deployed,used,capacity,bonus,capacityHint,householdReason,incoming,admit,
+ return {town,has,price,count,deployed,used,capacity,bonus,capacityHint,movingPairs,
    produce,productionReason,cancelProduction,train,nearestVillage,settle,addUnit};
 }

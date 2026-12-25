@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {createHomeland} from '../源码/homeland-rules.js';
 import {generateHomeland} from '../源码/homeland-terrain.js';
 import {createLocalMarch} from '../源码/homeland-march.js';
+import {dispatchBuilding} from '../源码/homeland-dispatch.js';
 
 const land=generateHomeland('大河向东流');
 function established(){
@@ -31,9 +32,14 @@ test('聚点建成后才生产，名声计算入籍人数，转任不重复计�
  assert.equal(ledger.influence,15);
  assert.equal(rates.wood,12);
  assert.equal(food.consumption,20);
- assert.equal(g.admit(),'');g.tick(5);
+ const march=createLocalMarch(land,land.ground);
+ assert.equal(dispatchBuilding(g,land,march,{explored:()=>true},0,'house'),'');
+ g.tick(s.units.find(u=>u.job).job.remaining);
+ assert.equal(ledger.influence,15);
+ g.tick(60);
+ assert.equal(s.births,2);
  assert.equal(ledger.influence,17);
- assert.equal(food.consumption,24);
+ assert.equal(food.consumption,22);
  g.tick(50000);
  assert.deepEqual(Object.values(stock),[600,600,0]);
  assert.equal(food.shortage,true);
@@ -61,7 +67,7 @@ test('开田、疏沟提高产量，分段和长帧计入相同份额',()=>{
  assert.equal(a.state.stores.ledger.craft,2);
 });
 
-test('新聚点扩仓和增加产量，主聚点库存得以保留',()=>{
+test('新聚点迁入原有平民，增加仓容与产量，人口和总口粮不变',()=>{
  const g=established(),{stores,units}=g.state;
  assert.equal(g.produce(2),'');g.tick(6);
  const unit=units.at(-1),{x,z}=g.nearestVillage(unit);
@@ -69,12 +75,13 @@ test('新聚点扩仓和增加产量，主聚点库存得以保留',()=>{
  const before={...stores.stock};
  assert.equal(g.settle(unit),'');
  assert.equal(stores.limit,900);
- assert.equal(stores.ledger.influence,30);
+ assert.equal(stores.ledger.influence,20);
+ assert.deepEqual([g.used(),g.used(1)],[6,4]);
  assert.deepEqual(stores.stock,before);
  assert.deepEqual(stores.rates,{wood:18,stone:12,grain:24});
- assert.deepEqual([stores.food.adults,stores.food.consumption,stores.food.net],[20,40,-16]);
+ assert.deepEqual([stores.food.adults,stores.food.consumption,stores.food.net],[10,20,4]);
  g.tick(60);
- assert.equal(stores.stock.grain,before.grain-16);
+ assert.equal(stores.stock.grain,before.grain+4);
 });
 
 test('海贝初始 10 枚，建聚点和经过时间不增加海贝，仓容不限制持有量',()=>{

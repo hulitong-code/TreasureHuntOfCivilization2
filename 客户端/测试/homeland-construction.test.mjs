@@ -11,7 +11,7 @@ const {Group}=createRequire(new URL('../源码/package.json',import.meta.url))('
 const land=generateHomeland('渭水');
 const [wood,stone,...other]=['wood','stone','grain','clay','copper','jade'].map(k=>land.features.find(p=>p.kind===k));
 function start(){
- const game=createHomeland(land),march=createLocalMarch(land,land.ground);
+ const game=createHomeland(land,()=>true),march=createLocalMarch(land,land.ground);
  assert.equal(game.issue('found'),'');game.tick(10);
  return {game,march,state:game.state,worker:game.state.units[0]};
 }

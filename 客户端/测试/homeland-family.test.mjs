@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createHomeland,household,residents} from '../源码/homeland-rules.js';
+import {createHomeland,residents} from '../源码/homeland-rules.js';
 import {createLocalMarch} from '../源码/homeland-march.js';
 import {childAge} from '../源码/homeland-family.js';
 
-// 固定地貌和施工距离，只换开局种子。建屋、生产、招纳均走正式指令。
+// 固定地貌和施工距离，只换开局种子。建屋、生产、设邑均走正式指令。
 const at=(x,z)=>({x,z});
 const map={
  founder:at(0,0),hub:at(-2,-2),homes:[],shelters:[],ditch:[],trail:[],
@@ -37,6 +37,7 @@ test('原有村舍不生育，新屋从竣工起增加五个名额，每满三�
  const g=home(),s=g.state;
  g.tick(300);
  assert.deepEqual(s.children,[]);
+ assert.equal(g.used(),10);
  const {house,duration}=startHouse(g);
  g.tick(duration-.1);
  assert.ok(house.progress<1);
@@ -44,6 +45,7 @@ test('原有村舍不生育，新屋从竣工起增加五个名额，每满三�
  g.tick(.1);
  const completed=s.time;
  assert.equal(g.capacity(),17);
+ assert.equal(g.used(),10);
  g.tick(29.99);
  g.tick(0);g.tick(-1);
  assert.equal(s.children.length,0);
@@ -105,19 +107,24 @@ test('每对在村成年人只供一间屋生育，多个家庭同时出生仍�
  }
 });
 
-test('配对中断时暂停原有进度，外派人员与尚未到达的住户不参与配对',()=>{
+test('外派人员不参与配对，配对中断保留原进度，同性别孩子成年后继续',()=>{
  const g=home(),s=g.state;
  build(g);
- s.population={men:1,women:2};
- g.tick(21-residents[1].seconds);
- assert.equal(g.produce(1),'');
- g.tick(residents[1].seconds);
- assert.equal(s.population.men,0);
- assert.equal(g.deployed(),1);
- g.tick(120);
- assert.equal(g.admit(),'');
- g.tick(household.seconds);
- assert.equal(s.population.men,1);
+ g.tick(30);
+ const {sex}=s.children[0],id=sex==='men'?1:5;
+ g.tick(21-5*residents[id].seconds);
+ for(let i=0;i<5;i++){
+  assert.equal(g.produce(id),'');
+  g.tick(residents[id].seconds);
+ }
+ assert.equal(s.population[sex],0);
+ assert.equal(g.deployed(),5);
+ assert.equal(g.family().pairs,0);
+ g.tick(90-21);
+ assert.equal(s.population[sex],1);
+ assert.equal(s.births,1);
+ assert.equal(g.used(),11);
+ close(g.family().remaining,9);
  g.tick(8.99);
  assert.equal(s.children.length,0);
  g.tick(.01);
@@ -125,35 +132,27 @@ test('配对中断时暂停原有进度，外派人员与尚未到达的住户�
  close(s.children[0].born,s.time);
 });
 
-test('招纳预留名额，满员暂停，取消招纳或新增田地后接续原进度',()=>{
- for(const free of [1,2,3]){
-  const g=home(),s=g.state;
-  build(g);
-  s.population={men:8,women:9-free};
-  g.tick(29);
-  assert.equal(g.admit(),'');
-  const {men,women}=s.production.people;
-  assert.equal(men+women,Math.min(free,2));
-  assert.equal(g.family().reserved,men+women);
-  g.tick(household.seconds-1);
-  assert.equal(s.children.length,free===3?1:0);
-  if(free===2){
-   g.cancelProduction();
-  }else{
-   g.tick(1);
-   assert.equal(g.used(),17);
-   if(free===3)continue;
-   g.tick(60);
-   assert.ok(g.admit());
-   s.fields[0]=1;
-   assert.equal(g.capacity(),21);
-  }
-  g.tick(.99);
-  assert.equal(s.children.length,0);
-  g.tick(.01);
-  assert.equal(s.children.length,1);
-  assert.equal(g.used(),free===1?18:16);
- }
+test('生产人物期间最后一个空位可用于出生，满员后转任不腾位，开田才恢复生育',()=>{
+ const g=home(),s=g.state;
+ build(g);
+ g.tick(6*30+28);
+ assert.equal(g.family().free,1);
+ assert.equal(g.produce(5),'');
+ assert.equal(g.family().free,1);
+ g.tick(2);
+ assert.equal(s.production.id,5);
+ assert.deepEqual([g.used(),s.births,g.family().free],[17,7,0]);
+ g.tick(60);
+ assert.deepEqual([g.used(),g.deployed(),s.births],[17,1,7]);
+ const farmer=s.units.at(-1);
+ assert.equal(g.cultivate(farmer,0,march),'');
+ march.tick(farmer,30);
+ g.tick(3/(1+g.bonus()/100));
+ assert.equal(g.capacity(),21);
+ g.tick(29.99);
+ assert.equal(s.births,7);
+ g.tick(.01);
+ assert.deepEqual([g.used(),s.births],[18,8]);
 });
 
 test('孩子占人口名额但不能转任，满十八岁才加入对应性别成人，成年不重复计人',()=>{
@@ -177,7 +176,9 @@ test('孩子占人口名额但不能转任，满十八岁才加入对应性别�
  assert.equal(s.children.length,0);
  assert.deepEqual(s.population,{men:1,women:1});
  assert.deepEqual([g.count(),g.deployed(),g.used()],[2,1,3]);
- assert.equal(g.produce(id),'');
+ assert.equal(g.family().pairs,1);
+ assert.ok(g.produce(id));
+ assert.equal(s.ap,5);
 });
 
 test('两地独立配对和生育，孩子留在房屋所属聚点',()=>{
@@ -190,19 +191,22 @@ test('两地独立配对和生育，孩子留在房屋所属聚点',()=>{
  assert.equal(g.settle(settler),'');
  g.tick(5);
  const remote=g.town(1);
- remote.population={men:0,women:5};
- const first=build(g),second=build(g,1);
+ assert.deepEqual([g.used(),g.used(1)],[6,4]);
+ const first=build(g);
  g.tick(30);
  assert.equal(s.children.length,1);
  assert.equal(s.children[0].house,first);
  assert.deepEqual(remote.children,[]);
- assert.equal(g.admit(1),'');
- g.tick(household.seconds+30);
+ const second=build(g,1);
+ g.tick(30);
  assert.equal(remote.children.length,1);
  assert.equal(remote.children[0].house,second);
  assert.equal(s.children.length,2);
- assert.deepEqual([g.count(),g.used(),g.capacity()],[11,12,17]);
- assert.deepEqual([g.count(1),g.used(1),g.capacity(1)],[8,8,17]);
+ assert.deepEqual([g.count(),g.used(),g.capacity()],[7,8,17]);
+ assert.deepEqual([g.count(1),g.used(1),g.capacity(1)],[5,5,17]);
+ g.tick(90);
+ assert.deepEqual([s.births,remote.births],[5,4]);
+ assert.equal(g.used()+g.used(1),10+s.births+remote.births);
 });
 
 test('长帧跨过完工、出生、成年，结果与逐帧推进和同种子重开一致',()=>{
@@ -283,8 +287,10 @@ test('粮尽与出生同一刻先停育，补粮时立即接续，整段和逐�
 
 test('空仓且产量刚好抵消口粮，没有余粮供养新生儿，保持停育',()=>{
  const g=hungryHouse(),s=g.state;
- assert.equal(g.admit(),'');
- g.tick(5);
+ // 9 份粮食只够再出生两人，断粮后两名孩子仍会成年。
+ s.stores.stock.grain=9;
+ g.tick(160);
+ assert.deepEqual([s.births,s.children.length,s.stores.food.adults],[2,0,12]);
  assert.equal(g.produce(5),'');
  g.tick(5);
  const farmer=s.units.at(-1);
@@ -292,15 +298,18 @@ test('空仓且产量刚好抵消口粮，没有余粮供养新生儿，保持�
  march.tick(farmer,30);
  g.tick(120);
  assert.deepEqual([s.stores.rates.grain,s.stores.food.net,s.stores.food.shortage],[24,0,true]);
- assert.equal(s.births,0);
+ assert.equal(s.births,2);
  s.stores.stock.grain=1;
  g.tick(30);
- assert.equal(s.births,1);
+ assert.equal(s.births,3);
  assert.equal(s.stores.food.net,-1);
 });
 
 test('各聚点共享余粮，同一时刻暂停，各自从原进度恢复',()=>{
  const g=hungryHouse(),s=g.state;
+ s.stores.stock.grain=100;
+ g.tick(900);
+ assert.deepEqual([s.births,s.children.length,s.stores.food.shortage],[7,0,true]);
  assert.equal(g.produce(2),'');
  g.tick(6);
  const settler=s.units.at(-1);
@@ -309,16 +318,15 @@ test('各聚点共享余粮，同一时刻暂停，各自从原进度恢复',()=
  assert.equal(g.settle(settler),'');
  g.tick(5);
  build(g,1);
+ assert.equal(s.stores.food.net,-10);
  s.stores.stock.grain=2;
  g.tick(90);
- for(const origin of [0,1]){
-  assert.equal(g.town(origin).births,0);
-  close(g.family(origin).remaining,22.5);
- }
+ assert.deepEqual([s.births,g.town(1).births],[7,0]);
+ for(const origin of [0,1])close(g.family(origin).remaining,18);
  s.stores.stock.grain=12;
- g.tick(22.5);
- assert.deepEqual([s.births,g.town(1).births,s.stores.food.net],[1,1,-18]);
- assert.equal(s.stores.stock.grain,6);
+ g.tick(18);
+ assert.deepEqual([s.births,g.town(1).births,s.stores.food.net],[8,1,-12]);
+ assert.equal(s.stores.stock.grain,9);
 });
 
 test('不同种子的男女分布接近各半，允许连续同一性别，也能复现每个孩子的结果',()=>{

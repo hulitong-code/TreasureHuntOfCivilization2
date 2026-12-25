@@ -3,6 +3,7 @@ const {createRequire}=require('node:module');
 const {resolve}=require('node:path');
 const {chromium}=createRequire(resolve(__dirname,'../源码/package.json'))('playwright');
 const assert=require('node:assert/strict');
+const {discover}=require('./discover.cjs');
 
 async function exercise(browser,url,width,height){
  const page=await browser.newPage({viewport:{width,height}});
@@ -76,8 +77,14 @@ async function exercise(browser,url,width,height){
    await click('#camp-construct');await advance(21);
   }
   for(const kind of ['wood','stone']){
-   await click('[data-order=build]');await click('[data-find='+kind+']');await advance(25);
-   await click('#camp-build');await advance(12);
+   const option=page.locator('[data-find='+kind+']');
+   await click('[data-order=build]');
+   assert.ok(await option.isDisabled());
+   await discover(page,kind,advance);
+   await click('[data-locate=unit-6]');await click('[data-list=sites]');
+   await click('[data-order=build]');await option.click();
+   await click('#camp-build');await advance(45);
+   assert.equal((await data())[kind==='wood'?'lumber':'quarries'],'1');
   }
   await check(5);
   await click('[data-list=units]');await click('[data-locate=unit-2]');await click('#camp-special');

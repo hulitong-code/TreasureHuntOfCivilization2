@@ -21,7 +21,7 @@ function emblem(kind){
 }
 const builds=[
  ['house','居民屋','人口上限 +'+housing.capacity,'木材 '+housing.wood+'　石料 '+housing.stone,housing.seconds],
- ...Object.entries(facilities).map(([key,v])=>[key,v.name,v.material+' +'+v.rate+'/分','自动选'+v.material+'产地',v.seconds])
+ ...Object.entries(facilities).map(([key,v])=>[key,v.name,v.material+' +'+v.rate+'/分','自动选已探明的'+v.material+'产地',v.seconds])
 ];
 const fold=(key,title,n)=>'<button class="town-fold" data-town-group="'+key+'" aria-expanded="true" aria-controls="town-'+key+'"><span>'+title+'</span><small>'+n+'</small>'+icon('next')+'</button>';
 const stats=[['people','人口'],['grain','净粮'],['wood','木材'],['stone','石料'],['field','农田']];
@@ -116,7 +116,11 @@ export function bindTownPanel(root,{open,close,build,locate}){
   });
   const totals=townYield(s,t),cap=game.capacity(i),used=game.used(i);
   const houses=s.houses.filter(h=>h.origin===i&&h.progress===1).length;
-  const available=builds.map(([kind])=>!idle?'暂无空闲劳作队':game.reason(kind==='house'?'house':'build',undefined,idle));
+  const available=builds.map(([kind])=>{
+   if(!idle)return '暂无空闲劳作队';
+   if(kind==='house')return game.reason('house',undefined,idle);
+   return game.depositHint(kind)||game.reason('build',undefined,idle);
+  });
   const data=[men,women,children,deployed,cap,houses,totals.grain,-totals.adults*adultRation,-children*childRation,signed(totals.net),
    totals.fields+' / '+t.plots.length,totals.woodSites,totals.stoneSites,(100+bonus)+'%'];
   const values=[used+'/'+cap,signed(totals.net),signed(totals.wood),signed(totals.stone),totals.fields+'/'+t.plots.length];

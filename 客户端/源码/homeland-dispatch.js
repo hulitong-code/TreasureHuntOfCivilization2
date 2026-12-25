@@ -27,10 +27,9 @@ export function dispatchBuilding(game,land,march,chart,index,kind){
   }
   return '附近没有可用宅地，请继续探索或派劳作队手动选址';
  }
- // 优先本邑附近已探明的产地。尚未探明时，队伍直接前往最近的可用产地，沿途正常揭雾。
- const sites=land.features.filter(p=>p.kind===kind&&!s.facilities.some(f=>f.site===p));
- const score=p=>Math.sqrt(dist(p,t.site))+(chart.known(p)?0:3);
- sites.sort((a,b)=>score(a)-score(b));
+ const sites=game.buildSites(kind);
+ if(!sites.length)return game.depositHint(kind);
+ sites.sort((a,b)=>dist(a,t.site)-dist(b,t.site));
  for(const p of sites)if(start(p))return '';
  return '没有可达的空闲'+facilities[kind].material+'产地';
 }

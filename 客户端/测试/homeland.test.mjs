@@ -117,7 +117,7 @@ test('先勘察再逐户转移，路径连续、无涉水和瞬移',()=>{
 test('整帧越过任务与小步推进结果一致',()=>{
   const deposit={kind:'wood',x:-3.7,z:.84};
   const map={...camp,features:[deposit],ground:()=>.2,passable:()=>true};
-  const a=createHomeland(map),b=createHomeland(map);
+  const a=createHomeland(map,()=>true),b=createHomeland(map,()=>true);
   for (const kind of Object.keys(orders)) {
     for(const game of [a,b]){
       const sites={road:point(-3.2,1.8),build:deposit,house:point(-6.6,0)};
@@ -242,7 +242,8 @@ test('六类人物陆续到任后仍可继续生产，专长影响后续费用�
     tick(.01);
     assert.equal(state.production,null);
     assert.equal(has(id),true);
-    assert.equal(trained.productionReason(id),'');
+    if(state.population[residents[id].sex]===1)assert.match(trained.productionReason(id),/需留/);
+    else assert.equal(trained.productionReason(id),'');
     assert.equal(state.ap,5);
     const unit=state.units.at(-1);
     assert.equal(unit.id,id);
@@ -307,37 +308,35 @@ test('长帧与逐帧结算的生产和劳作一致，中途到任不改变已�
   assert.equal(a.state.job,null);
 });
 
-test('聚点竣工安置五男五女，招纳占用生产槽，取消不迁入，人口满时不得扣点',()=>{
+test('苇湾仅在奠基竣工时安置五男五女，没有居民屋就不会自动增加人口',()=>{
  const game=createHomeland(camp),{state}=game;
  assert.equal(game.count(),0);
- assert.match(game.admit(),/建立/);
- game.issue('found');game.tick(1);
+ assert.equal(game.issue('found'),'');game.tick(1);
  assert.equal(game.count(),0);
  game.tick(3.5);
  assert.ok(state.founded);
  assert.deepEqual(state.population,{men:5,women:5});
  assert.equal(game.capacity(),12);
- assert.equal(game.admit(),'');
- assert.equal(state.ap,3);
- assert.ok(game.produce(1));assert.ok(game.admit());
+ assert.equal(game.admit,undefined);
+ assert.ok(game.produce('household'));
+ assert.ok(game.issue('household'));
+ assert.equal(state.production,null);
+ assert.equal(state.ap,5);
+ assert.equal(game.produce(1),'');
  game.tick(1);
  game.cancelProduction();
  assert.equal(state.ap,5);assert.equal(game.count(),10);
- assert.equal(game.produce(1),'');assert.ok(game.admit());
+ assert.equal(game.produce(1),'');
  game.tick(5);assert.equal(game.count(),9);
  assert.deepEqual(state.population,{men:4,women:5});
  assert.equal(game.deployed(),1);assert.equal(game.used(),10);
- assert.equal(game.admit(),'');
- game.tick(4.99);assert.equal(game.count(),9);
- game.tick(.01);assert.equal(game.count(),11);
- assert.equal(game.used(),12);
- assert.deepEqual(game.incoming(),{men:0,women:0});
- assert.deepEqual(state.population,{men:5,women:6});
- assert.equal(state.production,null);
- assert.match(game.admit(),/开田/);assert.equal(state.ap,5);
+ game.tick(300);
+ assert.equal(game.used(),10);
+ assert.equal(state.births,0);
+ assert.equal(game.family().pairs,0);
 });
 
-test('建立聚点后开田扩大上限，人口逐户增加，每增长四人提升后续劳作效率',()=>{
+test('开田疏沟和迁居只扩大容量，劳作效率由成年人数量决定',()=>{
  const g=createHomeland(camp);
  function finish(command,i){
   assert.equal(g.issue(command,i),'');
@@ -345,22 +344,26 @@ test('建立聚点后开田扩大上限，人口逐户增加，每增长四人�
  }
  finish('found');finish('farm',0);
  assert.equal(g.capacity(),16);
- for(let i=0;i<2;i++){assert.equal(g.admit(),'');g.tick(5)}
- assert.equal(g.bonus(),5);
- const base=established();
- base.issue('survey');g.issue('survey');
- assert.ok(Math.abs(base.state.job.remaining/g.state.job.remaining-1.05)<1e-8);
- g.tick(30);finish('drain');
+ assert.equal(g.used(),10);
+ finish('survey');finish('drain');
  assert.equal(g.capacity(),18);
  finish('farm',1);finish('farm',2);
  assert.equal(g.capacity(),30);
  for(let i=0;i<3;i++)finish('move');
  assert.equal(g.capacity(),36);
- while(g.count()<36){assert.equal(g.admit(),'');g.tick(5)}
- assert.equal(g.bonus(),30);
- assert.match(g.admit(),/已满/);
- assert.deepEqual(g.state.population,{men:18,women:18});
- assert.deepEqual(g.state.units.map(u=>u.id),[6]);
+ assert.equal(g.used(),10);
+ assert.equal(g.bonus(),0);
+ // 对照相同聚点的成年人口档位与工期。
+ const base=established();
+ base.issue('survey');
+ for(const [adults,bonus] of [[13,0],[14,5],[36,30]]){
+  const sample=established();
+  sample.state.population.men=adults-5;
+  sample.state.fields.fill(1);sample.state.drain=1;sample.state.moved=3;
+  assert.equal(sample.bonus(),bonus);
+  assert.equal(sample.issue('survey'),'');
+  assert.ok(Math.abs(base.state.job.remaining/sample.state.job.remaining-(1+bonus/100))<1e-8);
+ }
 });
 
 const position=u=>point(u.x,u.z);

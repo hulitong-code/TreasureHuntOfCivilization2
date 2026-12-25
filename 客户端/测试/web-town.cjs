@@ -3,10 +3,12 @@ const {createRequire}=require('node:module');
 const {resolve}=require('node:path');
 const {chromium}=createRequire(resolve(__dirname,'../源码/package.json'))('playwright');
 const assert=require('node:assert/strict');
+const {discover}=require('./discover.cjs');
 
 async function run(){
  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH,args:['--enable-unsafe-swiftshader']});
- const page=await browser.newPage({viewport:{width:1280,height:720}});
+ const viewport=process.env.CAMP_SHOTS?{width:1920,height:1080}:{width:1280,height:720};
+ const page=await browser.newPage({viewport});
  const errors=[];
  page.on('pageerror',e=>errors.push(e.message));
  page.setDefaultTimeout(30000);
@@ -34,19 +36,41 @@ async function run(){
   await page.addInitScript(quality=>localStorage.setItem('wmqs2-graphics',JSON.stringify({quality,fps:30})),
    process.env.CAMP_SHOTS?2:0);
   const url=new URL(process.argv[2]||'http://127.0.0.1:8080/');
-  url.searchParams.set('view','play');url.searchParams.set('seed','0DTX3DR');
+  url.searchParams.set('view','play');url.searchParams.set('seed','0PX7P42');
   await page.goto(url.href,{waitUntil:'domcontentloaded'});
   await page.locator('#founder').waitFor();await advance(1);
   assert.ok(await panel.isHidden());
-  await click('#founder');await click('[data-order=found]');await advance(16);
+  const hub=page.locator('#camp-hub');
+  assert.ok(await hub.isHidden());
+  if(process.env.CAMP_SHOTS){await page.waitForTimeout(1800);await advance(.1)}
+  await shot('riverbank');
+  await click('#founder');await click('[data-order=found]');await advance(2);
+  await check({founded:0,population:0,workers:0});
+  assert.ok(await panel.isHidden()&&await hub.isDisabled());
+  await shot('founding');
+  await advance(14);
   await check({founded:1,selected:'hub',workers:1,population:10,capacity:12});
   await panel.waitFor();await list.waitFor();
+  assert.ok(await hub.isEnabled());
+  assert.equal(await page.locator('#camp-admit').count(),0);
+  assert.doesNotMatch(await panel.innerText(),/招纳住户/);
+  assert.match(await page.innerText('#camp-family-next'),/建屋/);
   assert.match(await page.innerText('#town-title'),/苇湾/);
   const box=await panel.boundingBox();
-  assert.ok(box.x>=0&&box.x+box.width<640&&box.y>=0&&box.y+box.height<=721,'面板应在左侧完整显示');
+  assert.ok(box.x>=0&&box.x+box.width<viewport.width/2&&box.y>=0&&box.y+box.height<=viewport.height+1,'面板应在左侧完整显示');
   assert.deepEqual(await entries('data-recruit'),['0','1','2','3','4','5','6']);
   assert.deepEqual(await entries('data-town-build'),['house','stone','wood']);
+  const building=kind=>list.locator('[data-town-build='+kind+']');
+  if(process.env.CAMP_SHOTS){await page.waitForTimeout(2400);await advance(.2)}
   await shot('production');
+  for(const mist of [0,1]){
+   await click('#camp-mist');await advance(.1);
+   for(const kind of ['wood','stone']){
+    assert.ok(await building(kind).isDisabled());
+    assert.match(await building(kind).innerText(),/探明/);
+   }
+   await check({mist,ap:5,marching:0,constructing:0});
+  }
 
   // 面板可独立滚动，鼠标停在列表上时不得拖动或缩放地图。
   const camera=(await read()).camera;
@@ -78,7 +102,12 @@ async function run(){
   await check({selected:''});assert.ok(await panel.isHidden());
 
   // 冻结计时，逐项核对下令当帧的资源和行动点。唯一的劳作队开工后不能接受重复派工。
-  await click('#camp-census');await tab('production');
+  await discover(page,'wood',advance);await click('#camp-census');
+  assert.ok(await building('wood').isEnabled());
+  assert.ok(await building('stone').isDisabled());
+  await shot('wood-discovered');
+  await discover(page,'stone',advance);await click('#camp-census');await tab('production');
+  assert.ok(await building('wood').isEnabled()&&await building('stone').isEnabled());
   const built={houses:0,lumber:0,quarries:0};
   const buttons=list.locator('button[data-town-build]');
   for(const [kind,count,name] of [['house','houses','居民屋'],['wood','lumber','伐木场'],['stone','quarries','采石厂']]){
@@ -110,8 +139,10 @@ async function run(){
   await click('#camp-reset');await click('#camp-reset');await advance(1);
   await check({founded:0,selected:'',units:0,workers:0,production:'',constructing:0,houses:0,lumber:0,quarries:0});
   assert.ok(await panel.isHidden()&&await page.isVisible('#founder'));
+  assert.ok(await hub.isHidden());
+  await shot('reset');
   assert.deepEqual(errors,[]);
-  console.log('已验证聚点面板、滚动与折叠、七种人物、三种建筑一键开工、扣款、劳作队占用、竣工增产、详情更新与重开。');
+  console.log('已验证奠基前后、无招纳入口、聚点面板、七种人物、探索后解锁建场、三种建筑一键开工、扣款、劳作队占用、竣工增产、详情更新与重开。');
  }catch(e){
   await shot('error');
   if(await panel.count())console.error(await read(),await panel.innerText(),errors);

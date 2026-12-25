@@ -76,14 +76,14 @@
 #town-details b{color:#f1dfb6}
 #town-details p{font-size:.92em;color:#bacac5;line-height:1.65;padding:.95em .62em}
 #town-foot{border-top:1px solid #bb965d;padding-top:.62em}
-#town-panel #camp-growth{width:100%;display:grid;grid-template-columns:1fr 1fr;gap:.42em .55em;padding:0;border:none;background:none}
+#town-panel #camp-growth{width:100%;display:grid;grid-template-columns:minmax(0,1fr);gap:.42em;padding:0;border:none;background:none}
 #town-panel #camp-growth>div:first-child{grid-column:1/-1;text-align:center}
 #town-panel #camp-capacity{font:500 .97em var(--sans);color:#f8e0ad;white-space:nowrap}
 #town-panel #camp-support{display:none}
 #town-panel #camp-growth .camp-bonus{display:none}
-#town-panel #camp-growth :is(#camp-family,#camp-admit){padding:.38em .44em;text-align:center;align-items:center;min-width:0;justify-items:center}
-#town-panel #camp-growth #camp-family:last-child{grid-column:1/-1;display:flex;justify-content:center;gap:1.5em}
-#town-panel #camp-growth :is(#camp-family,#camp-admit) b{font-size:1em}
+#town-panel #camp-growth #camp-family{display:flex;align-items:center;justify-content:space-between;gap:.6em;padding:.58em .9em;min-width:0}
+#town-panel #camp-growth #camp-family b{font-size:1em}
+#town-panel #camp-family-next::after{content:" ›";padding-left:.6em;color:#f5d293}
 #homeland[data-selected="hub"] .camp-info{left:calc(2.5vw + var(--town-w))}
 #homeland[data-selected="hub"] .camp-info .camp-tally{display:none}
 #homeland[data-selected="hub"] .camp-bottom{width:calc(95vw - var(--atlas) - var(--town-w));left:calc(50% + (var(--town-w) - var(--atlas)) / 2)}

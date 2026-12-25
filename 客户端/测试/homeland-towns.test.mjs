@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {generateHomeland} from '../源码/homeland-terrain.js';
-import {createHomeland,household,residents} from '../源码/homeland-rules.js';
+import {createHomeland,residents} from '../源码/homeland-rules.js';
+import {dispatchBuilding} from '../源码/homeland-dispatch.js';
 import {createLocalMarch} from '../源码/homeland-march.js';
 
 const land=generateHomeland('渭水');
@@ -28,6 +29,33 @@ function twoTowns(){
  march.tick(settler,240);
  assert.equal(g.settle(settler),'');
  g.tick(5);
+ return {g,march};
+}
+
+function checkPopulation(g){
+ const towns=[g.state,...g.state.outposts];
+ const total=towns.reduce((n,t)=>n+g.used(t.index),0);
+ assert.equal(total,10+towns.reduce((n,t)=>n+t.births,0));
+ const {adults,children}=g.state.stores.food;
+ assert.equal(adults+children,total);
+}
+function newHouse(g,march,origin){
+ assert.equal(dispatchBuilding(g,land,march,{explored:()=>true},origin,'house'),'');
+ const builder=crews(g,origin).find(u=>u.job?.kind==='house');
+ g.tick(builder.job.remaining);
+ assert.equal(g.family(origin).houses.length,1);
+ checkPopulation(g);
+}
+function fullOutpost(){
+ const {g,march}=twoTowns();
+ newHouse(g,march,1);
+ // 补足口粮，等到全部空位都由自然出生的孩子填满并成年。
+ g.state.stores.stock.grain=300;
+ g.tick(13*30+90);
+ assert.equal(g.town(1).births,13);
+ assert.equal(g.town(1).children.length,0);
+ assert.equal(g.used(1),g.capacity(1));
+ checkPopulation(g);
  return {g,march};
 }
 
@@ -60,36 +88,46 @@ test('七类人物都能重复生产，每名新人物独立行动，只转出�
  }
 });
 
-test('满员仍能转任，派出人物继续占本地名额，无法靠连续转任绕过招纳上限',()=>{
- const {g,march}=twoTowns(),remote=g.town(1);
- assert.equal(g.admit(1),'');
- g.tick(household.seconds);
- assert.equal(g.used(1),12);assert.equal(g.capacity(1),12);
- for(const id of [1,1,0,3,6,4,5,5,2,2,5,2]){
+test('没有招纳入口，未建居民屋时长期等待、调遣和开设分邑均不增加总人口',()=>{
+ const {g}=twoTowns();
+ for(const key of ['admit','incoming','householdReason'])assert.equal(key in g,false);
+ for(const origin of [0,1]){
+  assert.ok(g.produce('household',origin));
+  assert.equal(g.town(origin).production,null);
+ }
+ assert.equal(g.state.ap,5);
+ assert.ok(g.issue('household'));
+ train(g,6,1);train(g,5);
+ g.tick(3600);
+ assert.deepEqual([g.used(),g.used(1)],[6,4]);
+ assert.deepEqual([g.state.births,g.town(1).births],[0,0]);
+ checkPopulation(g);
+});
+
+test('分邑自然满员仍能转任，外派不腾出出生名额，开田扩容后才继续生育',()=>{
+ const {g,march}=fullOutpost(),remote=g.town(1);
+ assert.equal(g.capacity(1),17);
+ assert.equal(g.bonus(1),5);assert.equal(g.bonus(),0);
+ for(const id of [1,1,0,3,6,5,5,2,2,5]){
   const previous=g.deployed(1);
   train(g,id,1);
   assert.equal(g.deployed(1),previous+1);
-  assert.equal(g.count(1),12-g.deployed(1));
+  assert.equal(g.count(1),17-g.deployed(1));
   assert.equal(g.used(1),g.capacity(1));
-  assert.ok(g.admit(1));
+  assert.equal(remote.births,13);
   assert.equal(remote.production,null);
   assert.equal(g.state.ap,5);
+  checkPopulation(g);
  }
- assert.deepEqual(remote.population,{men:0,women:0});
- assert.match(g.produce(6,1),/上限/);assert.match(g.produce(5,1),/上限/);
- assert.equal(g.state.ap,5);
- assert.deepEqual([g.count(),g.deployed(),g.used()],[9,1,10]);
+ assert.deepEqual([g.count(),g.deployed(),g.used()],[5,1,6]);
  const farmer=unit(g,5,1);
  assert.equal(g.cultivate(farmer,0,march),'');
  march.tick(farmer,60);
  g.tick(60);
- assert.equal(g.capacity(1),16);
- assert.equal(g.admit(1),'');g.tick(household.seconds);
- assert.deepEqual([g.count(1),g.deployed(1),g.used(1)],[2,12,14]);
- assert.equal(g.bonus(1),5);
- train(g,5,1);
- assert.deepEqual([g.count(1),g.deployed(1),g.used(1)],[1,13,14]);
- assert.equal(g.bonus(1),5);assert.equal(g.bonus(),0);
+ assert.equal(g.capacity(1),21);
+ assert.deepEqual([g.count(1),g.deployed(1),g.used(1)],[8,10,18]);
+ assert.equal(remote.births,14);
+ checkPopulation(g);
 });
 
 test('迁居队抵达中立村落后才可设立聚点，同一地点不能重复设立',()=>{
@@ -109,24 +147,70 @@ test('迁居队抵达中立村落后才可设立聚点，同一地点不能重�
  assert.equal(g.settle(settler),'');
  assert.equal(state.ap,2);
  assert.equal(g.town(1).site,site);
- assert.deepEqual(g.town(1).population,{men:5,women:5});
- assert.deepEqual(state.population,{men:5,women:4});
+ assert.deepEqual(g.town(1).population,{men:2,women:2});
+ assert.deepEqual(state.population,{men:3,women:2});
+ assert.equal(unit(g,2),settler);
+ checkPopulation(g);
  g.tick(5);
  assert.ok(g.settle(settler));
  assert.equal(state.outposts.length,1);
  assert.equal(state.ap,5);
 
- const second=train(g,2,1),next=g.nearestVillage(second);
+ const next=g.nearestVillage(settler);
  assert.notEqual(next,site);
- assert.equal(march.send(second,next.x,next.z,state),'');
- march.tick(second,240);
- assert.equal(g.settle(second),'');
+ assert.equal(march.send(settler,next.x,next.z,state),'');
+ march.tick(settler,240);
+ assert.equal(g.settle(settler),'');
  assert.equal(g.town(2).site,next);
- assert.deepEqual([g.count(),g.count(1),g.count(2)],[9,9,10]);
- assert.deepEqual([0,1,2].map(i=>g.deployed(i)),[1,1,0]);
- assert.deepEqual([0,1,2].map(i=>g.used(i)),[10,10,10]);
+ assert.deepEqual(state.population,{men:2,women:1});
+ assert.deepEqual(g.town(2).population,{men:1,women:1});
+ assert.deepEqual([0,1,2].map(i=>g.deployed(i)),[1,0,0]);
+ assert.deepEqual([0,1,2].map(i=>g.used(i)),[4,4,2]);
  g.tick(60);
  for(const origin of [0,1,2])assert.equal(crews(g,origin).length,1);
+ checkPopulation(g);
+});
+
+test('分邑迁居队只从本邑迁出平民，原聚点与在外单位不受影响',()=>{
+ const {g,march}=fullOutpost(),settler=train(g,2,1),site=g.nearestVillage(settler);
+ const home={...g.state.population},before={...g.town(1).population};
+ assert.equal(march.send(settler,site.x,site.z,g.state),'');
+ march.tick(settler,240);
+ assert.equal(g.settle(settler),'');
+ assert.deepEqual(g.state.population,home);
+ assert.deepEqual(g.town(1).population,{men:before.men-2,women:before.women-2});
+ assert.equal(unit(g,2,1),settler);
+ assert.deepEqual(g.town(2).population,{men:2,women:2});
+ checkPopulation(g);
+});
+
+test('迁居须为在训者留位并给原籍留一对，人数不足不扣点或打断生产',()=>{
+ for(const id of [1,5])for(const spare of [1,2]){
+  const {g,march}=home(),settler=train(g,2),site=g.nearestVillage(settler);
+  const {sex}=residents[id];
+  while(g.state.population[sex]>spare+1)train(g,id);
+  assert.equal(march.send(settler,site.x,site.z,g.state),'');
+  march.tick(settler,240);
+  assert.equal(g.produce(id),'');
+  const job=structuredClone(g.state.production),before={...g.state.population};
+  assert.equal(g.state.ap,3);
+  if(spare===1){
+   assert.ok(g.settle(settler));
+   assert.deepEqual(g.state.population,before);
+   assert.equal(g.state.outposts.length,0);
+   assert.equal(g.state.ap,3);
+  }else{
+   assert.equal(g.settle(settler),'');
+   assert.deepEqual(g.town(1).population,{men:1,women:1});
+   assert.equal(g.state.ap,0);
+  }
+  assert.deepEqual(g.state.production,job);
+  g.tick(10);
+  assert.equal(g.state.population[sex],1);
+  assert.ok(g.settle(settler));
+  assert.equal(g.state.ap,5);
+  checkPopulation(g);
+ }
 });
 
 test('聚点共用行动点，生产槽各自推进，按来源和性别在到任时转出居民',()=>{
@@ -138,24 +222,25 @@ test('聚点共用行动点，生产槽各自推进，按来源和性别在到�
  assert.equal(remote.production.id,5);
  g.tick(3.5);
  assert.ok(g.produce(0,1));
- assert.ok(g.admit());
- assert.deepEqual(state.population,{men:5,women:4});
- assert.deepEqual(remote.population,{men:5,women:5});
+ assert.ok(g.produce(0));
+ assert.deepEqual(state.population,{men:3,women:2});
+ assert.deepEqual(remote.population,{men:2,women:2});
  g.tick(.5);
- assert.deepEqual(state.population,{men:4,women:4});
- assert.deepEqual(remote.population,{men:5,women:4});
+ assert.deepEqual(state.population,{men:2,women:2});
+ assert.deepEqual(remote.population,{men:2,women:1});
  assert.equal(unit(g,1).sex,'men');
  assert.equal(unit(g,5,1).sex,'women');
  assert.equal(g.productionReason(1),'');
- assert.equal(g.productionReason(5,1),'');
+ assert.match(g.productionReason(5,1),/女/);
  assert.deepEqual([g.deployed(),g.deployed(1)],[2,1]);
- assert.deepEqual([g.used(),g.used(1)],[10,10]);
+ assert.deepEqual([g.used(),g.used(1)],[6,4]);
  assert.equal(state.ap,5);
  assert.equal(g.produce(1,1),'');
  assert.equal(g.produce(5),'');
  g.tick(10);
- assert.deepEqual(state.population,{men:4,women:3});
- assert.deepEqual(remote.population,{men:4,women:4});
+ assert.deepEqual(state.population,{men:2,women:1});
+ assert.deepEqual(remote.population,{men:1,women:1});
+ checkPopulation(g);
  for(const id of [1,5])assert.notEqual(unit(g,id).key,unit(g,id,1).key);
 });
 
@@ -165,7 +250,7 @@ test('外地行商只优惠本地生产，取消只退本次实付点数且不�
  assert.equal(g.price(4),3);
  assert.equal(g.price(4,1),2);
  assert.equal(g.produce(4),'');
- assert.equal(g.produce(4,1),'');
+ assert.equal(g.produce(2,1),'');
  assert.equal(state.ap,0);
  const job=structuredClone(state.production);
  g.cancelProduction(1);
@@ -175,67 +260,63 @@ test('外地行商只优惠本地生产，取消只退本次实付点数且不�
  assert.equal(g.town(1).production,null);
  g.tick(10);
  assert.ok(g.has(4));
- assert.ok(!g.has(4,1));
- assert.deepEqual(state.population,{men:4,women:4});
- assert.deepEqual(g.town(1).population,{men:4,women:5});
+ assert.ok(!g.has(2,1));
+ assert.deepEqual(state.population,{men:2,women:2});
+ assert.deepEqual(g.town(1).population,{men:1,women:2});
+ checkPopulation(g);
 });
 
 test('默认劳作队不占人口，增派的每队转出一名男性，身份独立，缺人时不得扣点',()=>{
  const {g}=twoTowns(),{state}=g;
  assert.equal(crews(g,0).length,1);
  assert.equal(crews(g,1).length,1);
- assert.equal(g.count(1),10);
+ assert.equal(g.count(1),4);
  assert.equal(g.produce(6,1),'');
  g.tick(residents[6].seconds/2);
  g.cancelProduction(1);
- assert.equal(g.count(1),10);
+ assert.equal(g.count(1),4);
  assert.equal(crews(g,1).length,1);
- for(let n=1;n<=5;n++){
-  train(g,6,1);
-  assert.equal(crews(g,1).length,n+1);
-  assert.deepEqual(g.town(1).population,{men:5-n,women:5});
- }
+ train(g,6,1);
+ assert.equal(crews(g,1).length,2);
+ assert.deepEqual(g.town(1).population,{men:1,women:2});
  assert.match(g.produce(6,1),/男/);
  assert.match(g.produce(0,1),/男/);
  assert.equal(state.ap,5);
  assert.equal(g.town(1).production,null);
- assert.deepEqual(state.population,{men:5,women:4});
- train(g,6);
- train(g,5,1);
- assert.deepEqual(state.population,{men:4,women:4});
- assert.deepEqual(g.town(1).population,{men:0,women:4});
+ assert.deepEqual(state.population,{men:3,women:2});
+ train(g,6);train(g,6);
+ train(g,5,1);train(g,5);
+ assert.equal(crews(g,0).length,3);
  assert.equal(new Set(state.units.map(u=>u.key)).size,state.units.length);
- for(let n=0;n<4;n++)train(g,5);
- assert.equal(state.population.women,0);
- assert.match(g.produce(5),/女/);
+ for(const origin of [0,1]){
+  assert.deepEqual(g.town(origin).population,{men:1,women:1});
+  assert.match(g.produce(5,origin),/女/);
+  assert.match(g.produce(6,origin),/男/);
+  assert.equal(g.town(origin).production,null);
+ }
  assert.equal(state.ap,5);
- assert.equal(state.production,null);
+ checkPopulation(g);
 });
 
-test('外派后仅余一个名额时按在村男女比例招纳一人，取消及满员均不额外迁入',()=>{
- for(const [id,expected] of [[1,{men:1,women:0}],[5,{men:0,women:1}]]){
-  const {g}=twoTowns(),remote=g.town(1);
-  assert.equal(g.admit(1),'');
-  g.tick(household.seconds);
-  assert.deepEqual(remote.population,{men:6,women:6});
-  // 常规招纳每次迁入两人，构造 10 人在村、1 人在外、仅余一席的聚点。
-  train(g,id,1);
-  const {sex}=residents[id];
-  remote.population[sex]--;
-  assert.equal(g.capacity(1)-g.used(1),1);
-  assert.equal(g.admit(1),'');
-  assert.deepEqual(remote.production.people,expected);
-  g.tick(household.seconds-.25);
-  g.cancelProduction(1);
-  assert.deepEqual([g.count(1),g.deployed(1),g.used(1)],[10,1,11]);
-  assert.equal(g.admit(1),'');
-  g.tick(household.seconds);
-  assert.deepEqual([g.count(1),g.deployed(1),g.used(1)],[11,1,12]);
-  assert.equal(remote.population[sex],5);
-  assert.ok(g.admit(1));
-  assert.equal(g.state.ap,5);
-  assert.deepEqual(g.state.population,{men:5,women:4});
- }
+test('只剩一对平民时须留其生育，有同性别孩子待成年才可派出对应成人',()=>{
+ const {g,march}=twoTowns(),t=g.town(1);
+ train(g,6,1);train(g,5,1);
+ newHouse(g,march,1);
+ assert.ok(g.produce(6,1));
+ assert.ok(g.produce(5,1));
+ g.tick(30);
+ assert.equal(t.children.length,1);
+ const {sex}=t.children[0],id=sex==='men'?6:5;
+ assert.ok(g.produce(id===6?5:6,1));
+ train(g,id,1);
+ assert.equal(t.population[sex],0);
+ assert.equal(g.family(1).pairs,0);
+ assert.ok(g.produce(id,1));
+ g.tick(80);
+ assert.equal(t.population[sex],1);
+ assert.equal(g.family(1).pairs,1);
+ assert.equal(t.births,1);
+ checkPopulation(g);
 });
 
 test('同一聚点的两名农耕者可分别开田，停下一人不影响另一人的进度',()=>{
@@ -281,6 +362,7 @@ test('勘河人先勘察，迁居队再转移住户，劳作队误接单不扣�
  g.tick(60);
  assert.equal(state.moved,1);
  assert.equal(g.capacity(),14);
+ checkPopulation(g);
  for(const [i,u] of [scout,settler].entries()){
   assert.equal(u.job,null);
   assert.ok(Math.hypot(u.x-starts[i][0],u.z-starts[i][1])<1e-8);
@@ -290,7 +372,7 @@ test('勘河人先勘察，迁居队再转移住户，劳作队误接单不扣�
 });
 
 test('多名农耕者可同时开田，田块按所属聚点分别占用，收工后留在各自田里',()=>{
- const {g,march}=twoTowns();
+ const {g,march}=fullOutpost();
  const a=train(g,5,1),b=train(g,5,1),local=train(g,5);
  assert.equal(g.cultivate(a,0,march),'');
  g.tick(1);
@@ -307,8 +389,9 @@ test('多名农耕者可同时开田，田块按所属聚点分别占用，收�
  g.tick(90);
  assert.deepEqual(g.state.fields,[1,0,0]);
  assert.deepEqual(g.town(1).fields,[1,1,0]);
- assert.deepEqual([g.capacity(),g.capacity(1)],[16,20]);
- assert.deepEqual([g.count(),g.count(1)],[8,8]);
+ assert.deepEqual([g.capacity(),g.capacity(1)],[16,25]);
+ assert.deepEqual([g.count(),g.count(1)],[4,17]);
+ checkPopulation(g);
  for(const [u,i] of [[a,0],[b,1],[local,0]]){
   const plot=g.town(u.origin).plots[i];
   assert.equal(u.tilling,null);
@@ -317,12 +400,12 @@ test('多名农耕者可同时开田，田块按所属聚点分别占用，收�
 });
 
 test('农耕者只占用本地田块，抵达后开工，停工释放田块，竣工只提高本地人口上限',()=>{
- const {g,march}=twoTowns(),{state}=g,remote=g.town(1);
+ const {g,march}=fullOutpost(),{state}=g,remote=g.town(1);
  assert.equal(g.produce(5),'');
  assert.equal(g.produce(5,1),'');
  g.tick(10);
  const local=unit(g,5),farmer=unit(g,5,1),workers=unit(g,6);
- const other=train(g,5);
+ const other=train(g,5,1);
  assert.ok(g.cultivate(unit(g,2),0,march));
  assert.equal(g.cultivate(local,0,march),'');
  assert.ok(g.issue('farm',0,march,workers));
@@ -348,7 +431,7 @@ test('农耕者只占用本地田块，抵达后开工，停工释放田块，�
  g.tick(3);
  assert.equal(farmer.tilling,null);
  assert.equal(remote.fields[0],1);
- assert.equal(g.capacity(1),16);
+ assert.equal(g.capacity(1),21);
  assert.equal(g.capacity(),12);
  assert.ok(g.cultivate(farmer,0,march));
  assert.ok(g.issue('farm',0,march,workers));

@@ -16,11 +16,10 @@ export function createFamilies(state,towns,seed){
  const elapsed=new WeakMap();
  const progress=house=>elapsed.get(house)||0;
  function family(origin=0){
-  const t=towns.town(origin),p=t.production?.people;
+  const t=towns.town(origin);
   const houses=state.houses.filter(h=>h.origin===origin&&h.progress===1);
   const pairs=Math.min(houses.length,t.population.men,t.population.women);
-  const reserved=p?p.men+p.women:0;
-  const free=Math.max(0,towns.capacity(origin)-towns.used(origin)-reserved);
+  const free=Math.max(0,towns.capacity(origin)-towns.used(origin));
   const active=houses.slice(0,pairs);
   // 仅剩少量名额时，优先保留已接近出生的家庭，避免同一名额被多栋民屋占用。
   if(active.length>free){
@@ -29,9 +28,9 @@ export function createFamilies(state,towns,seed){
   }
   let remaining=Infinity;
   for(const house of active)remaining=Math.min(remaining,birthSeconds-progress(house));
-  return {houses,pairs,active,free,reserved,remaining};
+  return {houses,pairs,active,free,remaining};
  }
- // 使用本时段起点的配对和空位。新房、招纳和成年从精确完成时刻起才参与下一段。
+// 使用本时段起点的配对和空位。新房和成年从精确完成时刻起才参与下一段。
  function events(until){
   if(!state.houses.length)return;
   const plans=[];

@@ -3,6 +3,7 @@ const {createRequire}=require('node:module');
 const {resolve}=require('node:path');
 const {chromium}=createRequire(resolve(__dirname,'../源码/package.json'))('playwright');
 const assert=require('node:assert/strict');
+const {discover}=require('./discover.cjs');
 
 async function run(){
  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH,args:['--enable-unsafe-swiftshader']});
@@ -43,9 +44,36 @@ async function run(){
   await wait({waypoints:0,paving:1,ap:5,roads:0});
   await page.keyboard.press('Escape');
   await wait({selected:6,paving:0,ap:5,roads:0});
+  // 未亲自探明前，关雾只供预览。点灰色按钮和地图标签都不能派队或扣款。
+  await click('[data-order=build]');
+  const known=(await data()).discovered;
+  for(let i=0;i<4;i++)await click('#camp-out');
+  for(const mist of [1,0]){
+   if(!mist)await click('#camp-mist');
+   await wait({mist,buildingSite:1});
+   for(const kind of ['wood','stone']){
+    const option=page.locator('[data-find='+kind+']');
+    assert.ok(await option.isDisabled());
+    const r=await option.boundingBox();
+    await page.mouse.click(r.x+r.width/2,r.y+r.height/2);
+    if(!mist){
+     const pin=page.locator('[data-deposit='+kind+']:visible').first();
+     assert.match(await pin.innerText(),/未探明/);
+     await pin.click();
+    }
+    assert.ok(await page.isHidden('#camp-build'));
+    await wait({selected:6,ap:5,job:'',marching:0,constructing:0,discovered:known});
+   }
+  }
+  await click('#camp-mist');await click('#camp-census');
+  await click('[data-recruit="1"]');await wait({production:'',units:2,ap:5});
   for(const [kind,building,counter,rate] of [['wood','伐木场','lumber',27],['stone','采石厂','quarries',18]]){
+   await discover(page,kind);
+   await click('[data-locate=unit-6]');
    await click('[data-order=build]');await wait({buildingSite:1});
+   if(kind==='wood')assert.ok(await page.isDisabled('[data-find=stone]'));
    await click('[data-find="'+kind+'"]');
+   await wait({selected:6,marching:0,job:'',ap:5});
    await page.waitForSelector('#camp-build');
    assert.ok((await page.innerText('#camp-build')).includes(building));
    await shot(kind+'-before');
@@ -75,7 +103,7 @@ async function run(){
   await click('#camp-reset');await click('#camp-reset');
   await wait({quarries:0,lumber:0,roads:0,felled:0,founded:0,units:0});
   assert.deepEqual(errors,[]);
-  console.log('通过三种物资、道路预览与撤回、迷雾寻访、木石两场建设与投产、铺路砍树、重开。');
+  console.log('通过三种物资、道路预览与撤回、关雾预览不解锁、勘河人探明木石后建场与投产、铺路砍树、重开。');
  }catch(e){
   console.error(await data(),await page.innerText('#camp-message'),errors);
   throw e;

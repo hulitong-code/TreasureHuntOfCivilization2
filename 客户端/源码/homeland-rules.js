@@ -6,7 +6,7 @@ import {createTowns,housing,residents} from './homeland-towns.js';
 import {houseRadius,houseDoor} from './homeland-march.js';
 import {crosses,lotReason} from './homeland-lots.js';
 import {createFamilies} from './homeland-family.js';
-export {residents,household} from './homeland-towns.js';
+export {residents} from './homeland-towns.js';
 
 // 奠基者只负责建立聚点，建成后再由各队派工。行动点与队伍占用时间分别结算。
 export const orders = {
@@ -55,7 +55,7 @@ function place(party, route, fraction) {
   party.yaw = Math.atan2(b.x-a.x,b.z-a.z);
 }
 
-export function createHomeland(land) {
+export function createHomeland(land,known=()=>false) {
   const {founder,plots,trail,ditch,homes,shelters,hub}=land;
   const state = {
     time: 0, ap: 5, roads:[], felled:new Map(), facilities:[], houses:[], fields: plots.map(()=>0), drain: 0, trail: 0,
@@ -98,6 +98,15 @@ export function createHomeland(land) {
     unit.tilling=null;
   }
 
+  // 关雾和舆图只供预览。两种建场入口与最终派工都读取实际探索记录。
+  const deposits=(land.features||[]).filter(p=>Object.hasOwn(facilities,p.kind));
+  const buildSites=kind=>deposits.filter(p=>p.kind===kind&&known(p)&&!state.facilities.some(f=>f.site===p));
+  function depositHint(kind){
+    if(buildSites(kind).length)return '';
+    const material=facilities[kind].material;
+    return state.facilities.some(f=>f.site.kind===kind)?'请探明更多'+material+'产地':'请先探明'+material+'产地';
+  }
+
   function reason(kind,index,worker) {
     if (typeof kind !== 'string' || !Object.hasOwn(orders,kind)) return '没有这道指令';
     if (hub && !state.founded && kind !== 'found') return '请先建立聚点';
@@ -109,6 +118,7 @@ export function createHomeland(land) {
     }
     if(kind==='build'&&index!==undefined){
       if(!land.features?.includes(index)||!Object.hasOwn(facilities,index.kind))return '请选择木材或石料产地';
+      if(!known(index))return '请先探明这处'+facilities[index.kind].material+'产地';
       if(state.facilities.some(f=>f.site===index))return '这里已建场或正在施工';
     }
     if(worker){
@@ -377,5 +387,5 @@ export function createHomeland(land) {
     if(!error)warehouse.update(state);
     return error;
   }
-  return {state,issue,tick,reason,cost,roadPlan,stopRoad,workingRoad:u=>plans.get(u)?.road,available,cultivate,stopCultivation,...towns,settle,family:families.family};
+  return {state,issue,tick,reason,cost,buildSites,depositHint,roadPlan,stopRoad,workingRoad:u=>plans.get(u)?.road,available,cultivate,stopCultivation,...towns,settle,family:families.family};
 }

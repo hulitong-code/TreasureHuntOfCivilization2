@@ -88,23 +88,23 @@ async function run(){
   await wait({marching:1,towns:1});
   assert.ok(await page.isDisabled('#camp-special'));
   await wait({marching:0,selected:2,towns:1});
-  assert.match(await page.innerText('#camp-special'),/设立聚点/);
+  assert.match(await page.innerText('#camp-special'),/设立聚点.*迁出 2 对/);
   await click('#camp-special');
-  await wait({origin:1,towns:2,selected:'hub',workers:1,units:6,men:5,women:5,population:10,capacity:12,localFields:0});
-  assert.match(await fame.innerText(),/名声\s*30/);
+  await wait({origin:1,towns:2,selected:'hub',workers:1,units:6,men:2,women:2,population:4,used:4,capacity:12,localFields:0});
+  assert.match(await fame.innerText(),/名声\s*20/);
   assert.match(await shell.innerText(),/🐚 海贝\s*10 枚/);
   assert.match(await page.innerText('[data-resource=grain] small'),/900/);
-  assert.equal(await page.innerText('[data-resource=grain] em'),'-4/分');
+  assert.equal(await page.innerText('[data-resource=grain] em'),'+16/分');
   const village=await page.innerText('#camp-town-name');
   assert.ok(village&&village!=='苇湾');
 
   // 分聚点生产勘河人，切换聚点后分别核实男女居民、劳作队和田地。
   await click('[data-recruit="1"]');
-  await wait({origin:1,production:1,men:5,women:5});
-  const remote={origin:1,workers:1,men:4,women:5,population:9,capacity:12,localFields:0};
+  await wait({origin:1,production:1,men:2,women:2});
+  const remote={origin:1,workers:1,men:1,women:2,population:3,used:4,capacity:12,localFields:0};
   await wait({...remote,production:'',units:7});
   await click('#camp-switch');
-  await wait({origin:0,workers:3,men:3,women:3,population:6,capacity:16,localFields:1,towns:2,roads:1});
+  await wait({origin:0,workers:3,men:1,women:1,population:2,used:6,capacity:16,localFields:1,towns:2,roads:1});
   assert.equal(await page.innerText('#camp-town-name'),'苇湾');
   await click('#camp-switch');
   await wait(remote);

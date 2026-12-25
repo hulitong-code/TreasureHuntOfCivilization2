@@ -3,7 +3,7 @@ import {bindTownPanel} from './homeland-town-panel.js';
 import {facilities,facilityPanel,bindDeposits} from './homeland-deposits.js';
 import {pavingPanel,pavingButtons,createPaving} from './homeland-paving.js';
 import {resourceBar,bindResourceBar} from './homeland-bar.js';
-import {createHomeland,orders,residents,household} from './homeland-rules.js';
+import {createHomeland,orders,residents} from './homeland-rules.js';
 import {bindHousing,housingPanel} from './homeland-housing.js';
 import {bindDirectory,directoryPanel} from './homeland-directory.js';
 import {bindRegister,registerPanel,familyButton} from './homeland-register.js';
@@ -28,7 +28,7 @@ const commands={
  road:['铺路','预览 · 绕行','M1 28 11 4M31 28 21 4M16 6v4m0 5v5m0 5v4'],
  move:['转移住户','每次安置一户','M2 17 13 8l11 9M5 16v12h16V16m-11 12v-8h6v8M17 5h12m-4-4 4 4-4 4']
 };
-const productionName=item=>item.id===household.id?household.name:residents[item.id].name;
+const productionName=item=>residents[item.id].name;
 const names=['西田','河湾','近岸'];
 const pieces=['一','二','三'];
 const icon=d=>`<svg viewBox="0 0 32 32" aria-hidden="true"><path d="${d}"/></svg>`;
@@ -137,7 +137,6 @@ function play(root){
      <div><b id="camp-capacity"></b><small id="camp-support"></small></div>
      <div class="camp-bonus" title="每增加 4 名成年人，后续劳作效率提高 5%"><b id="camp-efficiency"></b><small>每增 4 名成人 +5%</small></div>
      ${familyButton}
-     <button id="camp-admit"><b>招纳住户 ＋2</b><small>2 点 · 5 秒</small></button>
     </div>
     <nav id="camp-production" aria-label="苇湾聚点 · 人物生产" hidden>
      ${residents.map((r,id)=>`<div class="camp-slot" style="--tone:${tones[id]}">
@@ -184,7 +183,7 @@ function play(root){
   const fog=createExploration($('camp-clouds'),camp,valley,chart);
   root.dataset.seed=valley.seed;
   text($('camp-seed-open').querySelector('b'),valley.seed);
-  const game=createHomeland(valley);
+  const game=createHomeland(valley,chart.known);
   const deposits=bindDeposits(root,camp,valley,game,chart,local,inform);
   const paving=createPaving(root,camp,game,local,deposits,inform);
   const homes=bindHousing(root,camp,game,chart,local,inform);
@@ -192,7 +191,7 @@ function play(root){
   return {local,chart,fog,game,deposits,paving,homes,directory};
  }
  const chief=$('founder'),hub=$('camp-hub'),crew=$('camp-crew'),reset=$('camp-reset');
- const task=$('camp-task'),special=$('camp-special'),admit=$('camp-admit');
+ const task=$('camp-task'),special=$('camp-special');
  const mist=$('camp-mist'),panel=$('camp-person');
  let {local,chart,fog,game,deposits,paving,homes,directory}=setup();
  const routes=$('camp-route').getContext('2d');
@@ -354,18 +353,10 @@ function play(root){
    text($('camp-workers'),'劳作队 '+company(6).length);
    if(selected==='hub'){
     register.show(game,t);
-    const reason=game.householdReason(origin),arriving=training?.id===household.id;
-    const people=arriving?training.people:game.incoming(origin);
-    const total=people.men+people.women;
     text($('camp-capacity'),t.name+' · 在村 '+game.count(origin)+'　出队 '+game.deployed(origin)+'　上限 '+game.capacity(origin));
     $('camp-capacity').title='首支劳作队不占名额。在村居民和生产的单位合计占用 '+game.used(origin)+' 个名额';
     text($('camp-support'),game.capacityHint(origin));
     text($('camp-efficiency'),'劳作效率 '+(100+game.bonus(origin))+'%');
-    admit.disabled=!!reason;
-    admit.title=reason||'消耗 2 点，5 秒后接纳'+total+'名新居民';
-    const full=game.used(origin)>=game.capacity(origin);
-    text(admit.querySelector('b'),arriving?'住户迁入中':full?'招纳住户':'招纳住户 ＋'+total);
-    text(admit.querySelector('small'),arriving?Math.ceil(training.remaining)+' 秒':full?'人口已满':'2 点 · 5 秒');
    }
   }
   hub.hidden=!s.building&&!s.founded;
@@ -377,7 +368,7 @@ function play(root){
   $('camp-production').setAttribute('aria-label',t.name+'聚点 · 人物生产');
   $('camp-close').hidden=selected===null;
   $('camp-cancel-training').hidden=selected!=='hub'||!training;
-  text($('camp-cancel-training'),training?.id===household.id?'取消招纳':'取消生产');
+  text($('camp-cancel-training'),'取消生产');
   text($('camp-close'),paving.active?'取消铺路':homes.active?'取消建屋':deposits.active?'退出建场':picking?'取消选地':'收起');
   plots.forEach((el,i)=>el.hidden=!picking||!game.available(i,origin));
   if(!$('camp-orders').hidden)for(const button of actions){
@@ -403,7 +394,7 @@ function play(root){
    b.classList.toggle('camp-current',making);
    const missing=!t.population[r.sex];
    text(b.querySelector('span'),making?'生产中 '+Math.ceil(training.remaining)+'秒':
-    missing?'缺少'+sexName(r.sex)+'居民':game.price(id,origin)+'点 · '+r.seconds+'秒 · '+sexName(r.sex)+'−1');
+    missing?'缺少'+sexName(r.sex)+'居民':reason.startsWith('需留')?reason:game.price(id,origin)+'点 · '+r.seconds+'秒 · '+sexName(r.sex)+'−1');
   }
   panel.hidden=!unit||planning;
   $('camp-focus').hidden=!unit;
@@ -428,13 +419,18 @@ function play(root){
     text(task,commands[kind][0]+' · '+hint);
    }
    special.hidden=unit.id!==2&&unit.id!==5;
+   special.title='';
    if(unit.id===5){
     text(special,'开田 · 2 点');
     special.disabled=!!unit.tilling||s.ap<2||!t.fields.some((_,i)=>game.available(i,origin));
    }else if(unit.id===2){
     const site=game.nearestVillage(unit),arrived=nearby(unit,site);
-    text(special,!site?'村落已尽':arrived?'设立聚点 · 3 点':unit.target?'前往村落':'寻访村落');
-    special.disabled=!!unit.job||!site||!!unit.target||arrived&&s.ap<3;
+    const pairs=game.movingPairs(unit.origin);
+    const hint=pairs?'设立聚点 · 迁出 '+pairs+' 对 · 3 点':'原聚点需两对平民';
+    text(special,!site?'村落已尽':arrived?hint:unit.target?'前往村落':'寻访村落');
+    special.title=pairs?'从'+t.name+'迁出 '+pairs+' 男 '+pairs+' 女，原聚点至少留一对成年平民':
+     t.name+'需要两对成年平民才能分户，正在转任的居民不计入';
+    special.disabled=!!unit.job||!site||!!unit.target||arrived&&(s.ap<3||!pairs);
    }
   }
  }
@@ -447,9 +443,8 @@ function play(root){
   else if(picking)msg='点选一块荒地开垦 · 消耗 2 点';
   else if(selected==='hub'||(selected===null&&production)){
    if(production){
-    const {id,people}=production;
-    msg=id===household.id?'招纳住户 · '+(people.men&&people.women?'一男一女':people.men?'一名男居民':'一名女居民'):
-     '生产中 · '+productionName(production)+' · '+sexName(residents[id].sex)+'居民 −1';
+    const {id}=production;
+    msg='生产中 · '+productionName(production)+' · '+sexName(residents[id].sex)+'居民 −1';
     seconds=Math.ceil(production.remaining)+' 秒';progress=production.progress;
    }else msg=t.name+' · 选择建筑或单位';
   }else if(job){
@@ -465,7 +460,7 @@ function play(root){
    msg=touch?'轻点空地行军，再点人物切换':window.campBindings.text('march')+'点地行军 · '+window.campBindings.text('clear')+'取消选择';
    if(unit.id===2&&nearby(unit,game.nearestVillage(unit)))msg='已抵达村落，可以设立聚点';
   }else if(finished)msg='三户安居，田成水通。河畔奠基已完成';
-  else if(selected==='chief')msg='建成后有 10 名居民和一支劳作队';
+  else if(selected==='chief')msg='建成主政厅和三栋茅屋，安置 10 名居民';
   else msg=s.founded?'点击聚点管理人口，选中劳作队派工':'点击河边的奠基者，建立聚点';
   if(s.time<noticeUntil){msg=notice;seconds=''}
   text($('camp-message'),msg);text($('camp-seconds'),seconds);
@@ -508,7 +503,7 @@ function play(root){
   status(s,s.founded&&!origin&&Object.values(done).every(Boolean)&&!job);
  }
  function select(id,index=origin){
-  if(id==='chief'&&game.state.founded)return;
+  if(id==='chief'&&game.state.founded||id==='hub'&&!game.state.founded)return;
   // 将院落移到面板和舆图之间。若玩家自行移动过镜头，则保留玩家的视角。
   const v=camp.view;
   if(id==='hub'){
@@ -602,12 +597,6 @@ function play(root){
  $('camp-census').onclick=()=>openTown(origin);
  $('camp-switch').onclick=()=>openTown((origin+1)%(game.state.outposts.length+1));
  $('camp-workers').onclick=()=>cycle(6);
- admit.onclick=()=>{
-  if(!playing()||selected!=='hub')return;
-  const error=game.admit(origin);
-  if(error)inform(error);else noticeUntil=0;
-  hud();
- };
  $('camp-cancel-training').onclick=()=>{game.cancelProduction(origin);inform('已取消，行动点已退回');hud()};
  $('camp-stop').onclick=()=>{
   const u=current();
@@ -625,7 +614,11 @@ function play(root){
   if(nearby(u,site)){
    const error=game.settle(u);
    if(error)inform(error);
-   else openTown(game.state.outposts.length);
+   else{
+    const source=game.town(u.origin);
+    openTown(game.state.outposts.length);
+    inform(source.name+'迁出 '+game.count(origin)+' 人，已在'+localTown().name+'安家');
+   }
   }else{
    const error=local.send(u,site.x,site.z,game.state);
    inform(error||'已出发，抵达后可设立聚点');
@@ -711,6 +704,7 @@ function play(root){
    const site=deposits.at(el,!item&&worker&&point?camp.unproject(point.x,point.y):null);
    if(site){
     const f=deposits.facility(site),spec=facilities[site.kind];
+    if(!chart.known(site)){inform('请先派队伍探明这处'+spec.material+'产地');return true}
     if(f){inform(spec.name+(f.progress===1?' · '+spec.material+' +'+spec.rate+'/分':' · 正在施工'));return true}
     const idle=worker&&!worker.job?worker:company(6).find(u=>!u.job&&!u.target);
     if(!idle){inform('请先选中一支空闲的劳作队');return true}
@@ -793,8 +787,7 @@ function play(root){
     if(selected==='chief')select('hub');
     else inform('苇湾建成，点击聚点生产人物');
    }
-   if(training&&!t.production&&!picking&&!paving.active&&!homes.active&&!deposits.active)inform(training.id===household.id?
-    '新住户已安顿，'+t.name+'现有 '+game.used(origin)+' 人':
+   if(training&&!t.production&&!picking&&!paving.active&&!homes.active&&!deposits.active)inform(
     productionName(training)+'已到任 · '+t.name+'转出一名'+sexName(residents[training.id].sex)+'居民');
    if(wasShort!==s.stores.food.shortage&&!picking&&!paving.active&&!homes.active&&!deposits.active){
     inform(wasShort?'口粮恢复供应，符合条件的家庭继续生育':'粮食耗尽，各聚点暂停生育。派农耕者开田增产',5);
