@@ -35,17 +35,18 @@ export function campProps(land){
 
 // 渲染和修路用同一组连续坐标。草、石、树共用本区块的独立随机序列。
 export function scatterPatch(land,x0,z0){
- const {ground,west,east,fords,biome}=land;
+ const {ground,shore,crossing,biome}=land;
  const {focus,reserved,trees}=forest(land);
  const key=x0+'_'+z0,occupied=new Set(),random=land.scatter(key);
  const nearby=reserved.filter(p=>Math.abs(p.x-x0-4)<6&&Math.abs(p.z-z0-4)<6);
  const plants=[],grass=[],stones=[],props=[],prop=placeProp(props,ground,random);
  const clearing=(x,z)=>nearby.some(p=>(x-p.x)**2+(z-p.z)**2<
   (p.kind==='tribe'||p.kind==='village'||p.kind==='stone'||p.kind==='wood'?1.65:p.kind?1.06:1.12)**2);
- for(let i=0;i<370;i++){
-  const z=z0+random()*edge,left=random()<.5;
-  const x=(left?west(z):east(z))+(random()-.3)*(left?-1:1)*.49;
-  if(x<x0||x>=x0+edge||ground(x,z)<-.04||left&&Math.abs(z-1)<.33)continue;
+ // 在各河段的实际岸线上散布碎石与芦苇，给渡口和引水渠留出通道。
+ for(let i=0;i<1060;i++){
+  const x=x0+random()*edge,z=z0+random()*edge;
+  if(shore(x,z)>.41||ground(x,z)<-.04||crossing(x,z)<.62)continue;
+  if(x>0&&x<2.2&&Math.abs(z-1)<.33)continue;
   if(i%3===0)grass.push({x,z,r:.08+random()*.23,reed:true});
   else stones.push({x,z,r:.018+.094*random()**3});
  }
@@ -56,7 +57,7 @@ export function scatterPatch(land,x0,z0){
   if(camp&&x>-5.4&&x<.4&&z>-.96&&z<2.42)continue;
   const zone=biome(x,z),marsh=zone==='marsh';
   grass.push({x,z,r:random()*.126+.073,reed:marsh&&random()<.7});
-  if(camp||fords.some(f=>Math.abs(z-f.z)<.63&&Math.abs(x-f.x)<3.6))continue;
+  if(camp||crossing(x,z)<.82)continue;
   if(zone==='mountain'||zone==='canyon'){
    if(random()<.41)stones.push({x,z,r:.07+random()**2*.46});
    if(random()<.034)prop(zone==='canyon'?'outcrop':'cliff',x,z,1.55+random()*1.6,random()*6,y-.33);

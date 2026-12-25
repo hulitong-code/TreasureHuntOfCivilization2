@@ -3,8 +3,9 @@ import {paintMist} from './exploration.js';
 // 小地图只显示真实探明的地点。隐藏迷雾可以临时看全图，不改变记录。
 const hues={plain:[188,172,114],forest:[87,109,69],marsh:[114,152,135],hill:[168,130,82],
  mountain:[117,84,62],canyon:[214,181,128],water:[66,127,140],ford:[197,212,188]};
-const inks={grain:'#ffcf6c',wood:'#bde797',stone:'#eee8cc',
+const inks={grain:'#ffcf6c',wood:'#bde797',stone:'#eee8cc',clay:'#ffa27b',copper:'#ff9854',jade:'#6ee6d0',
  village:'#97e7cf',tribe:'#ff9774',ford:'#bcf2ff'};
+const tone=p=>p.faction==='neutral'?inks.village:inks[p.kind];
 const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
 
 // 底图仅生成一次。加密采样使近景保留岸线弯曲和山脊明暗。
@@ -135,10 +136,10 @@ export function createChart(canvas,land,camp){
     ctx.strokeRect(sx(p.x)-r,sz(p.z)-r,r*2,r*2);
     continue;
    }
-   dot(p,(p.kind==='tribe'||p.kind==='village'?4:2.65)+(local?1.4:0),inks[p.kind]);
+   dot(p,(p.kind==='tribe'||p.kind==='village'?4:2.65)+(local?1.4:0),tone(p));
    if(p.kind==='tribe'){
     ctx.beginPath();ctx.arc(sx(p.x),sz(p.z),p.r*ratio,0,Math.PI*2);
-    ctx.strokeStyle='#ffaf87b0';ctx.lineWidth=1.8;ctx.stroke();
+    ctx.strokeStyle=tone(p)+'b0';ctx.lineWidth=1.8;ctx.stroke();
    }
   }
   dot(state.founded?land.hub:land.founder,local?6:5,'#ffdf8a');
@@ -154,7 +155,7 @@ export function createChart(canvas,land,camp){
   for(const p of places){
    if(allied.has(p)||Math.abs(view.x-p.x)>view.w/2+7||Math.abs(view.z-p.z)>view.h/2+10)continue;
    if(state.founded&&(p.kind==='wood'||p.kind==='stone'))continue;
-   const tribe=p.kind==='tribe',village=tribe||p.kind==='village',color=inks[p.kind];
+   const tribe=p.kind==='tribe',village=tribe||p.kind==='village',color=tone(p);
    const pt=camp.screen(p),x=pt.x,y=pt.y-pt.scale*(village?1.03:p.kind==='ford'?.25:.58)-12;
    if(tribe){
     overlay.beginPath();
@@ -163,13 +164,13 @@ export function createChart(canvas,land,camp){
      const point=camp.screen({x:p.x+p.r*Math.cos(a),z:p.z+p.r*Math.sin(a)});
      overlay.lineTo(point.x,point.y);
     }
-    overlay.lineWidth=2;overlay.strokeStyle='#ffc197c4';overlay.setLineDash([8,6]);overlay.stroke();
-    overlay.setLineDash([]);overlay.fillStyle='#c946211b';overlay.fill();
+    overlay.lineWidth=2;overlay.strokeStyle=color+'c4';overlay.setLineDash([8,6]);overlay.stroke();
+    overlay.setLineDash([]);overlay.fillStyle=color+'1b';overlay.fill();
    }
    if(x< -50||x>clientWidth+50||y< -24||y>clientHeight+24)continue;
    const name=p.kind==='village'&&!p.name.endsWith('村')?p.name+'村':p.name;
    const w=Math.ceil(overlay.measureText(name).width)+20;
-   overlay.fillStyle=tribe?'#582e20ed':'#132623ed';
+   overlay.fillStyle=tribe&&p.faction!=='neutral'?'#582e20ed':'#132623ed';
    overlay.fillRect(x-w/2,y-11,w,22);
    overlay.lineWidth=1;overlay.strokeStyle=color;overlay.strokeRect(x-w/2,y-11,w,22);
    overlay.fillStyle=color;overlay.fillText(name,x,y+1);

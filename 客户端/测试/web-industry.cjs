@@ -24,7 +24,7 @@ async function run(){
   const wait=values=>page.waitForFunction(values=>Object.entries(values).every(([key,x])=>
    document.querySelector('#homeland')?.dataset[key]===String(x)),values);
   await wait({founded:0,mist:1});
-  assert.match(await page.innerText('#camp-size'),/180 × 120/);
+  assert.match(await page.innerText('#camp-size'),/240 × 149/);
   assert.deepEqual(await page.locator('[data-resource]').evaluateAll(a=>a.map(el=>el.dataset.resource)),['wood','stone','grain']);
   await click('#founder');await click('[data-order=found]');
   await wait({founded:1,job:'',workers:1});
@@ -60,6 +60,9 @@ async function run(){
   assert.equal((await data()).lumber,'1');
   // 连接木石两座场，进度抵达树干时才砍树，规划预览不会改变地图。
   await click('[data-order=road]');
+  // 伊洛河南北两处场址离得较远，归营后缩远镜头让两地都进入视野。
+  await click("#camp-home");
+  for(let i=0;i<4;i++)await click("#camp-out");
   const lumber=page.locator('[data-deposit="wood"].finished');
   await lumber.hover();
   await page.waitForFunction(()=>/已吸附.*伐木 1 棵/.test(document.querySelector('#camp-road-tip').innerText));

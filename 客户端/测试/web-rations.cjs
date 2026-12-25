@@ -42,6 +42,7 @@ async function run(){
   await page.goto(url.href,{waitUntil:'domcontentloaded'});
   await page.locator('#founder').waitFor();
   await advance(1);
+  assert.match(await page.innerText('#camp-size'),/240 × 149/);
   assert.equal(await stock(),'80');
   await click('#founder');await click('[data-order=found]');
   // 先消耗约 73 份存粮，剩余粮食够生下第一胎，还能推进一部分第二胎的进度。
@@ -102,7 +103,8 @@ async function run(){
   console.log('通过成人和孩童耗粮、缺粮停育、缺粮期间成年、开田续育与重开。');
  }catch(error){
   await shot('error');
-  if(await page.locator('#homeland').count())console.error(await data(),await grain.innerText(),errors);
+  if(await grain.count())console.error(await data(),await grain.innerText(),errors);
+  else console.error(errors);
   throw error;
  }finally{await browser.close()}
 }

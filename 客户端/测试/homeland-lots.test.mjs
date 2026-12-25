@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {crosses,lotReason} from '../源码/homeland-lots.js';
 import {generateHomeland} from '../源码/homeland-terrain.js';
-import {campProps,scatterPatch,treeKey} from '../源码/homeland-trees.js';
+import {campProps,scatterPatch,treeKey,edge} from '../源码/homeland-trees.js';
 import {createLocalMarch,houseDoor,houseRadius,roadHalfWidth} from '../源码/homeland-march.js';
 
 const flat={ground:()=>.2,passable:()=>true};
@@ -69,10 +69,14 @@ test('道路整段含圆头预留占地，门口可接路，规划中和未完�
 });
 
 test('树位和门口随砍伐记录实时解锁，预览无须重建镜头中的区块',()=>{
- const site=at(-2.42,3.1),felled=new Map();
+ // 从真实植被里选一株独立的树，确保院子和门口都不受相邻树干或地形影响。
+ const {plants,props}=scatterPatch(land,edge,0);
+ const trees=plants.concat(props.filter(p=>p.treeKey)),cleared={...land,scatter:undefined};
+ const trunk=plants.find(t=>t.x>edge+1.2&&t.z>1.2&&t.x<2*edge-1.2&&t.z<edge-1.2&&
+  trees.every(p=>p===t||Math.hypot(t.x-p.x,t.z-p.z)>1.2)&&!lotReason(cleared,{},t));
+ assert.ok(trunk);
+ const site=at(trunk.x,trunk.z),felled=new Map();
  assert.match(lotReason(land,{felled},site),/树/);
- const {plants}=scatterPatch(land,-8,0);
- const trunk=plants.find(p=>Math.hypot(site.x-p.x,site.z-p.z)<houseRadius);
  felled.set(treeKey(trunk),0);
  assert.equal(lotReason(land,{felled},site),'');
  assert.match(lotReason(land,{},site),/树/);

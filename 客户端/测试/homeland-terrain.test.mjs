@@ -3,18 +3,23 @@ import assert from 'node:assert/strict';
 import {generateHomeland} from '../源码/homeland-terrain.js';
 import {createLocalMarch} from '../源码/homeland-march.js';
 import {generateValley} from '../源码/valley.js';
-import {valleySize,valleySpan} from '../源码/valley-size.js';
+import {valleySize,valleySpan,homelandSpan,metersPerUnit,worldPerUnit} from '../源码/valley-size.js';
+import {createRequire} from 'node:module';
+import {buildSites} from '../源码/homeland-sites.js';
 
 const seeds=['渭水','河洛7','天地玄黄','245','江岸🌾','河洛374'];
 const lands=seeds.map(generateHomeland);
 
-test('正式游戏与河谷行军共用默认尺寸和完整坐标跨度，仅改变地图中心',()=>{
+test('正式游戏与河谷行军共用 240 × 149 标称尺寸，伊洛河谷每个逻辑坐标等距 465 米',()=>{
  const valley=generateValley('渭水');
- assert.deepEqual(valleySize,{width:180,height:120});
+ assert.deepEqual(valleySize,{width:240,height:149});
  assert.equal(valley.width,valleySize.width);
  assert.equal(valley.height,valleySize.height);
- const span=valleySpan(valley);
- assert.deepEqual(span,{xMax:179*Math.sqrt(3),zMax:119*1.5});
+ assert.deepEqual(valleySpan(valley),{xMax:239*Math.sqrt(3),zMax:148*1.5});
+ const span=homelandSpan();
+ assert.deepEqual(span,{xMax:360,zMax:223.5});
+ assert.equal(metersPerUnit,465);
+ assert.equal(worldPerUnit,1.5);
  for(const land of lands){
   const {minX,maxX,minZ,maxZ}=land.bounds;
   assert.equal(maxX-minX,span.xMax);
@@ -87,14 +92,43 @@ test('聚点和三户都在岸上，田块四角可达，沟渠入河，高地�
  }
 });
 
-test('大地图覆盖远处山脉、森林、湖盆和峡谷，河道南北都有可横穿的浅滩',()=>{
+test('伊、洛汇流后注入黄河，涧河与瀍河先入洛河，主河线和山脊位置随种子保留',()=>{
+ const reference=lands[0];
+ for(const land of lands){
+  const all=Object.fromEntries(land.rivers.map(({name,points})=>[name,points]));
+  assert.equal(land.rivers.length,7);
+  assert.deepEqual(land.ranges,reference.ranges);
+  for(const name of ['黄河','洛河','伊河','伊洛河','涧河','济河']){
+   assert.deepEqual(all[name],reference.rivers.find(r=>r.name===name).points);
+  }
+  for(const [branch,main] of [['伊河','伊洛河'],['洛河','伊洛河'],['伊洛河','黄河'],['涧河','洛河'],['瀍河','洛河']]){
+   const {x,z}=all[branch].at(-1);
+   assert.ok(all[main].some(p=>p.x===x&&p.z===z));
+   assert.equal(land.biome(x,z),'water');
+  }
+  assert.ok(all.黄河.every(p=>p.z< -30));
+  assert.ok(all.洛河[0].x<land.bounds.minX&&all.伊河[0].z>land.bounds.maxZ);
+  for(const {name,points} of land.rivers){
+   for(const {x,z} of points){
+    const current={};
+    assert.ok(land.shore(x,z,current)<0,name);
+    assert.ok(Math.abs(Math.hypot(current.x,current.z)-1)<1e-8,name);
+    assert.ok(['water','ford'].includes(land.biome(x,z)),name+' '+x+' '+z);
+   }
+  }
+ }
+});
+
+test('河道两岸分布森林、山地和峡谷，各河段浅滩从实际水道横向贯通',()=>{
  for(const land of lands){
   const {west,east,fords,passable,biome,bounds}=land;
-  assert.equal(fords.length,14);
-  assert.ok(fords.some(p=>p.z< -78)&&fords.some(p=>p.z>78));
-  for(const {x,z} of fords){
+  assert.equal(fords.length,27);
+  assert.equal(new Set(fords.map(p=>p.river)).size,land.rivers.length);
+  for(const {x,z,width,angle} of fords){
    assert.equal(biome(x,z),'ford');
-   for(let u=west(z)-.3;u<=east(z)+.3;u+=.04)assert.ok(passable(u,z,false),land.seed);
+   for(let u=-width/2-.4;u<=width/2+.4;u+=.04){
+    assert.ok(passable(x+u*Math.cos(angle),z+u*Math.sin(angle),false),land.seed);
+   }
   }
   assert.ok(!passable((west(0)+east(0))/2,0,true));
   assert.ok(!passable(bounds.minX-1,0,true));
@@ -111,14 +145,20 @@ test('大地图覆盖远处山脉、森林、湖盆和峡谷，河道南北都�
  }
 });
 
-test('夏朝仅生成粮食、木材、石料三种资源，村落与部族覆盖各方，西岸近村有八处可站立位置',()=>{
+test('伊洛河谷有六种资源，村落与两类部落散布四方，西岸近村有八处可站立位置',()=>{
  for(const land of lands){
   const {features,passable}=land;
   const distance=p=>Math.hypot(p.x,p.z);
-  assert.ok(features.length>=195&&features.length<=267);
+  assert.ok(features.length>=221&&features.length<=303);
   assert.ok(features.every(p=>passable(p.x,p.z,false)));
   const kinds=['wood','grain','stone','village','tribe'];
-  assert.deepEqual(new Set(features.map(p=>p.kind)),new Set(kinds));
+  const rare={clay:[14,18],copper:[8,12],jade:[4,6]};
+  assert.deepEqual(new Set(features.map(p=>p.kind)),new Set([...kinds,...Object.keys(rare)]));
+  for(const [kind,[low,high]] of Object.entries(rare)){
+   const points=features.filter(p=>p.kind===kind);
+   assert.ok(points.length>=low&&points.length<=high);
+   assert.ok(points.every(p=>distance(p)>16));
+  }
   for(const kind of kinds){
    const points=features.filter(f=>f.kind===kind);
    for(const sx of [-1,1])for(const sz of [-1,1]){
@@ -129,8 +169,13 @@ test('夏朝仅生成粮食、木材、石料三种资源，村落与部族覆�
     assert.equal(points.length,24);
     assert.equal(new Set(points.map(p=>p.name)).size,points.length);
    }
-   if(kind==='tribe')assert.ok(points.every(p=>p.r>=3.5));
+   if(kind==='tribe'){
+    assert.ok(points.every(p=>p.r>=3.5));
+    assert.deepEqual(new Set(points.map(p=>p.faction)),new Set(['neutral','hostile']));
+    for(const name of ['高岸部落','石滩部落','赤岭部落'])assert.ok(points.some(p=>p.name===name));
+   }
    if(kind==='village'){
+    assert.ok(points.every(p=>p.faction==='neutral'));
     const first=points[0];
     assert.ok(first.x<land.west(first.z)-1.35);
     assert.ok(distance(first)>=9&&distance(first)<=15);
@@ -141,6 +186,40 @@ test('夏朝仅生成粮食、木材、石料三种资源，村落与部族覆�
    }
   }
  }
+});
+
+test('更换种子会重新分配每类资源、各部落位置和阵营，同种子可以复原',()=>{
+ for(const kind of ['grain','wood','stone','clay','copper','jade','tribe','village']){
+  const signature=land=>land.features.filter(p=>p.kind===kind).map(({x,z})=>[x,z]);
+  assert.equal(new Set(lands.map(land=>JSON.stringify(signature(land)))).size,seeds.length);
+ }
+ const tribes=land=>land.features.filter(p=>p.kind==='tribe').map(p=>[p.name,p.faction]);
+ assert.notDeepEqual(tribes(lands[0]),tribes(lands[1]));
+ assert.deepEqual(lands[0].features,generateHomeland(seeds[0]).features);
+});
+
+test('新产地均有独立三维外观和有效几何，部落门幡按敌我关系上色',()=>{
+ const {Group,Color}=createRequire(new URL('../源码/package.json',import.meta.url))('three');
+ const land=lands[0];
+ const ores=['clay','copper','jade'].map(kind=>land.features.find(p=>p.kind===kind));
+ const tribes=['neutral','hostile'].map(faction=>land.features.find(p=>p.kind==='tribe'&&p.faction===faction));
+ const group=new Group();
+ buildSites(group,{...land,features:[...ores,...tribes],fords:[]});
+ for(const p of [...ores,...tribes]){
+  const mesh=group.getObjectByName(p.name);
+  assert.ok(mesh?.visible);
+  const {position,color}=mesh.geometry.attributes;
+  assert.ok(position.count>30&&position.count===color.count);
+  assert.ok(position.array.every(Number.isFinite));
+  if(p.kind==='tribe'){
+   const rgb=new Color(p.faction==='hostile'?0xb73820:0x21736e);
+   assert.ok(color.array.some((_,i)=>i%3===0&&
+    Math.abs(color.array[i]-rgb.r)+Math.abs(color.array[i+1]-rgb.g)+Math.abs(color.array[i+2]-rgb.b)<.0001));
+  }
+ }
+ const [clay,copper,jade]=ores.map(p=>group.getObjectByName(p.name).material);
+ assert.ok(clay.roughness>copper.roughness&&copper.roughness>jade.roughness);
+ assert.ok(copper.metalness>jade.metalness);
 });
 
 test('勘察前可在出生地西岸就近建木场和石场，资源场外围预留平地',()=>{
@@ -176,7 +255,8 @@ test('迁居队可从聚点前往近村和远处地标，勘察后能上高地',
   const village=features.find(p=>p.kind==='village');
   const edges=[features.reduce((a,b)=>a.x<b.x?a:b),features.reduce((a,b)=>a.x>b.x?a:b)];
   assert.ok(edges[0].x<land.bounds.minX+10&&edges[1].x>land.bounds.maxX-10);
-  for(const p of [village,...edges,fords[0],...shelters]){
+  const minerals=['clay','copper','jade'].map(kind=>features.find(p=>p.kind===kind));
+  for(const p of [village,...edges,fords[0],...shelters,...minerals]){
    const state={trail:+shelters.includes(p),moved:0,founded:true};
    assert.equal(send(unit,p.x,p.z,state),'',land.seed+' '+(p.name||'渡口或高地'));
   }

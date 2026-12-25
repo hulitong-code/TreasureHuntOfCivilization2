@@ -3,6 +3,6 @@
 .web-brand a:hover{color:#fff}
 .web-brand a:first-child{font:1.43em/1 Ma;letter-spacing:.11em;border-right:1px solid var(--line);padding-right:.6em}
 #delivery{font-size:.94em;color:#dedac9}
-.web-brand #river-link{color:#ffe4aa;text-decoration:underline;text-underline-offset:3px}
+.web-brand #atlas-link,.web-brand #river-link{color:#ffe4aa;text-decoration:underline;text-underline-offset:3px}
 @media (max-width:580px),(max-height:500px){.web-brand{padding:.54em .84em;top:calc(var(--safe-t) + 10px)}.web-brand a:first-child{font-size:1.2em}}
 @media (max-width:340px){#delivery{display:none}}

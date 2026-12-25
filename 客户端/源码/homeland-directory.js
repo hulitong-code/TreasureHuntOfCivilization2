@@ -1,3 +1,4 @@
+import {coordinates} from './valley-size.js';
 import {residents,housing} from './homeland-towns.js';
 import {facilities} from './homeland-deposits.js';
 
@@ -12,15 +13,16 @@ export const directoryPanel=`
  </aside>`;
 
 const jobs={road:'铺路',house:'建屋',survey:'勘察',move:'迁居',farm:'开田',drain:'疏沟',build:'建场'};
-const short={village:'村',tribe:'寨',wood:'木',stone:'石',grain:'粮'};
+const short={village:'村',tribe:'寨',wood:'木',stone:'石',grain:'田',clay:'土',copper:'铜',jade:'玉'};
+const descriptions={village:'村落 · 可设聚点',grain:'粮食产地',clay:'黏土产地',copper:'铜矿产地',jade:'玉石产地'};
 function text(el,s){if(el.textContent!==s)el.textContent=s}
 
-// 列表位置以河谷西北角为原点，显示到整里，地图移动仍然使用连续坐标。
+// 列表位置以河谷西北角为原点，显示整坐标，地图移动仍然使用连续坐标。
 export function bindDirectory(root,game,land,chart,locate){
  const pane=root.querySelector('#camp-directory'),list=pane.querySelector('#camp-entries');
  const [army,places]=pane.querySelectorAll('[data-list]'),fold=pane.querySelector('#camp-fold');
- const {state}=game,{minX,minZ}=land.bounds;
- const coords=p=>Math.round(p.x-minX)+'，'+Math.round(p.z-minZ);
+ const {state}=game;
+ const coords=p=>coordinates(land.bounds,p).join('，');
  const pins=land.features.map((site,i)=>({site,key:'feature-'+i}));
  const rows=new Map();
  const offsets={units:0,sites:0};
@@ -63,8 +65,9 @@ export function bindDirectory(root,game,land,chart,locate){
   for(const pin of pins){
    const p=pin.site;
    if(owned.has(p)||!chart.known(p))continue;
-   result.push({...pin,badge:short[p.kind],name:p.name,
-    sub:facilities[p.kind]?'可建'+facilities[p.kind].name:({village:'村落',tribe:'部族',grain:'粮食产地'})[p.kind]});
+   const sub=p.kind==='tribe'?(p.faction==='hostile'?'敌对部落':'中立部落'):
+    facilities[p.kind]?'可建'+facilities[p.kind].name:descriptions[p.kind];
+   result.push({...pin,badge:short[p.kind],name:p.name,sub});
   }
   return result;
  }

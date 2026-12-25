@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {generateHomeland} from '../源码/homeland-terrain.js';
 import {createHomeland,household} from '../源码/homeland-rules.js';
 import {createLocalMarch,houseDoor} from '../源码/homeland-march.js';
+import {scatterPatch,edge} from '../源码/homeland-trees.js';
+import {lotReason} from '../源码/homeland-lots.js';
 
 const land=generateHomeland('渭水');
 const west={x:-3.58,z:3.05},east={x:-1.29,z:2.95};
@@ -28,7 +30,10 @@ test('无效建屋指令不占地、不扣款，保留队伍原来的行军计�
  reject(game,land.hub,march,crew,/聚点/);
  reject(game,land.plots[0],march,crew,/田地/);
  reject(game,land.homes[0],march,crew,/住宅/);
- reject(game,{x:-2.42,z:3.1},march,crew,/树/);
+ const clear={...land,scatter:undefined};
+ const tree=scatterPatch(land,edge,0).plants.find(t=>!lotReason(clear,state,t));
+ assert.ok(tree);
+ reject(game,tree,march,crew,/树/);
  march.tick(crew,30);
  assert.deepEqual([crew.x,crew.z],[0,0]);
 });
@@ -141,7 +146,7 @@ test('居民屋归派工聚点，跨村建屋不增加相邻聚点的人口上�
  assert.equal(game.issue('house',east,march,remote),'');
  game.tick(remote.job.remaining);
  assert.deepEqual([game.capacity(),game.capacity(1)],[12,17]);
- assert.equal(game.issue('house',{x:-6,z:5},march,crew),'');
+ assert.equal(game.issue('house',west,march,crew),'');
  game.tick(crew.job.remaining);
  assert.deepEqual([game.capacity(),game.capacity(1)],[17,17]);
  assert.deepEqual(state.houses.map(h=>h.origin),[1,0]);

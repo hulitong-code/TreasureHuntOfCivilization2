@@ -7,9 +7,10 @@ const tau=Math.PI*2,wood=0x724022,bark=0x482c20,cut=0xcd9656,rope=0xe4be7b;
 
 // 一处地标的器物合成一张网格，镜头移开后由 Three.js 按各自包围球剔除。
 export function buildSites(group,land){
- const {ground,features,fords,west,east}=land;
+ const {ground,features,fords}=land;
  const objects=group.userData.objects??=[],lots=[];
  const mat=new T.MeshStandardMaterial({vertexColors:true,roughness:.93,side:T.DoubleSide});
+ const minerals=new Map();
  const rod=new T.CylinderGeometry(1,1,1,6).toNonIndexed().attributes.position;
  const stem=new T.CylinderGeometry(.72,1,1,4,1,true).toNonIndexed().attributes.position;
  const rock=new T.DodecahedronGeometry(1).attributes.position;
@@ -32,7 +33,7 @@ export function buildSites(group,land){
   const cottage=building==='cottage';
   // 施工顺序不影响各处木棚的朝向与用料。
   const random=building?sequence(land.seed+'/'+x+'/'+z):baseRandom;
-  const angle=cottage||kind==='ford'?0:(random()-.5)*(building?.19:.78);
+  const angle=kind==='ford'?-feature.angle:cottage?0:(random()-.5)*(building?.19:.78);
   const c=Math.cos(angle),s=Math.sin(angle),positions=[],colors=[];
   const px=(u,w)=>x+u*c+w*s,pz=(u,w)=>z+w*c-u*s;
   const floor=(u,w)=>ground(px(u,w),pz(u,w));
@@ -129,6 +130,48 @@ export function buildSites(group,land){
      beam(at(.42,w,h+.049),at(.586,w+.151,h+.283),.018,wood);
     }
    }
+  }else if(kind==='clay'){
+   // 低缓的红土阶地，断面上露出赭、褐、浅黄三层沉积物。
+   court(.78,0xaa623e);
+   const rim=Array.from({length:17},(_,i)=>{
+    const a=tau*i/17,r=.54+.09*random();
+    return [Math.cos(a)*r,Math.sin(a)*r*.73,.65+.35*random()];
+   });
+   let edge=rim.map(([u,w])=>at(u,w-.07,-.04));
+   for(const [h,d,tone] of [[.093,.97,0x864629],[.17,.86,0xd48a53],[.236,.71,0xaa5233],[.28,.61,0xe0a16d]]){
+    const next=rim.map(([u,w,t])=>at(u*d,w*d-.07,h*t));
+    for(let i=0;i<edge.length;i++){
+     const j=(i+1)%edge.length;
+     triangle(edge[i],edge[j],next[j],tone);
+     triangle(next[j],next[i],edge[i],tone,.91);
+    }
+    edge=next;
+   }
+   for(let i=0;i<edge.length;i++)triangle(edge[i],edge[(i+1)%edge.length],at(0,-.07,.27),0xc37955,.9+.15*random());
+   for(let i=0;i<15;i++){
+    const a=tau*random(),d=.49+.14*random();
+    boulder(at(Math.cos(a)*d,Math.sin(a)*d),.058+random()*.068,.04+random()*.07,0xd17d50);
+   }
+  }else if(kind==='copper'||kind==='jade'){
+   // 绿锈和铜色矿脉切过深色围岩，玉石以带白皮的浅青原石出露。
+   const jade=kind==='jade';
+   const ore=jade?[0x4f9980,0x94c7a1,0x438c7d,0x9bd6b8]:[0xb46539,0xd18347,0x487f68,0x84462b];
+   court(.77,jade?0x767f76:0x755441);
+   for(let i=0;i<19;i++){
+    const a=i*2.4,d=.56*Math.sqrt(i/19);
+    const u=Math.cos(a)*d,w=Math.sin(a)*d;
+    boulder(at(u,w),.24-d*.23,(.67-d)*(.42+random()*.41),i%2?0x796a58:0x594f46);
+   }
+   for(let j=0;j<8;j++){
+    const u=(j-3.5)*.134,w=Math.sin(j*.88)*.15;
+    const r=.132+random()*.063,h=(.64-Math.abs(u)*.59)*(.74+random()*.33);
+    if(jade)boulder(at(u,w),r+.024,h-.035,0xc6c8ac);
+    boulder(at(u,w+.036,.023),r,h,ore[j%ore.length]);
+    for(let i=0;i<3;i++){
+     const t=(i-1)*.08;
+     boulder(at(u+t,w+r*.57,h*(.58+t)),.038,.054,jade?0xcbe5c1:0xe6a763);
+    }
+   }
   }else if(kind==='stone'){
    const tones=[0xa59779,0x978b75,0xc0b798,0x7a756f];
    court(.718,0x91846c);
@@ -146,7 +189,7 @@ export function buildSites(group,land){
    for(const u of [-.114,.034])beam(at(-.04,.436,.305),at(u,.522,.151),.008,rope);
   }else if(kind==='ford'){
    // 石径沿实际浅滩横穿，岸桩在两头标出渡口。
-   const a=west(z)-x,b=east(z)-x;
+   const a=-feature.width/2,b=feature.width/2;
    for(let u=a;u<b;u+=.126){
     for(const side of [-1,1]){
      const w=side*(.074+.082*random());
@@ -186,11 +229,12 @@ export function buildSites(group,land){
     if(prev)beam(prev,at(u,w,.117),.017,bark);
     prev=at(u,w,.117);
    }
-   // 两色门幡区分寨栅和村落。
+   // 对应舆图中的旗色。敌对部落挂赤幡，中立部落和可落户的村落挂青幡。
+   const flag=feature.faction==='hostile'?0xb73820:0x21736e;
    for(const u of [-.47,.47]){
     beam(at(u,.941,-.032),at(u,.941,.785),.026,bark);
     beam(at(u-.138,.941,.753),at(u+.138,.941,.753),.016,wood);
-    block(at(u,.97,.567),.184,.353,.014,tribe?0xb73820:0x26706c);
+    block(at(u,.97,.567),.184,.353,.014,flag);
     for(const h of [.446,.687])block(at(u,.984,h),.188,.026,.014,rope);
    }
   }else return;
@@ -198,7 +242,11 @@ export function buildSites(group,land){
   geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));
   geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));
   geometry.computeVertexNormals();
-  const mesh=new T.Mesh(geometry,mat);
+  if((kind==='jade'||kind==='copper')&&!minerals.has(kind)){
+   minerals.set(kind,new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,
+    roughness:kind==='jade'?.32:.54,metalness:kind==='jade'?.03:.24}));
+  }
+  const mesh=new T.Mesh(geometry,minerals.get(kind)||mat);
   mesh.name=kind==='ford'?'浅滩':name;mesh.position.set(x,0,z);mesh.rotation.y=angle;
   mesh.castShadow=mesh.receiveShadow=true;group.add(mesh);
   if(cottage){

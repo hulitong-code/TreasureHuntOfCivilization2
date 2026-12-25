@@ -5,7 +5,7 @@
  document.querySelector('#menu [data-cmd=site]').onclick=()=>location.assign('https://3swordsmen.com/');
  if(!document.fullscreenEnabled)document.getElementById('display').closest('.row').hidden=true;
  if(matchMedia('(pointer:coarse)').matches)document.body.classList.add('touch');
- if(view==='play')window.addEventListener('DOMContentLoaded',()=>window.playHomeland(),{once:true});
+ if(view==='play'||view==='atlas')window.addEventListener('DOMContentLoaded',()=>window.playHomeland(),{once:true});
  if(['valley','river','forest','ford','dock','village','farm','loom','watch','hall'].includes(view)){
   window.addEventListener('DOMContentLoaded',async()=>{
    await window.visitFeature();

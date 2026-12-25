@@ -9,7 +9,7 @@ import {createRequire} from 'node:module';
 const {Group}=createRequire(new URL('../源码/package.json',import.meta.url))('three');
 
 const land=generateHomeland('渭水');
-const [wood,stone,grain]=['wood','stone','grain'].map(k=>land.features.find(p=>p.kind===k));
+const [wood,stone,...other]=['wood','stone','grain','clay','copper','jade'].map(k=>land.features.find(p=>p.kind===k));
 function start(){
  const game=createHomeland(land),march=createLocalMarch(land,land.ground);
  assert.equal(game.issue('found'),'');game.tick(10);
@@ -21,7 +21,7 @@ test('只能在真实木石产地营建，不能抢占工地、重复开场或�
  const b=state.units[1];
  assert.equal(march.send(b,0,0,state),'');
  const prev=structuredClone(b);
- for(const bad of [grain,land.hub,undefined,{...wood}]){
+ for(const bad of [...other,land.hub,undefined,{...wood}]){
   assert.ok(game.issue('build',bad,march,b));
  }
  assert.equal(state.ap,5);assert.deepEqual(prev,b);
@@ -98,13 +98,18 @@ test('路线规划与取消不砍树，施工到达树干才入库，停止铺�
 });
 test('同一棵树只结算一次，满仓时砍树不超仓，重开复原',()=>{
  const {game,state,march,worker}=start();
- const a=entrance(wood),b=entrance(stone);
+ const b=entrance(stone);
  Object.assign(worker,b);
+ // 近村木石场之间有时全是空地，依次检查近处真实产地，选取一条穿林路线。
+ const distance=p=>Math.hypot(p.x-b.x,p.z-b.z);
+ const sites=land.features.filter(p=>p!==stone&&['wood','stone'].includes(p.kind))
+  .map(entrance).sort((a,c)=>distance(a)-distance(c));
+ const a=sites.find(site=>game.roadPlan(worker,site,march).trees?.length);
+ assert.ok(a,'应能找到一条穿过树林的产地道路');
  const first=game.roadPlan(worker,a,march);
- assert.ok(first.trees.length);
  state.stores.stock.wood=state.stores.limit;
  assert.equal(game.issue('road',a,march,worker),'');
- game.tick(20);
+ game.tick(worker.job.remaining);
  assert.equal(state.felled.size,first.trees.length);
  assert.equal(state.stores.stock.wood,state.stores.limit);
  const c={x:b.x+1,z:b.z};

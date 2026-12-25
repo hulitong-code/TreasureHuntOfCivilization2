@@ -21,8 +21,8 @@ test('同种子复现完整地图，各次生成互不干扰', () => {
 
 test('六边形相邻关系对称、无横向越界', () => {
   const {width,height,neighbors,cells} = generateValley('渭河');
-  assert.equal(width,180);
-  assert.equal(height,120);
+  assert.equal(width,240);
+  assert.equal(height,149);
   assert.equal(cells.length,width*height);
   for (const [i,c] of cells.entries()) {
     assert.equal(i,c.i);

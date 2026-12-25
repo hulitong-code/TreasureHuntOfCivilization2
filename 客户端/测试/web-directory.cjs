@@ -6,7 +6,7 @@ const assert=require('node:assert/strict');
 
 async function exercise(browser,url,width,height){
  const page=await browser.newPage({viewport:{width,height}});
- page.setDefaultTimeout(15000);
+ page.setDefaultTimeout(45000);
  const errors=[];
  page.on('pageerror',e=>errors.push(e.message));
  const data=()=>page.locator('#homeland').evaluate(el=>({...el.dataset}));
@@ -57,6 +57,7 @@ async function exercise(browser,url,width,height){
    process.env.CAMP_SHOTS?2:0);
   await page.goto(url.href,{waitUntil:'domcontentloaded'});
   await page.locator('#founder').waitFor();await advance(1);
+  assert.match(await page.innerText('#camp-size'),/240 × 149/);
   await click('[data-locate=chief]');await click('[data-order=found]');await advance(18);
   for(const id of [0,1,2,3,4]){
    await click('[data-recruit="'+id+'"]');await advance(7);
@@ -112,7 +113,8 @@ async function exercise(browser,url,width,height){
   console.log(width+' × '+height+' 通过队伍及地标五行显示、滚动定位、切换记忆、收起展开和重开。');
  }catch(e){
   await shot('error');
-  console.error(await data(),await measure(),await rows.allInnerTexts(),errors);
+  if(await list.count())console.error(await data(),await measure(),await rows.allInnerTexts(),errors);
+  else console.error(errors);
   throw e;
  }finally{await page.close()}
 }

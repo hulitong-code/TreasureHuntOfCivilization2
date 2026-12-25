@@ -24,7 +24,7 @@ async function run(){
   const wait=values=>page.waitForFunction(values=>Object.entries(values).every(([key,x])=>
    document.querySelector('#homeland')?.dataset[key]===String(x)),values);
   await wait({founded:0,mist:1});
-  assert.match(await page.innerText('#camp-size'),/180 × 120/);
+  assert.match(await page.innerText('#camp-size'),/240 × 149/);
   assert.deepEqual(await page.locator('[data-resource]').evaluateAll(a=>a.map(el=>el.dataset.resource)),['wood','stone','grain']);
   await click('[data-list=sites]');
   await page.locator('#camp-entries p').waitFor();

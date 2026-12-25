@@ -34,18 +34,18 @@ function shadeTrees(tile,plants,shade){
  tile.userData.refreshShade=refresh;
 }
 
-// 相邻地块共用采样坐标。只给可能出水的三角形附加水面，湖泊与河道共享倒影。
+// 相邻地块共用采样坐标。只给可能出水的三角形附加水面，各河段共享倒影。
 function relief(tile,land,plants,soil,wet){
- const {x0,z0}=tile.userData,{ground,west,east,biome}=land;
+ const {x0,z0}=tile.userData,{ground,shore,biome}=land;
  const plane=new T.PlaneGeometry(edge,edge,steps,steps).rotateX(-Math.PI/2).translate(x0+4,0,z0+4);
  const p=plane.attributes.position,stride=steps+1;
  const shade=new T.BufferAttribute(new Float32Array(p.count*3),3);
  const tint=new T.Color(),top=new T.Color(),base=new T.Color();
  // 低频生态着色做双线性插值，岸线、岩面和碎石使用实际高程。
  const quilt=Array.from({length:17*17},(_,i)=>colors[biome(x0+i%17*.5,z0+(i/17|0)*.5)]||colors.plain);
- const water=[],bed=[],flow=[];
+ const water=[],bed=[],flow=[],current={};
  for(let j=0;j<=steps;j++){
-  const z=z0+j/10,a=west(z),b=east(z),slope=(west(z+.1)-west(z-.1)+east(z+.1)-east(z-.1))*2.5;
+  const z=z0+j/10;
   const v=Math.min(15,j/5|0);
   for(let k=0;k<=steps;k++){
    const i=j*stride+k,x=x0+k/10,y=ground(x,z);
@@ -57,11 +57,13 @@ function relief(tile,land,plants,soil,wet){
    tint.multiplyScalar(.94+.085*sin(.74*x+1.6*z)+.055*cos(4*z)*sin(4*x));
    shade.setXYZ(i,tint.r,tint.g,tint.b);
    if(!k||!j||Math.min(y,p.getY(i-stride),p.getY(i-1),p.getY(i-stride-1))>.023)continue;
+   // 水流沿最近河段的切线向下游。一个水面小格的两个三角形共用一次查询。
+   if(shore(x,z,current)>.42){current.x=.09*sin(.4*z);current.z=.085*cos(x*.5)}
+   const speed=1.1+.16*sin(.85*z-x);
    for(const vertex of [i-stride-1,i-1,i-stride,i-1,i,i-stride]){
     const X=p.getX(vertex),Z=p.getZ(vertex);
     water.push(X,.016,Z);bed.push(p.getY(vertex));
-    if(X>a-.42&&X<b+.42)flow.push(slope,1.1+.16*sin(.85*Z-X));
-    else flow.push(.09*sin(.4*Z),.085*cos(X*.5));
+    flow.push(current.x*speed,current.z*speed);
    }
   }
  }

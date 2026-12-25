@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createLocalMarch,roadHalfWidth} from '../源码/homeland-march.js';
 import {generateHomeland} from '../源码/homeland-terrain.js';
 import {createRoads} from '../源码/homeland-roads.js';
-import {valleySpan} from '../源码/valley-size.js';
+import {homelandSpan} from '../源码/valley-size.js';
 
 const point=(x,z)=>({x,z});
 const valley={
@@ -187,7 +187,7 @@ test('勘河人可以先行翻上高地且不解锁山路，仍需避开深水�
 test('大图边远地标之间连续行军，勘河人与普通人物均绕过高峰和深水',()=>{
  const land=generateHomeland('渭水');
  const {minX,maxX,minZ,maxZ}=land.bounds;
- const {xMax,zMax}=valleySpan();
+ const {xMax,zMax}=homelandSpan();
  close(maxX-minX,xMax);close(maxZ-minZ,zMax);
  const start=land.features.reduce((a,b)=>a.x+a.z<b.x+b.z?a:b);
  const end=land.features.reduce((a,b)=>a.x+a.z>b.x+b.z?a:b);
@@ -214,7 +214,7 @@ function road(...points){
  });
  return {path,length,progress:1};
 }
-const {xMax,zMax}=valleySpan();
+const {xMax,zMax}=homelandSpan();
 const flatLand={...valley,bounds:{minX:-2-xMax/2,maxX:-2+xMax/2,minZ:-zMax/2,maxZ:zMax/2},passable:()=>true};
 
 test('大图边界保留精确坐标，绕行后可抵达边线，越界指令保留当前路线',()=>{

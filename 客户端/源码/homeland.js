@@ -6,10 +6,11 @@ import {bindHousing,housingPanel} from './homeland-housing.js';
 import {bindDirectory,directoryPanel} from './homeland-directory.js';
 import {bindRegister,registerPanel,familyButton} from './homeland-register.js';
 import {sexName,housing} from './homeland-towns.js';
-import {valleySize} from './valley-size.js';
+import {valleySize,coordinates} from './valley-size.js';
 import {createCamp} from './homeland-map.js';
 import {generateHomeland} from './homeland-terrain.js';
 import {createChart} from './homeland-chart.js';
+import {atlasPanel,bindAtlas} from './homeland-atlas.js';
 import {bindPan} from './homeland-input.js';
 import {createLocalMarch} from './homeland-march.js';
 import {tones} from './homeland-residents.js';
@@ -35,12 +36,12 @@ function newSeed(){
 }
 function play(root){
  root.innerHTML=`
-  <canvas id="camp-map" aria-label="渭水河畔，西有高地，东临河流"></canvas>
+  <canvas id="camp-map" aria-label="伊洛河谷，苇湾西有高地，东临河流"></canvas>
   <canvas id="camp-clouds" aria-hidden="true"></canvas>
   <canvas id="camp-route" aria-hidden="true"></canvas>
   <div class="camp-light"></div>
   <header class="camp-head">
-   <div class="camp-name"><b>夏</b><h1>河畔奠基</h1></div>
+   <div class="camp-name"><b>夏</b><h1>伊洛河谷</h1></div>
    <div class="camp-village" hidden>
     <button id="camp-yu" disabled title="禹 · 奠基者" aria-label="禹">
      <img src="./assets/xia/yu.webp" alt="禹"><b>禹</b>
@@ -73,10 +74,11 @@ function play(root){
   </div>
   ${directoryPanel}
   ${registerPanel}
+  ${atlasPanel}
   <aside id="camp-compass" aria-label="河谷舆图">
     <div class="camp-chart-frame">
      <div class="camp-caption">
-      <b>河谷舆图</b><button id="camp-local" aria-pressed="true">近景</button><button id="camp-global" aria-pressed="false">全图</button>
+      <button id="camp-atlas-open" title="展开伊洛河谷舆图" aria-haspopup="dialog">伊洛河谷 ↗</button><button id="camp-local" aria-pressed="true">近景</button><button id="camp-global" aria-pressed="false">全图</button>
      </div>
      <canvas id="camp-chart" width="480" height="276" aria-label="已探索区域和当前视野，点击或拖动定位"></canvas>
      <button id="camp-seed-open" title="查看或输入地图种子"><span>种子</span><b></b> ›</button>
@@ -91,7 +93,7 @@ function play(root){
   </aside>
   <dialog id="camp-seed-panel" aria-labelledby="camp-seed-title">
    <form>
-    <h2 id="camp-seed-title">河谷舆图</h2>
+    <h2 id="camp-seed-title">伊洛河谷</h2>
     <label for="camp-seed">地图种子</label>
     <div><input id="camp-seed" maxlength="32" required spellcheck="false" autocomplete="off">
      <button type="button" id="camp-roll">随机</button></div>
@@ -187,7 +189,12 @@ function play(root){
  let selected=null,origin=0,picking=false,shrouded=true;
  let active=false,suspended=false,config,frame,prev=0,lastFrame=0,resetUntil=0;
  let notice='',noticeUntil=0,pointer,touch=false;
- const playing=()=>active&&!suspended&&!document.hidden&&!seedPanel.open;
+ const atlas=bindAtlas(root,{
+  read:()=>({land:valley,state:game.state,chart,shrouded}),
+  locate:p=>locateEntry({site:p}),restart:()=>restart(newSeed()),schedule
+ });
+ $('camp-atlas-open').onclick=()=>atlas.open();
+ const playing=()=>active&&!suspended&&!document.hidden&&!seedPanel.open&&!atlas.active;
  const current=()=>game.state.units.find(unit=>unit.key===selected);
  const company=id=>game.state.units.filter(u=>u.id===id&&u.origin===origin);
  const localTown=()=>game.town(origin);
@@ -236,7 +243,7 @@ function play(root){
   if(root.dataset.discovered!==discovered)root.dataset.discovered=discovered;
   directory.update(selected,origin,discovered);
   const v=camp.view;
-  text($('camp-size').querySelector('span'),'视野 ('+Math.round(v.x-valley.bounds.minX)+'，'+Math.round(v.z-valley.bounds.minZ)+')');
+  text($('camp-size').querySelector('span'),'视野 ('+coordinates(valley.bounds,v).join('，')+')');
   deposits.update(shrouded);
   paving.update(routes,pointer,current());
   homes.update(routes,pointer,shrouded);
@@ -759,7 +766,10 @@ function play(root){
  window.addEventListener('resize',resize);
  document.addEventListener('visibilitychange',schedule);
  return {
-  start(settings){config=settings;active=true;suspended=false;resize();schedule()},
+  start(settings){
+   config=settings;active=true;suspended=false;resize();schedule();
+   if(new URLSearchParams(location.search).get('view')==='atlas')atlas.open(true);
+  },
   suspend(flag){suspended=flag;schedule()},
   leave(){active=false;resetUntil=0;schedule();camp.release()},
   configure(settings){config=settings;resize()}

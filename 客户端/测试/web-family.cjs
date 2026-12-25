@@ -41,6 +41,7 @@ async function run(){
   await page.goto(url.href,{waitUntil:'domcontentloaded'});
   await page.locator('#founder').waitFor();
   await advance(1);
+  assert.match(await page.innerText('#camp-size'),/240 × 149/);
   await check({founded:0,children:0,births:0});
   await click('#founder');await click('[data-order=found]');
   await check({job:'found'});

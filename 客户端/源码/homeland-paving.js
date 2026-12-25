@@ -1,3 +1,4 @@
+import {metersPerUnit,worldPerUnit} from './valley-size.js';
 import {entrance} from './homeland-deposits.js';
 
 export const pavingPanel=`
@@ -118,7 +119,7 @@ export function createPaving(root,camp,game,march,deposits,inform){
     }
    }
    if(preview!==fixed)pin(ctx,pos,10,error?'#ff9983':snapped?'#b1ffcf':'#ffdb82',error?'×':'');
-   const label=error||((snapped?'已吸附 · ':'')+length.toFixed(1)+' 里 · '+Math.ceil(seconds)+' 秒 · '+game.cost('road')+' 点'+(preview.trees.length?' · 伐木 '+preview.trees.length+' 棵':''));
+   const label=error||((snapped?'已吸附 · ':'')+(length*metersPerUnit/worldPerUnit/1000).toFixed(1)+' 公里 · '+Math.ceil(seconds)+' 秒 · '+game.cost('road')+' 点'+(preview.trees.length?' · 伐木 '+preview.trees.length+' 棵':''));
    tip.classList.toggle('invalid',!!error);
    if(tip.textContent!==label)tip.textContent=label;
    tip.style.left=Math.max(10,Math.min(root.clientWidth-342,pointer.x+18))+'px';

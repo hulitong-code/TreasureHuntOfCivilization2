@@ -55,7 +55,7 @@ async function run(){
   await wait({founded:1,selected:'hub',population:10,capacity:12,job:''});
   assert.ok(await page.isHidden('#founder'));
   assert.ok(await page.isVisible('#camp-yu')&&await page.isDisabled('#camp-yu'));
-  assert.match(await page.innerText('#camp-size'),/180 × 120/);
+  assert.match(await page.innerText('#camp-size'),/240 × 149/);
   await wait({workers:1,units:1,men:5,women:5});
   assert.match(await page.innerText('#camp-gender'),/男 5\s+女 5/);
   await click('#camp-admit');
