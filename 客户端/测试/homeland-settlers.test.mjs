@@ -34,7 +34,7 @@ function begin(land=valley){
 test('开拓者分男女选择成年平民，给原邑留一对并预留在训者，重复装载和伪造队伍均拒绝',()=>{
  const {game,s,u}=begin();
  assert.equal(residents[2].name,'开拓者');
- assert.deepEqual(game.settlerLimits(u),{men:4,women:3,capacity:12});
+ assert.deepEqual(game.settlerLimits(u),{men:4,women:3,capacity:11});
  assert.equal(game.produce(5),'');
  assert.equal(game.settlerLimits(u).women,2);
  for(const invalid of [undefined,{}, {men:0,women:2},{men:3,women:3},{men:5,women:1},{men:1,women:1.5},{men:'1',women:1}]){
@@ -87,17 +87,27 @@ test('两支开拓队分别携民，途中保留口粮和床位，只有回到�
  assert.deepEqual(fresh.s.population,{men:5,women:4});
 });
 
-test('新聚点最多迁入十二人，随行期间孩子不能替代留守的最后一对成年人',()=>{
- const {game,s,u}=begin(flat);
+test('新聚点最多迁入十一名随行者和一名开拓者，随行期间孩子不能替代留守的最后一对成年人',()=>{
+ const {game,s,u,send}=begin(flat);
  s.houses.push({site:at(-5,-2),origin:0,progress:1});
  s.population={men:8,women:8};
- assert.match(game.loadSettlers(u,{men:7,women:6}),/12/);
- assert.equal(game.loadSettlers(u,{men:6,women:6}),'');
+ assert.match(game.loadSettlers(u,{men:6,women:6}),/11/);
+ const group={men:6,women:5};
+ assert.equal(game.loadSettlers(u,group),'');
  assert.equal(game.family().free,0);
  game.tick(30);
  assert.equal(s.births,0);
  assert.equal(game.unloadSettlers(u),'');
  assert.equal(game.used(),game.capacity());
+ assert.equal(game.loadSettlers(u,group),'');
+ send(u,at(9,3.3));
+ assert.equal(game.settle(u),'');
+ assert.deepEqual(game.town(1).population,{men:6,women:6});
+ assert.equal(game.used(1),game.capacity(1));
+ assert.equal(game.used(),5);
+ assert.equal(s.stores.food.adults,17);
+ assert.equal(s.units.includes(u),false);
+ assert.ok(game.settle(u));
  const other=begin(flat);
  other.s.houses.push({site:at(-5,-2),origin:0,progress:1});
  other.game.tick(30);
@@ -117,20 +127,43 @@ test('旧村优先接收实际随行人数，分邑可再派自己的开拓者�
  assert.equal(game.settlementSite(u),site);
  assert.equal(game.settle(u),'');
  assert.deepEqual(s.population,{men:2,women:1});
- assert.deepEqual(game.town(1).population,selected);
+ assert.deepEqual(game.town(1).population,{men:3,women:4});
+ assert.equal(s.units.includes(u),false);
+ assert.equal(game.deployed(),0);
  assert.equal(game.travelling(),0);
  assert.equal(game.used()+game.used(1),10);
  game.tick(5);
  const other=produce(1);
  assert.equal(game.loadSettlers(other,{men:2,women:1}),'');
- assert.deepEqual(game.town(1).population,pair);
+ assert.deepEqual(game.town(1).population,{men:1,women:2});
  assert.equal(game.travelling(1),3);
  send(other,game.nearestVillage(other));
  assert.equal(game.settle(other),'');
- assert.deepEqual(game.town(2).population,{men:2,women:1});
+ assert.deepEqual(game.town(2).population,{men:2,women:2});
+ assert.equal(s.units.includes(other),false);
  assert.deepEqual(s.population,{men:2,women:1});
  assert.equal(s.stores.food.adults,10);
- assert.deepEqual([0,1,2].map(i=>game.used(i)),[4,3,3]);
+ assert.deepEqual([0,1,2].map(i=>game.used(i)),[3,3,4]);
+});
+
+test('同邑再生产开拓者后，已落户的原队伍不能占用新队伍或重复转入人口',()=>{
+ const {game,s,u,produce,send}=begin(flat);
+ assert.equal(game.loadSettlers(u,pair),'');
+ send(u,at(9,3.3));
+ assert.equal(game.settle(u),'');
+ game.tick(5);
+ const next=produce();
+ assert.ok(game.settle(u));
+ assert.ok(game.loadSettlers(u,pair));
+ assert.equal(s.units.includes(next),true);
+ assert.equal(game.loadSettlers(next,pair),'');
+ send(next,at(-12,0));
+ assert.equal(game.settle(next),'');
+ assert.equal(game.has(2),false);
+ assert.deepEqual(s.population,{men:3,women:1});
+ for(const index of [1,2])assert.deepEqual(game.town(index).population,{men:1,women:2});
+ assert.equal(s.stores.food.adults,10);
+ assert.equal(s.stores.food.consumption,20);
 });
 
 test('自由选址只接受随队平民，候选预览不能远程定居，落成后拥有自己的建设范围和劳作队',()=>{
@@ -154,8 +187,12 @@ test('自由选址只接受随队平民，候选预览不能远程定居，落�
  assert.equal(s.ap,0);
  assert.equal(t.site.custom,true);
  assert.equal(t.site.x,site.x);assert.equal(t.site.z,site.z);
- assert.deepEqual(t.fields,[0,0,0]);
- assert.deepEqual(t.population,group);
+ assert.deepEqual(t.fields,[]);
+ assert.deepEqual(t.plots,[]);
+ assert.deepEqual(t.population,{men:3,women:3});
+ assert.equal(s.units.includes(u),false);
+ assert.equal(game.has(2),false);
+ assert.equal(game.deployed(),0);
  assert.deepEqual(s.population,{men:2,women:2});
  assert.equal(s.units.at(-1).origin,1);
  assert.equal(s.units.at(-1).id,6);

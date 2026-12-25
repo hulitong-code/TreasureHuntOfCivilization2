@@ -45,7 +45,7 @@ async function run(){
   const {generateHomeland}=await import('../源码/homeland-terrain.js');
   const land=generateHomeland('0PX7P42');
   const bank={x:.41,z:-1.65},start={x:.46,z:3.38},end={x:-2.72,z:3.53};
-  const irrigated={x:-2.38,z:2.81},legacy={x:-6.09,z:.9};
+  const irrigated={x:-2.38,z:2.81},bend={x:-1.12,z:3.46};
   // 按当前相机和地表高度投影，右键取消也落在实际地图上。
   async function pick({x,z},button='left'){
    const {camera,scale}=await root.evaluate(el=>({
@@ -61,7 +61,8 @@ async function run(){
    await click(mode==='field'?'#camp-special':'#camp-canal');
    await click('#camp-home');await click('#camp-out');await advance(.1);
    await check({selected:id,waterMode:mode,ap:5,marching:0});
-   assert.ok(await confirm.isVisible()&&await confirm.isDisabled());
+   if(id===5)assert.ok(await confirm.isVisible()&&await confirm.isDisabled());
+   else assert.ok(await confirm.isHidden());
   }
   async function cancel(method,stock){
    if(method==='right')await pick(end,'right');
@@ -76,9 +77,9 @@ async function run(){
   const url=new URL(process.argv[2]||'http://127.0.0.1:8080/');
   url.searchParams.set('view','play');url.searchParams.set('seed',land.seed);
   await page.goto(url.href,{waitUntil:'domcontentloaded'});
-  await page.locator('#founder').waitFor();await advance(1);
+  await page.locator('#founder').waitFor({timeout:90000});await advance(1);
   await click('#founder');await click('[data-order=found]');await advance(16);
-  await check({founded:1,workers:1,units:1,drain:0,canals:0});
+  await check({founded:1,workers:1,units:1,canals:0});
   await click('[data-recruit="5"]');await advance(8);
   await check({units:2,used:10,deployed:1,production:''});
   await harvest(0,12,-8);
@@ -93,8 +94,8 @@ async function run(){
   assert.match(await page.innerText('#water-actions small'),/河畔田.*\+12.*\+4/);
   await click('#water-reset');
   assert.ok(await confirm.isDisabled());
-  await click('#water-suggest');
-  assert.ok(await confirm.isEnabled(),'推荐田地只显示预览');
+  assert.equal(await page.locator('#water-suggest,[data-plot],[data-order=drain]').count(),0);
+  await check({fields:0});
   await cancel('button',stock);
   await open('field');await pick(bank);await shot('bank-preview');
   await confirm.click();
@@ -108,7 +109,7 @@ async function run(){
   await open('field');stock=await supply();
   await pick(irrigated);
   assert.ok(await confirm.isDisabled(),'沟渠建成前不能在内陆旱地开田');
-  assert.match(await page.innerText('#camp-message'),/河岸|通水/);
+  assert.match(await page.innerText('#camp-message'),/探索/);
   await cancel('right',stock);
   await open('canal');stock=await supply();
   await pick(land.hub);assert.ok(await confirm.isDisabled());
@@ -119,19 +120,30 @@ async function run(){
   await pick({x:-1.1,z:3.36},'right');
   await check({marching:1,canals:0});
   await advance(15);
+  await open('field');await pick(irrigated);
+  assert.ok(await confirm.isDisabled(),'已探明但缺水的地块不能开田');
+  assert.match(await page.innerText('#camp-message'),/河岸|通水/);
+  await cancel('right',await supply());
   await open('canal');stock=await supply();
-  await pick(start);assert.ok(await confirm.isDisabled(),'只有起点不能派工');
-  await pick(end);assert.ok(await confirm.isEnabled(),'起终点有效才可开渠');
-  assert.match(await page.innerText('#water-actions small'),/沟长/);
+  const add=async p=>{
+   await page.keyboard.down('Shift');
+   await pick(p);
+   await page.keyboard.up('Shift');
+  };
+  await pick(start);await check({waypoints:1,job:''});
+  await add(bend);await check({waypoints:2,ap:5});
+  await page.keyboard.press('Backspace');await check({waypoints:1});
+  await add(bend);await pick(end,'right');await check({waypoints:1});
+  await add(bend);await click('#camp-undo');await check({waypoints:1});
   await cancel('escape',stock);
-  await open('canal');await pick(start);await pick(end);
-  await check({ap:5,canals:0,marching:0});
-  await shot('canal-preview');await confirm.click();
-  await check({selected:6,ap:1,canals:0,drain:0,job:'canal'});
+  await open('canal');await pick(start);await add(bend);await add(end);
+  await check({ap:5,canals:0,marching:0,waypoints:3});
+  await shot('canal-preview');await click('#camp-commit');
+  await check({selected:6,ap:1,canals:0,job:'canal'});
   assert.ok(await confirm.isHidden());
   await inProgress();await check({canals:0});await harvest(1,16,4);
   await shot('canal-work');
-  await advance(30);await check({canals:1,drain:0,ap:5});
+  await advance(30);await check({canals:1,ap:5});
   await open('field');await pick(irrigated);
   assert.ok(await confirm.isEnabled(),'新沟通水后同一地块应可开田');
   assert.match(await page.innerText('#water-actions small'),/灌溉田.*\+18.*\+6/);
@@ -141,22 +153,24 @@ async function run(){
   await advance(20);await harvest(2,22,22);
   await shot('harvest');
 
-  // 旧沟仍支持一键疏浚。不得重复计入自建沟渠。
-  await click('[data-locate=unit-6]');await click('[data-order=drain]');
-  await check({job:'drain',ap:1,drain:0,canals:1});
-  await advance(30);await check({drain:1,canals:1,fields:2,job:''});
-  await open('field');await pick(legacy);
-  assert.ok(await confirm.isEnabled(),'旧沟疏通后应支持在沟边另开一块田');
-  await confirm.click();await advance(20);
-  await harvest(3,28,40);
+  // 工人留在渠尾。再用疏沟时自动衔接该水口，左键一次即可派工。
+  await open('canal');await check({waypoints:1,ap:5});
+  const extension={x:-3.85,z:3.59};
+  await pick(extension);await check({waterMode:'',job:'canal',ap:1});
+  await advance(1.6);await check({job:'canal'});
+  assert.equal(await page.innerText('#camp-stop'),'停止疏沟');
+  await click('#camp-stop');await check({canals:2,fields:2,job:''});
+  await advance(5);await open('canal');await check({waypoints:1});
+  await pick(extension);await check({job:'canal',ap:1});
+  await advance(20);await check({canals:3,fields:2,job:''});
   await click('#camp-census');await advance(.1);
-  assert.equal(await page.innerText('[data-town-stat=grain] b'),'+40');
+  assert.equal(await page.innerText('[data-town-stat=grain] b'),'+22');
   await shot('town');
   await click('#camp-reset');await click('#camp-reset');await advance(1);
-  await check({founded:0,fields:0,canals:0,drain:0,units:0});
+  await check({founded:0,fields:0,canals:0,units:0});
   assert.ok(await confirm.isHidden());
   assert.deepEqual(errors,[]);
-  console.log('已验证河畔开田、缺水禁建、取消不扣费、沟渠起终点与施工、渠边灌溉增产、疏通旧沟及重开。');
+  console.log('已验证河畔开田、缺水禁建、取消不扣费、疏沟折点撤回、渠边灌溉增产、停工保留、渠尾续挖及重开。');
  }catch(error){
   await shot('error');
   if(await root.count())console.error(await read(),await page.locator('#camp-message').textContent({timeout:1500}).catch(()=>''),errors);

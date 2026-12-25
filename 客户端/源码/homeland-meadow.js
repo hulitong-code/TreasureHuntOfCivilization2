@@ -12,7 +12,7 @@ export function meadow(land,key,grass,trees){
   const {x,z}=p,y=land.ground(x,z);
   if(y<.14||y>1.52||land.shore(x,z)<.5||land.crossing(x,z)<1)continue;
   if(near(p,land.hub,1.54)||near(p,land.founder,.72)||land.homes.some(q=>near(p,q,1.08))||
-     land.plots.some(q=>near(p,q,1.32))||crosses(x,z,land.trail,.35)||crosses(x,z,land.ditch,.3))continue;
+     crosses(x,z,land.trail,.35))continue;
   const zone=land.biome(x,z);
   if(trees.some(t=>near(p,t,.4))||props.some(q=>near(p,q,.48)))continue;
   // 朝阳草坡散布野菊，林缘与坡脚多荆条，低地以狗尾草为主。
@@ -67,7 +67,7 @@ function clearBlades(tile,occupied){
  geo.setDrawRange(0,n);
 }
 
-function onPlot(x,z,size,p){
+export function onPlot(x,z,size,p){
  const u=x-p.x,v=z-p.z,c=Math.cos(p.angle||0),s=Math.sin(p.angle||0);
  return Math.abs(u*c-v*s)<=p.w/2+size&&Math.abs(u*s+v*c)<=p.d/2+size;
 }
@@ -100,7 +100,6 @@ export function clearMeadow(patches,state){
   for(const p of data.herbs){
    const size=p.r*.38;
    const hidden=state.houses.some(h=>near(h.site,p,houseRadius+size))||
-      state.outposts.some(t=>t.plots.some(q=>!q.custom&&near(q,p,1.04+size)))||
       paths.some(path=>crosses(p.x,p.z,path,roadHalfWidth+size))||
       !!occupied?.(p.x,p.z,size);
    if(!!p.cleared!==hidden){p.cleared=hidden;changed=true}

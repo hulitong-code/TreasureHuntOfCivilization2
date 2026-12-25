@@ -39,7 +39,7 @@ test('同一种子复原地貌、植被序列和开局布局，换种子保留�
  assert.throws(()=>generateHomeland(' '),/种子/);
  assert.deepEqual(a.founder,{x:0,z:0});
  assert.deepEqual(a.founder,c.founder);
- for(const key of ['hub','homes','shelters','plots','ditch','trail','fords','features']){
+ for(const key of ['hub','homes','shelters','trail','fords','features']){
   assert.deepEqual(a[key],b[key]);
   assert.notDeepEqual(a[key],c[key]);
  }
@@ -72,23 +72,15 @@ test('苇湾西侧与出生点同处缓地，开局即可自由穿过原台地�
  }
 });
 
-test('聚点和三户都在岸上，田块四角可达，沟渠入河，勘察前即可走到迁居新址',()=>{
+test('聚点和三户都在岸上，不预留田块或水渠，勘察前即可走到迁居新址',()=>{
  for(const land of lands){
-  const {passable,founder,hub,homes,plots,trail,ditch,shelters,west,ground}=land;
-  assert.equal(plots.length,3);
+  const {passable,founder,hub,homes,plots,trail,ditch,shelters,west}=land;
+  assert.deepEqual(plots,[]);assert.deepEqual(ditch,[]);
   assert.equal(homes.length,3);
   assert.equal(shelters.length,3);
   for(const p of [founder,hub,...homes]){
    assert.ok(passable(p.x,p.z,false));
    assert.ok(west(p.z)-p.x>.72);
-  }
-  const mouth=ditch.at(-1);
-  assert.ok(ground(mouth.x,mouth.z)<0);
-  for(const {x,z,w,d,angle} of plots){
-   for(const a of [-w/2,w/2])for(const b of [-d/2,d/2]){
-    const u=x+a*Math.cos(angle)+b*Math.sin(angle),v=z-a*Math.sin(angle)+b*Math.cos(angle);
-    assert.ok(passable(u,v,false),land.seed);
-   }
   }
   for(const p of shelters){
    assert.ok(passable(p.x,p.z,false));
@@ -175,7 +167,10 @@ test('伊洛河谷有六种资源，村落与两类部落散布四方，西岸�
    for(const sx of [-1,1])for(const sz of [-1,1]){
     assert.ok(points.some(p=>sx*p.x>103&&sz*p.z>25),land.seed+' '+kind);
    }
-   if(kind==='grain')assert.ok(distance(points[0])<=12);
+   if(kind==='grain'){
+    assert.ok(points.every(p=>p.name==='野粟'));
+    assert.ok(distance(points[0])<=12);
+   }
    if(kind==='tribe'||kind==='village'){
     assert.equal(points.length,24);
     assert.equal(new Set(points.map(p=>p.name)).size,points.length);
@@ -212,11 +207,11 @@ test('更换种子会重新分配每类资源、各部落位置和阵营，同�
 test('新产地均有独立三维外观和有效几何，部落门幡按敌我关系上色',()=>{
  const {Group,Color}=createRequire(new URL('../源码/package.json',import.meta.url))('three');
  const land=lands[0];
- const ores=['clay','copper','jade'].map(kind=>land.features.find(p=>p.kind===kind));
+ const resources=['clay','copper','jade','grain'].map(kind=>land.features.find(p=>p.kind===kind));
  const tribes=['neutral','hostile'].map(faction=>land.features.find(p=>p.kind==='tribe'&&p.faction===faction));
  const group=new Group();
- buildSites(group,{...land,features:[...ores,...tribes],fords:[]});
- for(const p of [...ores,...tribes]){
+ buildSites(group,{...land,features:[...resources,...tribes],fords:[]});
+ for(const p of [...resources,...tribes]){
   const mesh=group.getObjectByName(p.name);
   assert.ok(mesh?.visible);
   const {position,color}=mesh.geometry.attributes;
@@ -228,7 +223,7 @@ test('新产地均有独立三维外观和有效几何，部落门幡按敌我�
     Math.abs(color.array[i]-rgb.r)+Math.abs(color.array[i+1]-rgb.g)+Math.abs(color.array[i+2]-rgb.b)<.0001));
   }
  }
- const [clay,copper,jade]=ores.map(p=>group.getObjectByName(p.name).material);
+ const [clay,copper,jade]=resources.map(p=>group.getObjectByName(p.name).material);
  assert.ok(clay.roughness>copper.roughness&&copper.roughness>jade.roughness);
  assert.ok(copper.metalness>jade.metalness);
 });

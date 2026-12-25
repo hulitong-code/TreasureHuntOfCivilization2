@@ -5,10 +5,9 @@ const valid=p=>Number.isFinite(p?.x)&&Number.isFinite(p?.z);
 const width=1.1,depth=.8,reach=2,lip=.12;
 export const newField=({x,z})=>({x,z,w:width,d:depth,angle:0,custom:true});
 
-// 苇湾原有田垄沿旧沟布置。追加的田和外邑的田逐块按距离判断，邻接多条沟只计一次。
+// 各邑逐块判断到已通水沟渠的距离，邻接多条沟只计一次。
 export function irrigated(state,town,plot){
  const near=path=>crosses(plot.x,plot.z,path,reach+1e-9);
- if(!town.index&&state.drain===1&&((!plot.custom&&town.plots.includes(plot))||near(state.ditch)))return true;
  return state.canals.some(c=>c.origin===town.index&&c.progress===1&&near(c.path));
 }
 export function harvest(state,town){
@@ -42,7 +41,7 @@ function nearPlot(p,path,r){
 export function roadConflict(state,path){
  if(state.outposts.some(t=>t.site.custom&&crosses(t.site.x,t.site.z,path,villageRadius)))return '请避开聚点院落';
  for(const t of [state,...state.outposts]){
-  for(const p of t.plots)if(p.custom&&nearPlot(p,path,roadHalfWidth))return '请避开已选田地';
+  for(const p of t.plots)if(nearPlot(p,path,roadHalfWidth))return '请避开已选田地';
  }
  for(const c of state.canals){
   if(c.path.some(p=>crosses(p.x,p.z,path,roadHalfWidth+lip)))return '请避开沟渠';
@@ -50,14 +49,11 @@ export function roadConflict(state,path){
  return '';
 }
 
-export function createIrrigation(land,state,towns){
+export function createIrrigation(land,state,towns,explored=()=>true){
  const {town,rangeError}=towns;
  const watered=(p,origin=0)=>!!(valid(p)&&town(origin)&&irrigated(state,town(origin),p));
- function sources(){
-  return [{origin:0,path:state.ditch,progress:state.drain},...state.canals];
- }
- function source(start,origin,channels){
-  for(const c of channels){
+ function source(start,origin){
+  for(const c of state.canals){
    if(c.origin!==origin||c.progress!==1)continue;
    const inlet=nearest(start,c.path);
    if(inlet)return {inlet,channel:c};
@@ -98,6 +94,7 @@ export function createIrrigation(land,state,towns){
   if(!valid(site))return '请选择开田位置';
   const error=rangeError(site,origin);
   if(error)return error;
+  if(!explored(site))return '请先派队伍探索此处';
   const p=newField(site);
   let low=Infinity,high=-Infinity;
   for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++){
@@ -109,32 +106,57 @@ export function createIrrigation(land,state,towns){
   }
   if(high-low>.16)return '地势起伏过大，请选平地';
   if(!(land.shore?.(p.x,p.z)<=reach)&&!watered(p,origin))return '请在河岸或已通水的沟渠旁开田';
-  if(sources().some(c=>nearPlot(p,c.path,lip)))return '请避开沟渠';
+  if(state.canals.some(c=>nearPlot(p,c.path,lip)))return '请避开沟渠';
   return occupied(p,land.features||[]);
  }
- function planCanal(start,end,origin=0){
+ // 同一路线用于鼠标预览、占地和施工。每段独立采样，折点及累计里程准确保留。
+ function planCanal(first,second,origin=0){
+  const list=Array.isArray(first);
+  const points=list?first:second==null?[first]:[first,second];
+  if(list)origin=second??0;
   if(!state.founded||!town(origin))return {error:'请先建立聚点'};
-  if(!valid(start)||end!=null&&!valid(end))return {error:'请选择沟渠起点和终点'};
-  const error=rangeError(start,origin)||end&&rangeError(end,origin)||terrain(start.x,start.z);
-  if(error)return {error};
-  const channels=sources(),water=source(start,origin,channels);
+  if(!points.length)return {error:'请先选择沟渠取水口'};
+  const path=[];
+  let length=0;
+  for(const p of points){
+   if(!valid(p))return {error:'请选择有效沟渠位置'};
+   const error=rangeError(p,origin);
+   if(error)return {error};
+   const a=path.at(-1);
+   if(!a){path.push({x:p.x,z:p.z,length});continue}
+   const dx=p.x-a.x,dz=p.z-a.z,d=Math.hypot(dx,dz);
+   if(d<.4-1e-9)return {error:'相邻沟点至少相距 0.4'};
+   if(length+d>12+1e-9)return {error:'单次疏沟最长 12，通水后可继续延伸'};
+   const steps=Math.ceil(d/.12);
+   for(let j=1;j<=steps;j++){
+    const t=j/steps;
+    path.push({x:a.x+t*dx,z:a.z+t*dz,length:length+t*d});
+   }
+   length+=d;
+  }
+  if(!path.every(p=>explored(p)))return {error:'请先派队伍探索沟渠沿线'};
+  const start=path[0],goal=path.at(-1),inland=terrain(start.x,start.z);
+  if(inland)return {error:inland};
+  const water=source(start,origin);
   if(!water)return {error:'请从河岸或已通水的沟渠引水'};
-  const dx=end?end.x-start.x:0,dz=end?end.z-start.z:0,length=Math.hypot(dx,dz);
-  if(end&&(length<1||length>6))return {error:'沟渠长度须在 1 到 6 之间'};
-  const features=(land.features||[]).filter(q=>Math.abs(q.x-start.x)<8&&Math.abs(q.z-start.z)<8);
-  const steps=Math.ceil(length/.12),path=[],base=land.ground(start.x,start.z);
-  for(let i=0;i<=steps;i++){
-   const t=i/(steps||1),x=start.x+t*dx,z=start.z+t*dz;
+  const near=length+2,base=land.ground(start.x,start.z);
+  const features=(land.features||[]).filter(q=>Math.abs(q.x-start.x)<near&&Math.abs(q.z-start.z)<near);
+  for(let i=0;i<path.length;i++){
+   const p=path[i],{x,z}=p;
    const blocked=terrain(x,z)||occupied({x,z,w:lip*2,d:lip*2},features);
    if(blocked)return {error:blocked};
    if(Math.abs(land.ground(x,z)-base)>.28)return {error:'沿线高差过大，请另选平缓地势'};
-   for(const c of channels){
-    if(c===water.channel&&t*length<.55)continue;
+   for(const c of state.canals){
+    // 接支沟时允许渠首短暂相连，末端仍须离开原沟。
+    if(c===water.channel&&p.length<.55&&(!length||p!==goal))continue;
     if(crosses(x,z,c.path,2*lip))return {error:'请避开已有沟渠和在建工程'};
    }
-   path.push({x,z,length:t*length});
+   // 毗邻的断面本应相连，排除后再查回折重挖和交叉。
+   for(let j=0;j<i&&path[j].length<p.length-.36;j++){
+    if((x-path[j].x)**2+(z-path[j].z)**2<.25**2)return {error:'请避免沟渠交叉或折返重挖'};
+   }
   }
-  return {error:'',path,length,inlet:water.inlet};
+  return {error:'',path,length,inlet:water.inlet,goal};
  }
- return {fieldReason,watered,planCanal,canalReason:(a,b,i)=>planCanal(a,b,i).error};
+ return {fieldReason,watered,planCanal,canalReason:(...args)=>planCanal(...args).error};
 }

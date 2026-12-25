@@ -13,7 +13,7 @@ const materials=[
    <path fill="#f1dfbd" d="m3 17 5-9 11-3 5 5-10 5zM14 23l5-6 7-2 4 7-9 1z"/>
    <path fill="#b4a68e" d="m3 17 11-2-4 12-8-4zm11 6h7l-3 4h-8z"/>
    <path fill="#6f6655" d="m14 15 10-5 2 5-7 2-9 10z"/>`],
- ['grain','粮食','开田可增产，苇湾疏沟后再增产。',`<g transform="rotate(25 16 16)">
+ ['grain','粮食','开田产粮，通水沟旁的农田每分钟多产 6 粮。',`<g transform="rotate(25 16 16)">
    <path d="M16 6v24M16 27Q3 24 3 14M16 28q10-3 12-14" fill="none" stroke="#d2b565" stroke-width="2"/>
    <path fill="#ffda82" d="M16 1q-5 5 0 9 5-4 0-9M8 6q-1 7 7 8 0-6-7-8m0 6q-1 7 7 8 0-6-7-8m0 6q0 6 7 7 0-5-7-7"/>
    <path fill="#e7a742" d="M24 6q1 7-7 8 0-6 7-8m0 6q1 7-7 8 0-6 7-8m0 6q0 6-7 7 0-5 7-7"/>

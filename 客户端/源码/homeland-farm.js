@@ -106,16 +106,16 @@ function makePlot(root,ground,plot,mud,leaf,seed){
  };
 }
 
-function makeDitch(root,ground,ditch,mud,water,canal){
- const points=ditch.map(p=>new T.Vector3(p.x,0,p.z));
- const inlet=canal?.inlet;
+function makeDitch(root,ground,canal,mud,water){
+ const points=canal.path.map(p=>new T.Vector3(p.x,0,p.z));
+ const inlet=canal.inlet;
  if(inlet)points.unshift(new T.Vector3(inlet.x,0,inlet.z));
- // 苇湾原有水渠沿曲线入河。新沟严格沿劳作队的折线按里程挖掘，不在拐角抄近道。
- const path=canal?new T.CurvePath():new T.CatmullRomCurve3(points);
- if(canal)for(let i=1;i<points.length;i++){
+ // 严格沿劳作队的折线按里程挖掘，不在拐角抄近道。
+ const path=new T.CurvePath();
+ for(let i=1;i<points.length;i++){
   if(!points[i].equals(points[i-1]))path.add(new T.LineCurve3(points[i-1],points[i]));
  }
- if(canal&&!path.curves.length)return null;
+ if(!path.curves.length)return null;
  const distance=path.getLength(),steps=Math.ceil(distance/.035);
  if(!steps)return null;
  const head=inlet?points[0].distanceTo(points[1])/distance:0;
@@ -127,7 +127,7 @@ function makeDitch(root,ground,ditch,mud,water,canal){
                 [.04,.012],[.055,.036],[.079,.043],[.096,.024],[.113,-.003]];
  for(let i=0;i<=steps;i++){
   const t=i/steps,s=t*distance;
-  const p=canal?path.getPoint(t):path.getPointAt(t),dir=canal?path.getTangent(t):path.getTangentAt(t);
+  const p=path.getPoint(t),dir=path.getTangent(t);
   const width=1+.055*Math.sin(13*s)+.071*Math.cos(22*s);
   for(const [side,h] of section){
    const offset=side*width;
@@ -155,11 +155,11 @@ function makeDitch(root,ground,ditch,mud,water,canal){
  levees.name='沟岸';flow.name='渠水';
  return p=>{
   reveal(levees,head+(1-head)*p,6*(section.length-1));
-  reveal(flow,canal&&p<1?0:p,12);
+  reveal(flow,p<1?0:p,12);
  };
 }
 
-export function createFarm(scene,sample,plots,ditch){
+export function createFarm(scene,sample){
  const ground=(x,z)=>terrainHeight(sample,x,z);
  const root=new T.Group();
  root.name='河畔田垄';
@@ -199,7 +199,7 @@ export function createFarm(scene,sample,plots,ditch){
   if(!entry){
    const group=new T.Group();
    group.name=item.path?'引水沟':'农田';
-   const draw=item.path?makeDitch(group,ground,item.path,mud,water,item)
+   const draw=item.path?makeDitch(group,ground,item,mud,water)
     :makePlot(group,ground,item,mud,leaf,926+index);
    if(!draw)return;
    root.add(group);
@@ -213,25 +213,20 @@ export function createFarm(scene,sample,plots,ditch){
   for(const mesh of group.children)mesh.geometry.dispose();
   live.delete(item);
  }
- const channel=ditch?.length>1?makeDitch(root,ground,ditch,mud,water):null;
  scene.add(root);
  return {
-  update(progress,drain,time,layout={}){
-   clock.value=time;
+  update(layout){
+   clock.value=layout.time;
    frame++;
-   const home=layout.plots??plots;
-   for(let i=0;i<home.length;i++)show(home[i],progress[i],i);
-   for(const t of layout.outposts??[]){
+   for(const t of [layout,...(layout.outposts??[])]){
     for(let i=0;i<t.plots.length;i++)show(t.plots[i],t.fields[i],i);
    }
    for(const canal of layout.canals??[])show(canal,canal.progress);
    for(const [item,entry] of live)if(entry.frame!==frame)remove(item,entry);
-   if(channel)channel(drain);
   },
   dispose(){
    root.removeFromParent();
    for(const [item,entry] of live)remove(item,entry);
-   root.children.forEach(mesh=>mesh.geometry.dispose());
    mud.dispose();leaf.dispose();water.dispose();
   }
  };

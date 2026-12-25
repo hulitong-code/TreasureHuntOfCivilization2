@@ -1,4 +1,7 @@
 import * as T from 'three';
+import {crosses} from './homeland-lots.js';
+import {houseRadius} from './homeland-march.js';
+import {onPlot} from './homeland-meadow.js';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const skin=0xc28456,hair=0x291f1a,flax=0xfcdfa5,leather=0x5f3827;
@@ -76,19 +79,14 @@ function figures(group,capacity){
  return {men,women,leg,basket,batches};
 }
 
-// 屋前、地头、沟边各留一段可活动的路，农田即使尚未开垦也不占用。
-function places({homes,shelters,hub,founder,ground,plots,ditch,west,passable},moved){
+// 先按原有院落和河岸选位，玩家选址后再根据实际占地让路。
+function places({homes,shelters,hub,founder,ground,west,passable},moved){
  const houses=homes.map((h,i)=>i<moved?shelters[i]:h);
  const options=[];
  function open(x,z){
   if(x>west(z)-.37||distance(founder,x,z)<.56||ground(x,z)<.121||!passable(x,z,true))return false;
   if(abs(x-hub.x)<1.22&&abs(z-hub.z)<1.17)return false;
   if(houses.some((h,i)=>distance(h,x,z)<(i===1?.91:.79)))return false;
-  if(plots.some(p=>abs(x-p.x)<p.w*.5+.13&&abs(z-p.z)<p.d*.5+.23))return false;
-  for(let i=1;i<ditch.length;i++){
-   const a=ditch[i-1],b=ditch[i];
-   if(x>=a.x&&x<=b.x&&abs(z-a.z-(b.z-a.z)*(x-a.x)/(b.x-a.x))<.18)return false;
-  }
   return true;
  }
  function add(x,z,yaw,walk=0){
@@ -106,10 +104,6 @@ function places({homes,shelters,hub,founder,ground,plots,ditch,west,passable},mo
    add(h.x-.33,h.z+.853,.63,.15);
    add(h.x+.424,h.z+.82,-.65);
   }
- }
- for(const [i,p] of plots.entries()){
-  const z=p.z+p.d*.5+.268;
-  add(p.x+.126,z,i===0?1.89:-1.97,.315);
  }
  for(const dx of [-.9,.9])add(hub.x+dx,hub.z+1.211,-.97*dx,.23);
  for(const z of [-1.37,1.324,-2.23,1.879,-.734])add(Math.min(.49,west(z)-.445),z,-.56);
@@ -132,18 +126,11 @@ function places({homes,shelters,hub,founder,ground,plots,ditch,west,passable},mo
   if(houses.some(h=>abs(x-h.x)<.61&&z<h.z))continue;
   add(x,z,1.43*sin(i*5.3));
  }
- for(const p of plots){
-  add(p.x-.43,p.z+p.d*.5+.266,.63);
-  add(p.x+.61,p.z+p.d*.5+.251,-.49);
- }
  for(let i=0;i<11;i++){
   add(-.68-i*.434,-.273-.114*sin(i),sin(i*3.72)*1.525,.14);
   add(-.84-i*.417,.303+.044*cos(i),cos(i*2.91)*1.476);
  }
- // 屋前和路口被队伍占用时，尚有近岸、田埂与坡脚可供劳作。
- for(const p of plots){
-  for(const dx of [-.33,.29])add(p.x+dx,p.z+p.d*.5+.276,.58);
- }
+ // 屋前和路口被队伍占用时，尚有近岸与坡脚可供劳作。
  for(const z of [-.94,-.538,-.212,.192])add(-4.971,z,.862);
  add(.399,.474,-.917);
  return options;
@@ -224,13 +211,28 @@ function createCrowd(group,land,name,capacity,scaleFactor){
  const {clear,draw,finish}=createFigures(group,land,name+' · 村中百姓',capacity,scaleFactor);
  // 男女分别编号。每次训练只移除该性别最后一人，不挪动其他人的位置。
  const occupied=new Array(capacity*2);
- let previous;
- return function update(options,population,time,units=[],party){
+ const reserved=new Map();
+ let previous,sites=[];
+ return function update(options,population,time,units=[],party,state={}){
   clear();
   if(!population||!(population.men+population.women))return;
   if(options!==previous){previous=options;occupied.fill(null)}
-  // 只让被队伍占用位置的村民让路，其余人保持原来的活动范围。
-  const blocked=({x,z,r})=>party&&distance(party,x,z)<r+.43||units.some(u=>distance(u,x,z)<r+.38);
+  // 选址、撤销或截短一条沟才重新检查地块。逐帧只需避让移动中的队伍。
+  const next=[...(state.plots??[]),...(state.canals??[]),...(state.houses??[])];
+  for(const town of state.outposts??[])next.push(...town.plots);
+  if(next.length!==sites.length||next.some((p,i)=>p!==sites[i])){
+   sites=next;reserved.clear();
+  }
+  function blocked(p){
+   const {x,z,r}=p;
+   if(!reserved.has(p))reserved.set(p,sites.some(site=>{
+    if(site.path)return crosses(x,z,site.path,r+.21)||
+      site.inlet&&crosses(x,z,[site.inlet,site.path[0]],r+.21);
+    if(site.site)return distance(site.site,x,z)<r+houseRadius;
+    return onPlot(x,z,r+.13,site);
+   }));
+   return reserved.get(p)||party&&distance(party,x,z)<r+.43||units.some(u=>distance(u,x,z)<r+.38);
+  }
   const free=(p,gap)=>!blocked(p)&&!occupied.some(q=>q&&distance(q,p.x,p.z)<gap+p.r+q.r);
   for(let i=0;i<occupied.length;i++){
    const woman=i%2===1;
@@ -306,14 +308,15 @@ export function createConvoys(group,land){
 export function createVillagers(group,land){
  const update=createCrowd(group,land,'苇湾',36,.94);
  let previous=-1,options;
- return ({time,population,founded,moved=0,party,units},occupied=units)=>{
+ return (state,occupied=state.units)=>{
+  const {time,population,founded,moved=0,party}=state;
   if(founded&&moved!==previous){options=places(land,moved);previous=moved}
-  update(options,founded?population:null,time,occupied,party);
+  update(options,founded?population:null,time,occupied,party,state);
  };
 }
 
 export function createOutpostVillagers(group,land,site){
  const options=outpostPlaces(group,land,site);
  const update=createCrowd(group,land,site.name,24,.81);
- return (population,time,units)=>update(options,population,time,units);
+ return (population,time,units,state)=>update(options,population,time,units,null,state);
 }

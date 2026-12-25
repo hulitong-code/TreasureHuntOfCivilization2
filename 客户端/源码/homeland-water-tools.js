@@ -1,162 +1,181 @@
 import {newField} from './homeland-irrigation.js';
+import {line,pin} from './homeland-paving.js';
+import {metersPerUnit,worldPerUnit} from './valley-size.js';
 
 export const waterPanel=`
  <div id="water-actions" hidden>
   <div><strong></strong><small></small></div>
-  <button id="water-suggest"></button>
   <button id="water-reset">重选</button>
-  <button id="water-confirm" disabled></button>
+  <button id="water-confirm" disabled>确认开田</button>
  </div>`;
 const set=(el,value)=>{if(el.textContent!==value)el.textContent=value};
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
-const unresolved='请先派队伍探索此处';
 
-// 按田埂或沟线投影，金色是已选位置，预览不会改动实际农田和水系。
-function preview(ctx,camp,field,points,invalid,fixed){
- const ink=invalid?'#ff9373':fixed?'#ffdc84':'#adffcc';
+function furrows(ctx,camp,site,invalid,fixed){
+ const {x,z,w,d}=newField(site);
+ const at=(i,j)=>camp.screen({x:x+i*w,z:z+j*d},.03);
  ctx.save();
- ctx.strokeStyle=ink;ctx.lineJoin=ctx.lineCap='round';ctx.lineWidth=2;
+ const ink=invalid?'#ff9373':fixed?'#ffdc84':'#adffcc';
+ ctx.strokeStyle=ink;ctx.lineJoin='round';ctx.lineWidth=2;
  ctx.shadowColor='#10251e';ctx.shadowBlur=3;
- const line=path=>{
-  ctx.beginPath();
-  for(const site of path){
-   const p=camp.screen(site,.03);
-   ctx.lineTo(p.x,p.y);
-  }
-  ctx.stroke();
- };
- if(field){
-  const {x,z,w,d}=newField(points[0]);
-  const at=(i,j)=>({x:x+i*w,z:z+j*d});
-  line([at(-.5,-.5),at(.5,-.5),at(.5,.5),at(-.5,.5),at(-.5,-.5)]);
-  ctx.fillStyle=ink+'55';ctx.fill();
-  ctx.lineWidth=1.25;
-  for(const i of [-.3,-.1,.1,.3])line([at(i,-.48),at(i,.48)]);
- }else{
-  if(points.length>1){
-   ctx.lineWidth=Math.max(5,camp.view.scale*.2);
-   line(points);
-   ctx.strokeStyle=invalid?'#903c29':'#157884';ctx.lineWidth*=.68;
-   line(points);
-   ctx.strokeStyle='#e1faff';ctx.setLineDash([6,7]);ctx.lineWidth=1.5;
-   line(points);ctx.setLineDash([]);
-  }
-  const ends=points.length>1?[points[0],points.at(-1)]:points;
-  for(const q of ends){
-   const p=camp.screen(q,.03);
-   ctx.beginPath();ctx.arc(p.x,p.y,6,0,Math.PI*2);
-   ctx.fillStyle=ink;ctx.fill();
-   ctx.strokeStyle='#103539';ctx.lineWidth=2;ctx.stroke();
-  }
+ ctx.beginPath();
+ for(const p of [at(-.5,-.5),at(.5,-.5),at(.5,.5),at(-.5,.5)])ctx.lineTo(p.x,p.y);
+ ctx.closePath();ctx.stroke();ctx.fillStyle=ink+'55';ctx.fill();
+ ctx.lineWidth=1.25;ctx.beginPath();
+ for(const i of [-.3,-.1,.1,.3]){
+  const a=at(i,-.48),b=at(i,.48);
+  ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);
  }
- ctx.restore();
+ ctx.stroke();ctx.restore();
 }
 
-export function bindWater(root,camp,game,chart,march,inform){
+export function bindWater(root,camp,game,march,inform){
  const box=root.querySelector('#water-actions'),tip=root.querySelector('#camp-lot-tip');
  const name=box.querySelector('strong'),effect=box.querySelector('small');
- const confirm=box.querySelector('#water-confirm'),suggest=box.querySelector('#water-suggest');
- const reset=box.querySelector('#water-reset');
- let unit=null,start=null,site=null;
+ const confirm=box.querySelector('#water-confirm'),reset=box.querySelector('#water-reset');
+ const undo=root.querySelector('#camp-undo'),commit=root.querySelector('#camp-commit');
+ const state=game.state;
+ let unit=null,site=null,points=[],fixed=null,hover=null,stamp='';
  const field=()=>unit?.id===5;
+ const plan=path=>game.canalPlan(path,unit.origin);
+ const last=p=>points.length&&distance(p,points.at(-1))<.22;
  function close(){
-  unit=start=site=null;box.hidden=tip.hidden=true;
+  if(unit&&!field())undo.hidden=commit.hidden=true;
+  unit=site=fixed=hover=null;points=[];stamp='';
+  box.hidden=tip.hidden=true;
  }
- function inspect(p){
-  const i=unit.origin;
-  const error=game.rangeError(p,i)||(!chart.explored(p)&&unresolved);
-  if(error)return {error};
-  if(field())return {error:game.fieldReason(p,i)};
-  if(!start)return game.canalPlan(p,null,i);
-  // 先检查勘探记录，不能借预览窥探迷雾里的地形和资源。
-  const n=Math.ceil(distance(start,p)/.12);
-  for(let j=0;j<n;j++){
-   if(!chart.explored({x:start.x+(p.x-start.x)*j/n,z:start.z+(p.z-start.z)*j/n}))return {error:unresolved};
-  }
-  return game.canalPlan(start,p,i);
+ function begin(person){
+  close();unit=person;
+  if(field()){box.hidden=false;return}
+  // 刚挖到沟尾时，可以直接接着挖。右键撤回这个起点后，可改选其他水口。
+  const start={x:unit.x,z:unit.z};
+  const source=plan([start]);
+  if(!source.error&&!unit.target){points=[start];fixed=source}
+ }
+ function apply(path){
+  const error=game.issue('canal',path,march,unit);
+  if(error)inform(error);
+  else close();
  }
  function pick(point){
-  const p=camp.unproject(point.x,point.y),plan=inspect(p);
-  if(plan.error){site=null;inform(plan.error,1.8);return}
-  if(!field()&&!start)start=p;
-  else site=p;
- }
- // 在本邑近处由内向外找空地，优先灌溉田。仅按下推荐按钮时搜索。
- function recommend(){
-  const town=game.town(unit.origin),isEnd=!field()&&start;
-  const center=isEnd?start:town.site;
-  const limit=isEnd?6:Math.min(game.buildRadius(unit.origin),12);
-  let fallback=null;
-  for(let r=isEnd?3:.6;r<=limit;r+=.38){
-   const n=Math.ceil(2*Math.PI*r/.38);
-   for(let k=0;k<n;k++){
-    const a=k*Math.PI*2/n;
-    const p={x:center.x+Math.cos(a)*r,z:center.z+Math.sin(a)*r};
-    if(site&&distance(site,p)<.65||inspect(p).error)continue;
-    if(field()&&!game.watered(p,unit.origin)){fallback??=p;continue}
-    return p;
-   }
+  const p=camp.unproject(point.x,point.y);
+  if(field()){
+   const reason=game.fieldReason(p,unit.origin);
+   site=reason?null:p;
+   if(reason)inform(reason,1.8);
+   return;
   }
-  return fallback;
+  if(last(p)){
+   if(!point.shift&&points.length>1)apply(points);
+   return;
+  }
+  if(points.length&&!point.shift)return apply([...points,p]);
+  const next=plan([...points,p]);
+  if(next.error)return inform(next.error);
+  points.push(p);fixed=next;stamp='';
  }
- function find(){
-  if(!unit)return;
-  const choice=recommend();
-  if(!choice)return inform(start?'附近没有合适的终点，请手选或重选取水口':'附近没有合适空地，请沿河探索',2.5);
-  if(field()||start)site=choice;else start=choice;
-  const a=start||choice;
-  camp.place((a.x+choice.x)/2,(a.z+choice.z)/2);
+ function back(){
+  if(!points.length)return close();
+  points.pop();fixed=points.length?plan(points):null;stamp='';
  }
  function issue(){
-  if(!unit||!site)return;
-  const error=inspect(site).error||(field()?game.cultivate(unit,site,march):game.issue('canal',[start,site],march,unit));
-  if(error)return inform(error);
-  close();
+  if(!unit)return;
+  if(!field()){
+   if(points.length>1)apply(points);
+   return;
+  }
+  if(!site)return;
+  const error=game.cultivate(unit,site,march);
+  if(error)inform(error);
+  else close();
  }
  function yieldText(p){
   return game.watered(p,unit.origin)?'灌溉田 · 粮食 +18/分 · 人口上限 +6':'河畔田 · 粮食 +12/分 · 人口上限 +4';
  }
  function hint(){
-  const select=window.campBindings.text('select'),cancel=' · '+window.campBindings.text('march')+'取消';
-  if(site)return select+(field()?'改选田地':'改选终点')+'，确认后出发'+cancel;
-  if(field())return select+'选择河岸或通水沟旁的平地，点田名直接开垦'+cancel;
-  return select+(start?'选择沟渠终点':'选择河岸或已通水的沟渠取水')+cancel;
+  const select=window.campBindings.text('select'),back=window.campBindings.text('march');
+  if(field())return select+(site?'改选田地，确认后出发':'选择河岸或通水沟旁的已探明平地')+' · '+back+'取消';
+  if(!points.length)return '疏沟 · '+select+'点河岸或通水沟取水　'+back+'退出';
+  return '沟渠终点 · '+select+'开工　Shift + '+select+'加沟点　'+back+'撤回';
  }
- function update(ctx,pointer){
+ function drawCanal(ctx,route,ink,moving){
+  if(!route?.path)return;
+  const path=route.path;
+  if(route.inlet)line(ctx,camp,{path:[{...route.inlet,length:-distance(route.inlet,path[0])},path[0]]},ink,state.time,false);
+  if(path.length>1)line(ctx,camp,route,ink,state.time,moving);
+ }
+ function update(ctx,pointer,selected){
+  if(selected?.job?.kind==='canal'){
+   const canal=game.workingCanal(selected);
+   const length=canal.length*canal.progress;
+   const path=canal.path.filter(p=>p.length>length);
+   const from=selected.job.phase==='out'?canal.path[0]:{x:selected.x,z:selected.z,length};
+   ctx.save();
+   line(ctx,camp,{path:[from,...path]},'#5bbec7',state.time,true);
+   pin(ctx,camp.screen(canal.path.at(-1)),9,'#ffdf87');
+   ctx.restore();
+  }
   if(!unit)return;
-  const fixed=site&&inspect(site),isField=field();
-  const cost=isField?2:game.cost('canal');
-  const label=isField?'开田':'开沟';
-  const step=isField?'选田':start?'选终点':'选取水口';
-  set(name,game.town(unit.origin).name+' · '+(site?label:step)+'　'+cost+' 点');
-  set(effect,fixed?.error||(isField?(site?yieldText(site):'临河 +12 粮/分　灌溉 +18 粮/分'):
-   site?'沟长 '+fixed.length.toFixed(1)+' · 通水后两侧可开田':start?'沿平地直挖 1–6，避开已有田地':'从岸边引水，或接出一条支沟'));
-  set(suggest,isField?'推荐田地':start?'推荐终点':'推荐水口');
-  set(confirm,'确认'+label);
-  confirm.disabled=!site||!!fixed.error||game.state.ap<cost;
-  reset.disabled=!site&&!start;
-  const draw=(p,plan,locked)=>{
-   const path=isField?[p]:plan.path?[plan.inlet,...plan.path]:start?[start,p]:[p];
-   preview(ctx,camp,isField,path,!!plan.error,locked);
-  };
-  if(site)draw(site,fixed,true);
-  else if(start)preview(ctx,camp,false,[start],false,true);
   const el=pointer&&document.elementFromPoint(pointer.x,pointer.y);
-  tip.hidden=!el?.closest('#camp-map,[data-map]')||root.classList.contains('camp-drag');
-  if(tip.hidden)return;
-  const p=camp.unproject(pointer.x,pointer.y);
-  if(site&&distance(p,site)<.12||start&&distance(p,start)<.12){tip.hidden=true;return}
-  const plan=inspect(p);
-  draw(p,plan,false);
-  tip.classList.toggle('invalid',!!plan.error);
-  set(tip,plan.error||(isField?yieldText(p):start?'沟长 '+plan.length.toFixed(1)+' · 点击选定终点':'此处可取水'));
-  const gap=(isField ? .56*camp.view.scale : 0)+16;
-  const left=pointer.x+gap+tip.offsetWidth>root.clientWidth-12?pointer.x-gap-tip.offsetWidth:pointer.x+gap;
-  tip.style.left=Math.max(10,left)+'px';tip.style.top=Math.max(80,pointer.y-45)+'px';
+  const over=el?.closest('#camp-map,[data-map]')&&!root.classList.contains('camp-drag');
+  const p=over&&camp.unproject(pointer.x,pointer.y);
+  let label='',error='';
+  if(field()){
+   const reason=site&&game.fieldReason(site,unit.origin);
+   set(name,game.town(unit.origin).name+' · 手动开田　2 点');
+   set(effect,reason||(site?yieldText(site):'临河 +12 粮/分　灌溉 +18 粮/分'));
+   confirm.disabled=!site||!!reason||state.ap<2;
+   reset.disabled=!site;
+   if(site)furrows(ctx,camp,site,!!reason,true);
+   if(p&&(!site||distance(p,site)>.12)){
+    error=game.fieldReason(p,unit.origin);
+    furrows(ctx,camp,p,!!error,false);
+    label=error||yieldText(p);
+   }
+  }else{
+   undo.hidden=!points.length;commit.hidden=points.length<2;
+   set(undo,points.length===1?'重选水口':'撤回沟点');
+   commit.disabled=state.ap<game.cost('canal');
+   ctx.save();
+   if(p){
+    // 指针和镜头静止时不重复采样整条沟。开工时仍以最新地形和视野复核。
+    const key=[pointer.x,pointer.y,camp.view.revision,state.houses.length,state.roads.length,
+     state.outposts.length,state.canals.length,game.town(unit.origin).plots.length,game.buildRadius(unit.origin)].join('/');
+    if(stamp!==key||hover?.error&&state.time>=hover.retry){
+     hover=last(p)?fixed:plan([...points,p]);
+     if(hover.error)hover.retry=state.time+.25;
+     stamp=key;
+    }
+    error=hover.error;
+    if(hover!==fixed){
+     if(!error)drawCanal(ctx,hover,'#48bec3',true);
+     else if(points.length){
+      const a=points.at(-1);
+      line(ctx,camp,{path:[{...a,length:0},{...p,length:distance(a,p)}]},'#eb8872',state.time,true);
+     }
+     pin(ctx,camp.screen(p),10,error?'#ff9983':'#a1ffda',error?'×':'');
+    }
+    label=error||(!points.length?'可在此取水':!hover.length?'已选水口':
+      (hover.length*metersPerUnit/worldPerUnit/1000).toFixed(2)+' 公里 · '+game.cost('canal')+' 点 · 通水后可沿沟开田');
+   }else stamp='';
+   drawCanal(ctx,fixed,'#ecc36f',false);
+   points.forEach((q,i)=>pin(ctx,camp.screen(q),11,i?'#ffdf94':'#a1f4f5',i?String(i):'水'));
+   ctx.restore();
+  }
+  tip.hidden=!label;
+  if(!label)return;
+  tip.classList.toggle('invalid',!!error);set(tip,label);
+  // 让提示朝沟线的外侧展开，给水口、折点和预览线留出空间。
+  const gap=field() ? .56*camp.view.scale+16:22;
+  const right=pointer.x+gap,left=pointer.x-gap-tip.offsetWidth;
+  const from=points.length&&camp.screen(points.at(last(p)&&points.length>1?-2:-1));
+  const placeLeft=right+tip.offsetWidth>root.clientWidth-12||from&&from.x>pointer.x&&left>=10;
+  tip.style.left=Math.max(10,placeLeft?left:right)+'px';
+  tip.style.top=Math.max(90,pointer.y-tip.offsetHeight-18)+'px';
  }
- return {close,pick,issue,find,update,hint,
-  begin(person){close();unit=person;box.hidden=false},
-  reset(){start=site=null},
+ return {close,pick,issue,update,hint,begin,back,
+  reset(){site=null},
+  get count(){return points.length},
   get mode(){return unit?(field()?'field':'canal'):''}
  };
 }

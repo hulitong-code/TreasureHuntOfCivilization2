@@ -87,26 +87,26 @@ export function buildSites(group,land){
    const parts={positions,at,beam,boulder,block,triangle,court,random};
    finish=cottage?buildCottage(parts):buildWorkshop(kind,parts);
   }else if(kind==='grain'){
-   // 曲穗粟在垄上成行，割下的粟束倒挂在木架上。
-   court(.73,0x75522d);
-   for(let row=0;row<5;row++){
-    const w=.15*row-.19;
-    beam(at(-.48,w),at(.48,w),.043,0x895333);
-    for(let j=0;j<10;j++){
-     const u=(j-4.5)*.098+.018*random(),h=random()*.138+.158;
-     const head=at(u,w,h);
-     beam(at(u,w),head,.009,0x8e932f);
-     beam(at(u,w,.048),at(u-.049,w+.023,h*.68),.012,0xacb043);
-     beam(head,at(u+.048,w+.041,h-.064),.026,random()<.4?0xe6a726:0xf1ca4a);
+   // 野粟扎根在草皮上，簇间留空，整片穗头随坡向同一侧低垂。
+   const wind=random()*tau,lean=.02+.03*random(),spread=.46+.08*random(),sun=random();
+   const dx=Math.cos(wind),dz=Math.sin(wind);
+   for(let i=0;i<8;i++){
+    const a=i*2.4+.6*random(),d=(spread+.04*random())*Math.sqrt(i/7);
+    const cx=d*Math.cos(a),cz=d*Math.sin(a),r=.085+.079*random();
+    const height=.19+.084*random(),leaf=random()<.4?0x8a942f:0xadb13d;
+    for(let j=0;j<6;j++){
+     const turn=(j+random())*tau/6,t=r*Math.sqrt(random());
+     const u=cx+t*Math.cos(turn),w=cz+t*Math.sin(turn),y=floor(u,w);
+     const h=height*(.78+.39*random()),x=u+dx*lean+(random()-.5)*.059,z=w+dz*lean+(random()-.5)*.059;
+     const head=[x,y+h,z],gold=random()<.23+.42*sun?0xffda69:0xe6a334;
+     beam([u,y-.012,w],head,.008,leaf);
+     for(const sign of [-1,1]){
+      const vx=.093*sign*Math.cos(turn),vz=.093*sign*Math.sin(turn);
+      triangle([u,y+h*.22,w],[u+vx,y+h*.65,w+vz],[x-vz*.15,y+h*.55,z+vx*.15],leaf);
+     }
+     beam(head,[x+.058*dx,y+h+.023,z+.058*dz],.018,gold);
+     beam([x+.058*dx,y+h+.023,z+.058*dz],[x+.093*dx,y+h-.015,z+.093*dz],.014,gold);
     }
-   }
-   for(const u of [-.41,.41])for(const d of [-.084,.084])
-    beam(at(u,-.407+d,-.04),at(u,-.407,.46),.021,wood);
-   beam(at(-.52,-.407,.41),at(.52,-.407,.41),.024,bark);
-   for(let i=-3;i<=3;i++){
-    const u=i*.102;
-    for(const d of [-.071,.071])beam(at(u,-.407,.42),at(u,-.407+d,.15+random()*.063),.043,0xe4a936);
-    beam(at(u,-.407,.35),at(u,-.407,.32),.061,wood);
    }
   }else if(kind==='wood'){
    // 圆木码成三层，露出浅色断面与芯材。

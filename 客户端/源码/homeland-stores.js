@@ -84,7 +84,7 @@ export function createStores(){
   for(const {site,progress} of s.facilities){
    if(progress===1)rates[site.kind]+=facilities[site.kind].rate;
   }
-  ledger.craft=fields+roads+artisans+Number(s.drain===1)+s.canals.filter(c=>c.progress===1).length;
+  ledger.craft=fields+roads+artisans+s.canals.filter(c=>c.progress===1).length;
   ledger.rites=n+s.moved;
   ledger.influence=adults+children+5*n+Number(s.trail===1);
  }

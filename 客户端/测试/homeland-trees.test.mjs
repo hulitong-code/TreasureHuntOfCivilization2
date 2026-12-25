@@ -55,7 +55,7 @@ test('程序林只计算露出水面的树，低岸仍可砍有实体的模型�
 });
 
 test('同一片林地改成沙洲、浅滩或农田后不生树，田界外仍能生成树木',()=>{
- const world={...land,features:[],plots:[],ground:()=>.3,biome:()=>'forest',
+ const world={...land,features:[],ground:()=>.3,biome:()=>'forest',
   shore:()=>Infinity,crossing:()=>Infinity};
  const trunks=changes=>treeTrunks({...world,...changes},-136,-64);
  const original=trunks({});
@@ -63,13 +63,11 @@ test('同一片林地改成沙洲、浅滩或农田后不生树，田界外仍�
  assert.deepEqual(trunks({shore:()=>.4}),[]);
  assert.deepEqual(trunks({crossing:()=>.4}),[]);
  for(const kind of ['sand','ford','farm'])assert.deepEqual(trunks({biome:()=>kind}),[]);
- // 将农田、耕地资源分别放在原有树干处，检验实际清场距离。
+ // 野粟丛在真实资源点周围留空。
  const {x,z}=original[0];
- for(const patch of [{plots:[{x,z,w:1.6,d:1.2}]},{features:[{x,z,kind:'grain'}]}]){
-  const outside=trunks(patch);
-  assert.ok(outside.length>0);
-  assert.ok(outside.every(t=>Math.hypot(t.x-x,t.z-z)>=1.35));
- }
+ const outside=trunks({features:[{x,z,kind:'grain'}]});
+ assert.ok(outside.length>0);
+ assert.ok(outside.every(t=>Math.hypot(t.x-x,t.z-z)>=1.35));
 });
 
 test('同面积的洛阳盆地比南北山地稀疏，程序树和模型树与铺路缓存一致',()=>{

@@ -7,13 +7,24 @@ const assert=require('node:assert/strict');
 async function run(){
  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH,args:['--enable-unsafe-swiftshader']});
  try{
-  const page=await browser.newPage({viewport:{width:1440,height:880}});
+  const viewport={width:1440,height:880};
+  const page=await browser.newPage({viewport});
   page.setDefaultTimeout(60000);
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   await page.addInitScript(()=>localStorage.setItem('wmqs2-graphics',JSON.stringify({quality:0,fps:30})));
   const url=new URL(process.argv[2]||'http://127.0.0.1:8080/');
   const seed='大河向东流';
+  const {generateHomeland}=await import('../源码/homeland-terrain.js');
+  const land=generateHomeland(seed);
+  async function pick(x,z){
+   const {camera,scale}=await page.locator('#homeland').evaluate(el=>({
+    camera:el.dataset.camera.split(',').map(Number),scale:parseFloat(el.style.getPropertyValue('--scale'))
+   }));
+   const px=viewport.width/2+(x-camera[0])*scale;
+   const py=viewport.height/2+((z-camera[1])*Math.sin(.88)-land.ground(x,z)*Math.cos(.88))*scale;
+   await page.mouse.click(px,py);
+  }
   url.searchParams.set('view','play');
   url.searchParams.set('seed',seed);
   await page.goto(url.href,{waitUntil:'domcontentloaded'});
@@ -74,7 +85,10 @@ async function run(){
   await wait({selected:5});
   assert.match(await page.innerText('#camp-special'),/开田/);
   await click('#camp-special');
-  await click('[data-plot="0"]');
+  await wait({waterMode:'field',fields:0});
+  assert.ok(await page.isDisabled('#water-confirm'));
+  await pick(-.5,.5);
+  await click('#water-confirm');
   await wait({selected:5,job:'',marching:0,fields:1,localFields:1,capacity:16,roads:1});
   assert.equal(await page.innerText('[data-resource=grain] em'),'+4/分');
 
@@ -90,7 +104,8 @@ async function run(){
   await wait({marching:0,selected:2,towns:1});
   assert.match(await page.innerText('#camp-special'),/设立聚点.*迁出 2 对/);
   await click('#camp-special');
-  await wait({origin:1,towns:2,selected:'hub',workers:1,units:6,men:2,women:2,population:4,used:4,capacity:12,localFields:0});
+  await wait({origin:1,towns:2,selected:'hub',workers:1,units:5,men:2,women:3,population:5,used:5,capacity:12,localFields:0});
+  assert.equal(await page.locator('[data-map="2"],[data-locate=unit-2]').count(),0);
   assert.match(await fame.innerText(),/名声\s*20/);
   assert.match(await shell.innerText(),/🐚 海贝\s*10 枚/);
   assert.match(await page.innerText('[data-resource=grain] small'),/900/);
@@ -100,11 +115,11 @@ async function run(){
 
   // 分聚点生产勘河人，切换聚点后分别核实男女居民、劳作队和田地。
   await click('[data-recruit="1"]');
-  await wait({origin:1,production:1,men:2,women:2});
-  const remote={origin:1,workers:1,men:1,women:2,population:3,used:4,capacity:12,localFields:0};
-  await wait({...remote,production:'',units:7});
+  await wait({origin:1,production:1,men:2,women:3});
+  const remote={origin:1,workers:1,men:1,women:3,population:4,used:5,capacity:12,localFields:0};
+  await wait({...remote,production:'',units:6});
   await click('#camp-switch');
-  await wait({origin:0,workers:3,men:1,women:1,population:2,used:6,capacity:16,localFields:1,towns:2,roads:1});
+  await wait({origin:0,workers:3,men:1,women:1,population:2,used:5,capacity:16,localFields:1,towns:2,roads:1});
   assert.equal(await page.innerText('#camp-town-name'),'苇湾');
   await click('#camp-switch');
   await wait(remote);
@@ -116,7 +131,7 @@ async function run(){
   assert.ok(await page.isVisible('#founder'));
   assert.equal(await page.locator('.camp-resident,[data-map="town-1"]').count(),0);
   assert.deepEqual(errors,[]);
-  console.log('通过劳作队铺路与重复生产、农耕者开田、开拓者设立聚点、分聚点生产、人口切换和重开。');
+  console.log('通过劳作队铺路与重复生产、农耕者手动开田、开拓者设邑转为平民、分聚点生产、人口切换和重开。');
  }finally{await browser.close()}
 }
 run().catch(e=>{console.error(e);process.exitCode=1});

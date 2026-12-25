@@ -25,7 +25,7 @@ function forest(land){
  prop('willow',west(near)-.27,near,1.68+random()*.37);
  const opposite=.41+random()*2;
  prop('willow',east(opposite)+.32,opposite,1.70+random()*.44);
- const data={camp,focus:[...homes,...camp],reserved:[...homes,...shelters,hub,...features,...(land.plots||[])],
+ const data={camp,focus:[...homes,...camp],reserved:[...homes,...shelters,hub,...features],
   chance:createGroves(land),trees:new Map()};
  forests.set(land,data);
  return data;
@@ -44,12 +44,11 @@ export function scatterPatch(land,x0,z0){
  const plants=[],grass=[],stones=[],props=[],prop=placeProp(props,ground,random);
  const clearing=(x,z)=>nearby.some(p=>(x-p.x)**2+(z-p.z)**2<
   (p.kind==='tribe'||p.kind==='village'||p.kind==='stone'||p.kind==='wood'?1.65:
-   p.kind==='grain'||p.w&&p.d?1.35:p.kind?1.06:1.12)**2);
- // 在各河段的实际岸线上散布碎石与芦苇，给渡口和引水渠留出通道。
+   p.kind==='grain'?1.35:p.kind?1.06:1.12)**2);
+ // 在各河段的实际岸线上散布碎石与芦苇，给渡口留出通道。
  for(let i=0;i<1060;i++){
   const x=x0+random()*edge,z=z0+random()*edge;
   if(shore(x,z)>.41||ground(x,z)<-.04||crossing(x,z)<.62)continue;
-  if(x>0&&x<2.2&&Math.abs(z-1)<.33)continue;
   if(i%3===0)grass.push({x,z,r:.08+random()*.23,reed:true});
   else stones.push({x,z,r:.018+.094*random()**3});
  }
@@ -57,7 +56,6 @@ export function scatterPatch(land,x0,z0){
   const x=x0+random()*edge,z=z0+random()*edge,y=ground(x,z);
   if(y<.105||clearing(x,z))continue;
   const camp=x>-8.22&&x<1.22&&z>-3.58&&z<3.35;
-  if(camp&&x>-5.4&&x<.4&&z>-.96&&z<2.42)continue;
   const zone=biome(x,z),marsh=zone==='marsh';
   grass.push({x,z,r:random()*.126+.073,reed:marsh&&random()<.7});
   if(camp||crossing(x,z)<.82)continue;

@@ -14,12 +14,12 @@ export function bindPan(root,camp,playing,click){
   for(const id of pointers.keys())if(root.hasPointerCapture(id))root.releasePointerCapture(id);
   pointers.clear();root.classList.remove('camp-drag');
  }
- const onMap=el=>el.closest('#camp-map,[data-map],[data-plot]');
+ const onMap=el=>el.closest('#camp-map,[data-map]');
  root.addEventListener('pointerdown',e=>{
   const el=onMap(e.target);
   if(!playing()||!el||pointers.size>=2)return;
   const touch=e.pointerType!=='mouse';
-  const action=touch?'tap':e.shiftKey&&root.dataset.paving==='1'?
+  const action=touch?'tap':e.shiftKey&&(root.dataset.paving==='1'||root.dataset.waterMode==='canal')?
    window.campBindings.match({button:e.button}):window.campBindings.match(e);
   if(e.button!==0||e.ctrlKey){
    e.preventDefault();
@@ -49,8 +49,7 @@ export function bindPan(root,camp,playing,click){
   if(Math.hypot(e.clientX-p.x,e.clientY-p.y)>=(p.touch?8:5)){
    camp.pan(e.clientX-p.x,e.clientY-p.y);return;
   }
-  if(p.el.matches('[data-plot]'))p.el.click();
-  else click(p.action,p.el,{...point(e),shift:p.shift||e.shiftKey});
+  click(p.action,p.el,{...point(e),shift:p.shift||e.shiftKey});
  });
  for(const type of ['pointercancel','lostpointercapture'])root.addEventListener(type,drop);
  window.addEventListener('blur',reset);

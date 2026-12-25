@@ -52,7 +52,7 @@ async function run(){
   const camp=page.locator('#homeland');
   const founder=camp.locator('#founder');
   const order=kind=>camp.locator('[data-order="'+kind+'"]');
-  const plot=camp.locator('[data-plot="1"]');
+  const confirm=camp.locator('#water-confirm');
   const cancel=()=>camp.locator('#camp-map').click({button:'middle',position:{x:240,y:300}});
   const read=()=>camp.evaluate(el=>({...el.dataset}));
   async function waitFor(expected){
@@ -76,7 +76,7 @@ async function run(){
    await unit(id);
   }
   await founder.waitFor();
-  await waitFor({job:'',ap:'5',fields:'0',trail:'0',drain:'0',moved:'0'});
+  await waitFor({job:'',ap:'5',fields:'0',trail:'0',canals:'0',moved:'0'});
   await founder.click();
   await order('found').waitFor();
   assert.deepEqual(await camp.locator('[data-order]:visible').evaluateAll(nodes=>nodes.map(n=>n.dataset.order)),['found']);
@@ -114,14 +114,19 @@ async function run(){
   // 农耕者选地时可以取消。只有点中田地才扣点，收起指令后作业继续。
   await train(5);
   await click('#camp-special');
-  await plot.waitFor();
+  await confirm.waitFor();
+  assert.ok(await confirm.isDisabled());
+  assert.equal(await camp.locator('[data-plot],#water-suggest').count(),0);
   await waitFor({fields:'0',ap:'5'});
   await page.keyboard.press('Escape');
-  await plot.waitFor({state:'hidden'});
+  await confirm.waitFor({state:'hidden'});
   await waitFor({selected:'',fields:'0',ap:'5'});
   await unit(5);
   await click('#camp-special');
-  await plot.click();
+  await click('#camp-home');
+  await page.mouse.click(972,529); // 河畔空地，约 (-0.3, 1)
+  await waitFor({waterMode:'field',fields:'0',ap:'5'});
+  await confirm.click();
   assert.ok(Number((await read()).ap)<5);
   assert.ok(await camp.locator('#camp-special').isDisabled());
   await cancel();
@@ -140,11 +145,15 @@ async function run(){
   await waitFor({job:'move'});
   await waitFor({job:'',moved:'1',ap:'5'});
   await unit(6);
-  await order('drain').click();
-  await waitFor({job:'drain'});
-  await waitFor({job:'',fields:'1',trail:'1',moved:'1',drain:'1',capacity:'20'});
+  await order('canal').click();
+  await click('#camp-home');
+  await page.mouse.click(1068,463); // 河岸取水
+  await waitFor({waterMode:'canal',waypoints:'1',ap:'5'});
+  await page.mouse.click(902,463); // 田边落点，劳作队直接开工
+  await waitFor({job:'canal'});
+  await waitFor({job:'',fields:'1',trail:'1',moved:'1',canals:'1',capacity:'20'});
   await page.keyboard.press('Escape');
-  await order('drain').waitFor({state:'hidden'});
+  await order('canal').waitFor({state:'hidden'});
   assert.equal(await page.locator('dialog[open]').count(),0,'Esc 收起指令时不应触发暂停');
   assert.deepEqual(errors,[]);
   console.log('已验证奠基者单一指令、改键、取消与保留命令、暂停恢复和建成后的开田、勘察、迁居与疏沟。');

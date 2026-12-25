@@ -8,7 +8,7 @@ import {childAge} from '../源码/homeland-family.js';
 const at=(x,z)=>({x,z});
 const map={
  founder:at(0,0),hub:at(-2,-2),homes:[],shelters:[],ditch:[],trail:[],
- plots:[{...at(-3,2),w:1.5,d:1.1}],features:[{...at(10,0),kind:'village',name:'白沙',r:1.35}],
+ plots:[],shore:(x,z)=>Math.abs(x+4.5),features:[{...at(10,0),kind:'village',name:'白沙',r:1.35}],
  bounds:{minX:-18,maxX:18,minZ:-14,maxZ:14},passable:()=>true,ground:()=>.2
 };
 const march=createLocalMarch(map,map.ground);
@@ -145,7 +145,7 @@ test('生产人物期间最后一个空位可用于出生，满员后转任不�
  g.tick(60);
  assert.deepEqual([g.used(),g.deployed(),s.births],[17,1,7]);
  const farmer=s.units.at(-1);
- assert.equal(g.cultivate(farmer,0,march),'');
+ assert.equal(g.cultivate(farmer,at(-3,2),march),'');
  march.tick(farmer,30);
  g.tick(3/(1+g.bonus()/100));
  assert.equal(g.capacity(),21);
@@ -191,7 +191,7 @@ test('两地独立配对和生育，孩子留在房屋所属聚点',()=>{
  assert.equal(g.settle(settler),'');
  g.tick(5);
  const remote=g.town(1);
- assert.deepEqual([g.used(),g.used(1)],[6,4]);
+ assert.deepEqual([g.used(),g.used(1)],[5,5]);
  const first=build(g);
  g.tick(30);
  assert.equal(s.children.length,1);
@@ -202,8 +202,8 @@ test('两地独立配对和生育，孩子留在房屋所属聚点',()=>{
  assert.equal(remote.children.length,1);
  assert.equal(remote.children[0].house,second);
  assert.equal(s.children.length,2);
- assert.deepEqual([g.count(),g.used(),g.capacity()],[7,8,17]);
- assert.deepEqual([g.count(1),g.used(1),g.capacity(1)],[5,5,17]);
+ assert.deepEqual([g.count(),g.used(),g.capacity()],[7,7,17]);
+ assert.deepEqual([g.count(1),g.used(1),g.capacity(1)],[6,6,17]);
  g.tick(90);
  assert.deepEqual([s.births,remote.births],[5,4]);
  assert.equal(g.used()+g.used(1),10+s.births+remote.births);
@@ -255,7 +255,7 @@ test('孩童从出生起领半份口粮，余粮不足一份仍可用，断粮�
  assert.equal(g.produce(5),'');
  g.tick(5);
  const farmer=s.units.at(-1);
- assert.equal(g.cultivate(farmer,0,march),'');
+ assert.equal(g.cultivate(farmer,at(-3,2),march),'');
  march.tick(farmer,30);
  g.tick(3);
  assert.deepEqual([stock.grain,food.net,food.shortage],[0,2,false]);
@@ -294,7 +294,7 @@ test('空仓且产量刚好抵消口粮，没有余粮供养新生儿，保持�
  assert.equal(g.produce(5),'');
  g.tick(5);
  const farmer=s.units.at(-1);
- assert.equal(g.cultivate(farmer,0,march),'');
+ assert.equal(g.cultivate(farmer,at(-3,2),march),'');
  march.tick(farmer,30);
  g.tick(120);
  assert.deepEqual([s.stores.rates.grain,s.stores.food.net,s.stores.food.shortage],[24,0,true]);

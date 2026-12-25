@@ -50,34 +50,35 @@ test('开拓者携带男女平民、送返、行军、定居，随行者与新�
   march.tick(u,.1);game.tick(.1);draw(3,2);
  }
  assert.equal(game.settle(u),'');draw(0,0);
+ assert.equal(s.units.includes(u),false);
  const town=s.outposts[0];
  const village=createOutpostVillagers(group,land,town.site);
  village(town.population,s.time,s.units);
- check(group,3,2);
+ check(group,3,3);
 });
 
 test('随行平民遵循朝向与步态，避开河岸、民居，多支满员队可同时显示并回收',()=>{
  const group=new T.Group(),land={passable:(x,z)=>x>=0,ground:(x,z)=>.1+x/15};
  const update=createConvoys(group,land);
- const unit={id:2,x:3,z:0,yaw:Math.PI/2,passengers:{men:6,women:6},moving:true};
+ const unit={id:2,x:3,z:0,yaw:Math.PI/2,passengers:{men:6,women:5},moving:true};
  const state={units:[unit],time:0};
  update(state,view);
  const legs=()=>instances(group,'足履')[0].elements;
  const moving=legs();
- for(const {x} of check(group,6,6))assert.ok(x<unit.x);
+ for(const {x} of check(group,6,5))assert.ok(x<unit.x);
  state.time=.1;update(state,view);
  assert.notDeepEqual(legs(),moving);
  state.houses=[{site:{x:2,z:.2}}];update(state,view);
- for(const {x,z} of check(group,6,6))assert.ok(Math.hypot(x-2,z-.2)>.74);
+ for(const {x,z} of check(group,6,5))assert.ok(Math.hypot(x-2,z-.2)>.74);
  unit.moving=false;unit.x=.1;
  update(state,view);const resting=legs();
  state.time=.5;update(state,view);
  assert.deepEqual(legs(),resting);
- for(const {x} of check(group,6,6))assert.ok(x>=0);
+ for(const {x} of check(group,6,5))assert.ok(x>=0);
  state.units.push({...unit,x:6},{...unit,x:9});
- update(state,view);check(group,18,18);
+ update(state,view);check(group,18,15);
  update(state,{...view,x:60});check(group,0,0);
- update(state,view);check(group,18,18);
+ update(state,view);check(group,18,15);
  state.units.length=0;
  update(state,view);check(group,0,0);
 });

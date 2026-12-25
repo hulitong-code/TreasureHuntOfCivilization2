@@ -66,7 +66,11 @@ async function run(){
   assert.match(await page.innerText('#camp-gender'),/男 5\s+女 5/);
   assert.equal(await page.locator('#camp-admit').count(),0);
   await click('[data-recruit="5"]');await wait({units:2,production:''});
-  await click('[data-map="5"]');await click('#camp-special');await click('[data-plot="0"]');
+  await click('[data-map="5"]');await click('#camp-special');
+  await click('#camp-home');
+  assert.equal(await page.locator('[data-plot],#water-suggest').count(),0);
+  await page.mouse.click(968,518); // 河畔空地，约 (-0.29, 1)
+  await click('#water-confirm');
   await click('#camp-census');await click('[data-recruit="1"]');
   await wait({job:'',units:3,capacity:16,fields:1,men:4,women:4,used:10,deployed:2});
   await click('[data-map="1"]');

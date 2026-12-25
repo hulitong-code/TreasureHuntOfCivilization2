@@ -98,7 +98,7 @@ export function bindTownPanel(root,{open,close,build,locate}){
   const {men,women}=t.population,children=t.children.length,deployed=game.deployed(i);
   const workers=s.units.filter(u=>u.origin===i&&u.id===6),bonus=game.bonus(i);
   const idle=workers.find(u=>readyCrew(u,i));
-  const jobs=workers.filter(u=>['build','house','canal','drain'].includes(u.job?.kind));
+  const jobs=workers.filter(u=>['build','house','canal'].includes(u.job?.kind));
   const work=$('town-work');
   while(work.children.length>jobs.length)work.lastElementChild.remove();
   jobs.forEach((u,k)=>{
@@ -109,7 +109,7 @@ export function bindTownPanel(root,{open,close,build,locate}){
     row.title='定位施工队';work.append(row);
    }
    if(row.worker!==u){row.worker=u;row.onclick=()=>locate(u)}
-   const job=u.job,name=job.kind==='build'?facilities[job.index.kind].name:({house:'居民屋',canal:'新沟',drain:'苇湾旧沟'})[job.kind];
+   const job=u.job,name=job.kind==='build'?facilities[job.index.kind].name:({house:'居民屋',canal:'疏沟'})[job.kind];
    write(row.firstElementChild,name+' · '+(job.phase==='out'?'前往施工地点':job.phase==='back'?'返程':'施工中'));
    write(row.children[1],Math.ceil(job.remaining)+' 秒　›');
    row.lastElementChild.style.width=(100*job.progress).toFixed(1)+'%';
@@ -123,7 +123,7 @@ export function bindTownPanel(root,{open,close,build,locate}){
   });
   const data=[men,women,children,deployed-game.travelling(i),game.travelling(i),cap,houses,totals.grain,-totals.adults*adultRation,-children*childRation,signed(totals.net),
    totals.fields+' 块',totals.watered+' 块',
-   (s.canals.filter(c=>c.origin===i&&c.progress===1).length+Number(i===0&&s.drain===1))+' 条',totals.woodSites,totals.stoneSites,(100+bonus)+'%'];
+   (s.canals.filter(c=>c.origin===i&&c.progress===1).length)+' 条',totals.woodSites,totals.stoneSites,(100+bonus)+'%'];
   const values=[used+'/'+cap,signed(totals.net),signed(totals.wood),signed(totals.stone),totals.fields+' 块'];
   const stamp=[...data,...values,...available,s.outposts.length].join('|');
   if(stamp===last)return;

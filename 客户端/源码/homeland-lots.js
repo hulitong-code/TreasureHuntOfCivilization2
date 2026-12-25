@@ -93,8 +93,8 @@ export function settlementLotReason(land,state,site,trees=[],features=land.featu
   if(t.plots.some(p=>distance(p)<r+Math.hypot(p.w,p.d)/2))return '请避开田地';
  }
  if(crosses(x,z,land.trail,r+.14)||state.roads.some(p=>crosses(x,z,p.path,r+roadHalfWidth)))return '请避开道路和施工路线';
- if(crosses(x,z,land.ditch,r+.12)||state.canals.some(c=>crosses(x,z,c.path,r+.12)))return '请避开沟渠';
- // 预览时只记屋基内的零星树木。真正落成才像分邑开田一样清场，不发放木材。
+ if(state.canals.some(c=>crosses(x,z,c.path,r+.12)))return '请避开沟渠';
+ // 预览时只记屋基内的零星树木。真正落成才清理屋基，不发放木材。
  if(touchesTrees(land,state,x,z,r+trunk,p=>distance(p)<r+trunk,p=>trees.push(p)>2))return '林木过密，请另选空地';
  return '';
 }
@@ -135,7 +135,7 @@ export function lotReason(land,state,site){
   if(blocked(x-town.site.x,z-town.site.z,villageRadius))return '请避开聚点';
   for(const p of town.plots||[])if(rectangle(site,p,p.w/2,p.d/2))return '请避开田地';
  }
- for(const p of state.plots||land.plots||[])if(rectangle(site,p,p.w/2,p.d/2))return '请避开田地';
+ for(const p of state.plots||[])if(rectangle(site,p,p.w/2,p.d/2))return '请避开田地';
  for(const [i,p] of (land.homes||[]).entries()){
   if(i>=(state.moved??0)&&blocked(x-p.x,z-p.z,.71))return '请避开已有住宅';
  }
@@ -149,7 +149,6 @@ export function lotReason(land,state,site){
   const r=p.kind==='tribe'?1.35:p.r??1.45;
   if(blocked(x-p.x,z-p.z,r))return '请避开产地和村寨';
  }
- if(crosses(x,z,land.ditch,radius+.12)||crosses(x,z+door,land.ditch,doorstep+.12))return '请避开沟渠';
  for(const canal of state.canals||[]){
   if(crosses(x,z,canal.path,radius+.12)||crosses(x,z+door,canal.path,doorstep+.12))return '请避开沟渠';
  }

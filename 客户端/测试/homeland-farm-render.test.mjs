@@ -12,26 +12,26 @@ const canal=()=>({origin:0,inlet:{x:.5,z:3},length:4,progress:0,
  path:[{x:1,z:3,length:0},{x:3,z:3,length:2},{x:5,z:3,length:4}]});
 
 test('行军时不破土，取消中间田块只释放本田，分邑与苇湾的田垄各自生长',()=>{
- const scene=new T.Scene(),initial=[plot(1),plot(3),plot(5)];
- const farm=createFarm(scene,ground,initial);
+ const scene=new T.Scene();
+ const farm=createFarm(scene,ground);
  const village={plots:[plot(20)],fields:[0]};
- const state={plots:[...initial,plot(7),plot(9)],fields:[1,0,0,0,0],outposts:[village]};
- const draw=()=>farm.update(state.fields,0,12,state);
+ const state={time:12,plots:[plot(1),plot(7),plot(9)],fields:[1,0,0],outposts:[village]};
+ const draw=()=>farm.update(state);
  draw();
  const root=scene.children[0],base=root.children[0];
  assert.equal(root.children.length,1);
  assert.ok(base.getObjectByName('禾苗').visible);
- state.fields[3]=.42;state.fields[4]=1;village.fields[0]=.1;draw();
+ state.fields[1]=.42;state.fields[2]=1;village.fields[0]=.1;draw();
  const [,active,finished,remote]=root.children;
  const soil=active.getObjectByName('田垄').geometry;
  assert.ok(soil.drawRange.count>0&&soil.drawRange.count<soil.index.count);
  assert.ok(!active.getObjectByName('禾苗').visible);
  const first=soil.drawRange.count;
- state.fields[3]=.75;draw();
+ state.fields[1]=.75;draw();
  assert.ok(soil.drawRange.count>first);
  let freed=0;
  active.children.forEach(m=>m.geometry.addEventListener('dispose',()=>freed++));
- state.plots.splice(3,1);state.fields.splice(3,1);village.fields[0]=1;draw();
+ state.plots.splice(1,1);state.fields.splice(1,1);village.fields[0]=1;draw();
  assert.equal(freed,2);
  assert.deepEqual(root.children,[base,finished,remote]);
  assert.ok(remote.getObjectByName('禾苗').visible);
@@ -39,15 +39,16 @@ test('行军时不破土，取消中间田块只释放本田，分邑与苇湾�
  assert.equal(remote.parent,null);
  farm.dispose();
  assert.equal(scene.children.length,0);
- assert.equal(initial.length,3);
 });
 
-test('旧沟按原进度显示，新沟从水头贴坡挖到施工处，竣工后才通水',()=>{
- const scene=new T.Scene(),farm=createFarm(scene,ground,[],[{x:0,z:0},{x:2,z:0}]);
- const c=canal(),state={canals:[c]};
- const draw=()=>farm.update([],.5,4,state);
+test('开局不生成任何田垄沟渠，玩家选线后从水头贴坡挖到施工处，竣工后才通水',()=>{
+ const scene=new T.Scene(),farm=createFarm(scene,ground);
+ const c=canal(),state={plots:[],fields:[],time:4,canals:[]};
+ const draw=()=>farm.update(state);
  draw();
- assert.ok(scene.getObjectByName('渠水').visible);
+ assert.equal(scene.children[0].children.length,0);
+ state.canals.push(c);draw();
+ assert.ok(!scene.getObjectByName('渠水'));
  assert.ok(!scene.getObjectByName('引水沟'));
  c.progress=.5;draw();
  const group=scene.getObjectByName('引水沟');
@@ -74,10 +75,37 @@ test('旧沟按原进度显示，新沟从水头贴坡挖到施工处，竣工�
  assert.equal(group.parent,null);
  assert.equal(scene.children.length,0);
  assert.deepEqual(freed,resources);
- const fresh=createFarm(scene,ground,[]);
- fresh.update([],0,0,{canals:[]});
+ const fresh=createFarm(scene,ground);
+ fresh.update({plots:[],fields:[],time:0,canals:[]});
  assert.ok(!scene.getObjectByName('引水沟'));
  fresh.dispose();
+});
+
+test('停工后只保留已挖的通水段，续挖的折线渠可独立开工和通水',()=>{
+ const scene=new T.Scene(),farm=createFarm(scene,ground),c=canal();
+ c.progress=.5;
+ const state={time:1,plots:[],fields:[],canals:[c]};
+ farm.update(state);
+ const old=scene.getObjectByName('引水沟');
+ assert.ok(!old.getObjectByName('渠水').visible);
+ const first={...c,path:c.path.slice(0,2),progress:1,length:2};
+ const next={inlet:{x:3,z:3},path:[{x:3,z:3,length:0},{x:3,z:4,length:1},{x:4,z:4,length:2}],length:2,progress:.75};
+ state.canals=[first,next];
+ farm.update(state);
+ const [main,branch]=scene.children[0].children;
+ assert.equal(old.parent,null);
+ const wet=main.getObjectByName('渠水'),dry=branch.getObjectByName('渠水');
+ assert.ok(wet.visible&&!dry.visible);
+ const end=wet.geometry.attributes.position;
+ assert.equal(end.getX(end.count-2),3);
+ next.progress=1;farm.update(state);
+ assert.ok(dry.visible);
+ const line=dry.geometry.attributes.position;
+ for(let i=1;i<line.count;i+=3){
+  assert.ok(Math.abs(line.getX(i)-3)<1e-5||Math.abs(line.getZ(i)-4)<1e-5);
+ }
+ assert.equal(line.getX(line.count-2),4);assert.equal(line.getZ(line.count-2),4);
+ farm.dispose();
 });
 
 function grassTile(){

@@ -64,6 +64,7 @@ async function run(){
   await click('[data-less=women]');
   await check({travelling:0,men:4,women:4,exploring:1});
   assert.ok(await page.isDisabled('[data-more=men]')&&await page.isDisabled('[data-less=women]'));
+  assert.match(await page.innerText('#camp-migration'),/含开拓者共 5 人落户/);
   await step(.1);await shot('choices');
   await click('#camp-load');
   await check({partyMen:3,partyWomen:1,travelling:4,men:1,women:3,used:10});
@@ -108,18 +109,24 @@ async function run(){
   await lookSouth();await march(-.25,8.5);await step(40);
   await click('#camp-focus');for(let i=0;i<5;i++)await click('#camp-in');
   await step(.1);await shot('site');await click('#camp-outpost');
-  await check({towns:2,origin:1,men:3,women:2,used:5,travelling:0,workers:1,ap:2});
+  await check({towns:2,origin:1,men:3,women:3,used:6,travelling:0,units:3,workers:1,ap:2});
   await step(1);
   assert.equal(await grain(),'+4/分','迁出与定居不改变人口，新聚点提供 12 粮');
+  assert.equal(await page.locator('[data-map="2"],[data-locate=unit-2]').count(),0,'开拓者定居后移除地图和队伍入口');
   await shot('town');
-  await click('#camp-switch');await check({origin:0,men:1,women:2,used:5,travelling:0});
+  await click('#camp-switch');await check({origin:0,men:1,women:2,used:4,travelling:0});
   await click('#camp-switch');await step(4);await click('[data-recruit="1"]');await step(7);
-  await check({origin:1,men:2,women:2,used:5,units:5});
+  await check({origin:1,men:2,women:3,used:6,units:4});
   await locate(8);await click('#camp-auto');await step(.5);await check({exploring:1});
+  await click('#camp-census');await click('#camp-switch');await step(5);
+  await click('[data-recruit="2"]');await step(8);
+  await check({origin:0,men:1,women:1,used:4,units:5});
+  await locate(2);await check({selected:2,travelling:0,partyMen:0,partyWomen:0});
+  assert.equal(await page.locator('[data-map="2"]').count(),1,'再次生产开拓者时不应出现重叠标签');
   await click('#camp-reset');await click('#camp-reset');await step(.3);
   await check({founded:0,towns:0,exploring:0,travelling:0,units:0});
   assert.deepEqual(errors,[]);
-  console.log('通过自动探路、停止与手动接管、选择随行男女、返乡归户、野外建邑、人口口粮守恒、分邑生产和重开。');
+  console.log('通过自动探路、停止与手动接管、选择随行男女、返乡归户、野外建邑、开拓者落户与再次生产、人口口粮守恒、分邑生产和重开。');
  }catch(error){
   await shot('error');
   if(await root.count())console.error(await read(),await page.locator('#camp-message').textContent({timeout:800}).catch(()=>''),errors);

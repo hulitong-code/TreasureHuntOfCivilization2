@@ -5,6 +5,7 @@ import {createHomeland} from '../源码/homeland-rules.js';
 import {createLocalMarch,houseDoor} from '../源码/homeland-march.js';
 import {treeTrunks,edge} from '../源码/homeland-trees.js';
 import {lotReason} from '../源码/homeland-lots.js';
+import {newField} from '../源码/homeland-irrigation.js';
 import {suggestHouse} from '../源码/homeland-dispatch.js';
 
 const land=generateHomeland('渭水');
@@ -29,7 +30,10 @@ test('无效建屋指令不占地、不扣款，保留队伍原来的行军计�
  reject(game,undefined,march,crew,/平地/);
  reject(game,{x:NaN,z:1},march,crew,/建屋位置/);
  reject(game,land.hub,march,crew,/聚点/);
- reject(game,land.plots[0],march,crew,/田地/);
+ const field=newField({x:-.4,z:1.8});
+ assert.equal(game.reason('house',field,crew),'');
+ state.plots.push(field);state.fields.push(0);
+ reject(game,field,march,crew,/田地/);
  reject(game,land.homes[0],march,crew,/住宅/);
  const clear={...land,scatter:undefined};
  const tree=[-edge,0,-2*edge].flatMap(x=>treeTrunks(land,x,-edge))

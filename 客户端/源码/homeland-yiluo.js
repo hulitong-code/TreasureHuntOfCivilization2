@@ -122,7 +122,7 @@ export function waterways(rng){
  const segments=new Map(),crossings=new Map(),fords=[],rivers=[];
  const phase=rng(0,6.28),q=rng(0,6.28),r=rng(0,6.28);
  const bend=rng(2.8,5.4),freq=rng(.19,.31),w=rng(2.2,2.95);
- // 只有苇湾面前的短河段以左右岸布置独木舟、两株柳树和沟渠出口。
+ // 只有苇湾面前的短河段以左右岸布置独木舟和两株柳树。
  function west(z){
   const ripples=.17*sin(z*1.55+phase)+.11*cos(z*.92+q)+.06*sin(z*3+r);
   return 1.13+ripples+ease((abs(z)-2.8)/7.6)*(bend*sin(freq*z+phase)+1.34*sin(.56*z+q));
@@ -146,7 +146,7 @@ export function waterways(rng){
      x+=sin(t*Math.PI)*(.28*sin(z*.72)+.086*cos(x*2.42));
      z+=sin(t*Math.PI)*(.27*cos(x*.85)+.07*sin(z*1.73));
     }
-    // 避免将苇湾的短岸线也按整幅图放大，岸边的沟渠、独木舟和柳树保留原尺寸。
+    // 避免将苇湾的短岸线也按整幅图放大，岸边的独木舟和柳树保留原尺寸。
     const spacing=local?ease((abs(z)-6.25)/2.9):1;
     x*=1+(scaleX-1)*spacing;
     z*=1+(scaleZ-1)*spacing;

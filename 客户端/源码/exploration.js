@@ -69,12 +69,8 @@ export function createExploration(canvas,camp,land,chart){
  reveal(land.founder,3.28);
  reveal(land.hub,2.66);
  for(const home of land.homes)reveal(home,1.68);
- for(const [i,plot] of land.plots.entries())reveal(plot,i===1?2.49:1.62);
  function update(state,enabled){
-  if(state.founded){
-   reveal(land.hub,3.66);
-   for(const p of land.plots)reveal(p,3.07);
-  }
+  if(state.founded)reveal(land.hub,3.66);
   for(const town of state.outposts)reveal(town.site,4.35);
   for(const t of [state,...state.outposts]){
    t.plots?.forEach((p,i)=>{if(t.fields[i]===1)reveal(p,2.1)});
@@ -85,8 +81,6 @@ export function createExploration(canvas,camp,land,chart){
   for(const unit of state.units)track(unit,unit.id===1?3.84:2.38);
   if(state.trail===1)for(const p of land.trail)reveal(p,2.18);
   for(let i=0;i<state.moved;i++)reveal(land.shelters[i],1.82);
-  if(state.drain===1)for(const p of land.ditch)reveal(p,1.68);
-  for(let i=0;i<land.plots.length;i++)if(state.fields[i])reveal(land.plots[i],2.1);
   canvas.hidden=!enabled;
   const v=camp.view;
   if(enabled&&(dirty||revision!==v.revision)){

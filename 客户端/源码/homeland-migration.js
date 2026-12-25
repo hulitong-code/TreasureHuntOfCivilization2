@@ -59,14 +59,15 @@ export function bindMigration(root,read,refresh,inform){
   return march.send(u,gate.x,gate.z,game.state);
  });
  function settle(game,u){
-  const {openTown,chart}=read();
+  const {openTown,chart,removeUnitTag}=read();
   const site=game.settlementSite(u);
   if(!site||!chart.explored(site))return '请先探索这片土地';
   const error=game.settle(u);
   if(error)return error;
   const i=game.state.outposts.length;
+  removeUnitTag(u.key);
   openTown(i);
-  inform(game.town(u.origin).name+'迁出 '+game.count(i)+' 人，已在'+game.town(i).name+'安家');
+  inform('开拓者已转为平民 · '+game.town(i).name+' 共 '+game.count(i)+' 人');
  }
  on(found,settle);
  on(suggest,(game,u,march)=>{
@@ -125,20 +126,20 @@ export function bindMigration(root,read,refresh,inform){
     controls.querySelector('[data-less='+k+']').disabled=p[k]<=1;
     controls.querySelector('[data-more='+k+']').disabled=p[k]>=max[k]||sum(p)>=max.capacity;
    }
-   write(title,source.name+' · 选择随行平民');
-   write(hint,err||'留守　男 '+(source.population.men-p.men)+'　女 '+(source.population.women-p.women));
+   write(title,'含开拓者共 '+(sum(p)+1)+' 人落户');
+   write(hint,err||source.name+'留守　男 '+(source.population.men-p.men)+'　女 '+(source.population.women-p.women));
    write(load,'带上 '+sum(p)+' 人');
-   load.disabled=!!err;load.title=err||'出发后，随行平民仍按原籍领取口粮';
+   load.disabled=!!err;load.title=err||'随行平民最多 '+max.capacity+' 人，连同开拓者在新聚点落户。途中口粮由原邑供应。';
   }else{
    write(title,party?'随行 '+sum(party)+' 人　男 '+party.men+'　女 '+party.women:'尚未携带平民');
-   write(hint,arrived?game.settleReason(u)||'已抵达村落，可设立聚点':!party?'回到'+source.name+'接人后可另选平地定居':u.target?'随队行军 · 口粮由原邑供应':
-    error||'地势适宜，可在此建立新聚点');
+   write(hint,arrived?game.settleReason(u)||'含开拓者共 '+(1+(party?sum(party):game.movingPairs(u.origin)*2))+' 人落户':!party?'回到'+source.name+'接人后可另选平地定居':u.target?'随队行军 · 口粮由原邑供应':
+    error||'可在此定居 · 含开拓者共 '+(sum(party)+1)+' 人');
   }
   const pairs=game.movingPairs(u.origin);
   const group=party?together(party):pairs+' 对';
   write(special,arrived?'设立聚点 · 迁出 '+group+' · 3 点':u.target?'行军中':'寻访村落');
   special.disabled=!!u.target||!game.nearestVillage(u)||arrived&&!!game.settleReason(u);
-  special.title=arrived?game.settleReason(u)||'将随行平民安置在村中':picking&&!load.disabled?
+  special.title=arrived?game.settleReason(u)||'开拓者和随行平民一起落户':picking&&!load.disabled?
    '按上方人数带上平民，自动前往最近村落':'前往最近的村落';
  }
  // 没有探明的地面不显示可居住性。实际到达后还会再次校验。

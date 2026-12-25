@@ -8,7 +8,7 @@ export const pavingButtons=`
  <button id="camp-commit" hidden>开工</button>`;
 
 // 细分每段线，把预览投影到起伏的地面上。保留已选折点，规划阶段不修改行动点。
-function line(ctx,camp,plan,ink,time,dashed){
+export function line(ctx,camp,plan,ink,time,dashed){
  ctx.beginPath();
  const step=Math.max(.1,12/camp.view.scale);
  for(let i=1;i<plan.path.length;i++){
@@ -28,7 +28,7 @@ function line(ctx,camp,plan,ink,time,dashed){
   ctx.lineWidth=2;ctx.strokeStyle='#fff5ce';ctx.stroke();ctx.setLineDash([]);
  }
 }
-function pin(ctx,p,r,color,label=''){
+export function pin(ctx,p,r,color,label=''){
  ctx.beginPath();ctx.arc(p.x,p.y,r,0,Math.PI*2);
  ctx.fillStyle='#162820f5';ctx.fill();ctx.lineWidth=2;ctx.strokeStyle=color;ctx.stroke();
  if(label){
@@ -45,7 +45,7 @@ export function createPaving(root,camp,game,march,deposits,inform){
  let crew=null,points=[],fixed=null,preview=null,stamp='';
  const state=game.state;
  function start(u){
-  close();crew=u;
+  close();crew=u;undo.textContent='撤回路点';
  }
  function close(){
   crew=preview=fixed=null;stamp='';points=[];

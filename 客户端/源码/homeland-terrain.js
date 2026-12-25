@@ -32,8 +32,8 @@ function field(rng,scale){
  };
 }
 
-// 开局保留河畔院落、三块肥地和通往迁居新址的小路。由院落反推屋舍、由沟渠反推田界。
-function birthplace(rng,west){
+// 开局只布置河畔院落和迁居小路。田地、沟渠的坐标全部由玩家选择。
+function birthplace(rng){
  const founder=point(0,0),hub=point(rng(-2.87,-2.1),rng(-2.05,-1.59));
  const homes=[
   point(hub.x+rng(1.69,1.86),hub.z+rng(-.29,.07)),
@@ -46,18 +46,7 @@ function birthplace(rng,west){
  const trail=[point(rng(-.64,-.41),rng(-.33,-.1)),point(rng(-1.68,-1.25),rng(-.46,-.12)),
   point(hub.x,hub.z+rng(1.24,1.48)),point(homes[2].x,rng(-.65,-.2)),
   point(-5.21,bend),point(-5.84,bend+rng(-.21,.21)),point(-6.62,bend+rng(-.22,.22))];
- const ditch=[point(-5.14,rng(.5,.8))],plots=[];
- let x=rng(-5.08,-4.98);
- for(let i=0;i<3;i++){
-  const w=rng(1.4,1.63),d=rng(1.02,1.24),cx=x+w*.5;
-  const z=rng(.52,.8);
-  ditch.push(point(cx,z));
-  plots.push({x:cx,z:z+.5*d+rng(.31,.43),w,d,angle:rng(-.12,.12)});
-  x+=w+rng(.2,.28);
- }
- const mouth=rng(.66,1.16);
- ditch.push(point(.35,rng(.53,.82)),point(.66,mouth),point(west(mouth)+.45,mouth));
- return {founder,hub,homes,shelters,plots,trail,ditch};
+ return {founder,hub,homes,shelters,trail,plots:[],ditch:[]};
 }
 
 // 河畔院落与西侧平野连成一片。地势从村外缓缓抬升，不用勘察进度裁切地形。
@@ -117,7 +106,7 @@ function elevation(height){
  return {ground,level};
 }
 
-const labels={grain:'耕地',wood:'木材',stone:'石料',clay:'黏土',copper:'铜矿',jade:'玉石'};
+const labels={grain:'野粟',wood:'木材',stone:'石料',clay:'黏土',copper:'铜矿',jade:'玉石'};
 const villageNames=['槐里','泉邑','桐村','白沙','栗乡','青丘','石埠','南塬','汀兰','桑野','白榆','蒲泽','云溪','竹坞','陶河','崖柏',
  '赤岗','北滩','枣林','芦湾','松涧','东谷','玉台','麦坡','百泉','杏野','风陵','桐泽'];
 const tribeNames=['高岸','石滩','赤岭','赤羽','玄鸟','白麓','涂山','青竹','石熊','鹿鸣','长风','桑林','河狼','云泽','玉泉','古柏',
@@ -177,7 +166,7 @@ function landmarks(rng,{passable,ground,biome,level,fords,west,shore}){
   function rate(p,relax){
    const {x,z}=p,y=ground(x,z);
    if(y<.12||y>1.42||!passable(x,z,false))return;
-   // 给村西的宅地和农田留出余地，避免场院整地时改变河畔平原的高度。
+   // 避免外围场院整地影响苇湾的河畔平原。
    if((town||yard)&&max(0,-11.3-x,x+5.16)**2+max(0,-5.6-z,z-5.2)**2<radius**2)return;
    const dist=x*x+z*z;
    if(dist<low*low||dist>high*high)return;
@@ -264,7 +253,7 @@ export function generateHomeland(input){
  const seed=String(input??'').trim();
  if(!seed)throw new TypeError('请填写地图种子');
  const channel=waterways(sequence(seed+'/河道'));
- const start=birthplace(sequence(seed+'/河畔'),channel.west);
+ const start=birthplace(sequence(seed+'/河畔'));
  const height=relief(sequence(seed+'/地势'),channel);
  const {ground,level}=elevation(height);
  function biome(x,z){

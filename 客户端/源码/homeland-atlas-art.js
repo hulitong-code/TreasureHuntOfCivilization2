@@ -1,7 +1,7 @@
 // 伊洛舆图的手绘符号，图例、缩放与地图标注共用同一套图形。
 export const symbols={
  home:['玩家出生点','#a1371d'],neutral:['中立部落','#18534c'],hostile:['敌对部落','#712734'],
- grain:['耕地','#b37713'],wood:['木材','#29613e'],stone:['石料','#465967'],
+ grain:['野粟','#b37713'],wood:['木材','#29613e'],stone:['石料','#465967'],
  clay:['黏土','#ae5432'],copper:['铜矿','#984524'],jade:['玉石','#0a756a']
 };
 const tau=Math.PI*2,cream='#fff1c7';
@@ -138,19 +138,21 @@ function grove(c,random){
   }
  }
 }
-function plots(c,random){
- c.save();c.rotate((random()-.5)*.58);
- for(let i=0;i<7;i++){
-  const u=-39+i*11,y=-7+random()*11;
-  c.fillStyle=i%2?'#bc8538':'#d9b348';c.fillRect(u,y,10,20);c.lineWidth=.7;
-  c.strokeStyle='#8f6228';c.strokeRect(u,y,10,20);
-  for(let k=0;k<4;k++)line(c,[u+1+2*k,y+1,u+1+2*k,y+19],'#f6d270',.75);
+function wildMillet(c,random){
+ for(let i=0;i<8;i++){
+  const x=(i%2?1:-1)*(17+random()*18),y=i*3-6+random()*6;
+  ellipse(c,x,y,8.5,2.8,'#483d1c45');
+  for(let j=-2;j<=2;j++){
+   const h=8+random()*11,u=x+j*3.6;
+   line(c,[x+j,y,u,y-h,u+3,y-h+1],'#686321',1.25);
+   line(c,[u,y-h,u+2.6,y-h+.4,u+4,y-h+2],'#895a19',3.1);
+   line(c,[u,y-h,u+2.6,y-h+.4,u+4,y-h+2],'#f7ca53',1.9);
+  }
  }
- c.restore();
 }
 export function resource(c,kind,name,random,small){
  if(!small){
-  if(kind==='grain')plots(c,random);
+  if(kind==='grain')wildMillet(c,random);
   else if(kind==='wood')grove(c,random);
   else for(let i=0;i<7;i++){
    const x=(random()-.5)*58,d=random()*6+6,y=random()*9;

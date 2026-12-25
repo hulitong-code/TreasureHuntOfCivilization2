@@ -13,8 +13,8 @@ const flat={
  bounds:{minX:-18,maxX:30,minZ:-18,maxZ:18},
  ground:(x,z)=>z>5?-.1:.2,shore:(x,z)=>5-z,passable:(x,z)=>z<=5
 };
-function begin(world=valley){
- const game=createHomeland(world),s=game.state,march=createLocalMarch(world,world.ground);
+function begin(world=valley,explored){
+ const game=createHomeland(world,undefined,explored),s=game.state,march=createLocalMarch(world,world.ground);
  assert.equal(game.issue('found'),'');game.tick(10);
  assert.equal(game.produce(5),'');game.tick(8);
  const [worker,farmer]=s.units;
@@ -25,18 +25,21 @@ function begin(world=valley){
  return {game,s,march,worker,farmer,farm};
 }
 
-test('苇湾三块推荐田保留，新增河畔田普通产粮，通水后仅两种渠道附近的田增产',()=>{
+test('开局没有预留农田，自选河畔田普通产粮，完工后仅渠道附近的田增产',()=>{
  const {game,s,march,worker,farmer,farm}=begin();
  const check=(grain,cap)=>{
   assert.equal(s.stores.rates.grain,grain);
   assert.equal(townYield(s,s).grain,grain);
   assert.equal(game.capacity(),cap);
  };
- assert.notEqual(s.plots,valley.plots);
- assert.deepEqual(s.plots,valley.plots);
+ assert.deepEqual(s.plots,[]);
+ assert.deepEqual(s.fields,[]);
+ assert.ok(game.cultivate(farmer,0,march));
+ assert.ok(game.issue('farm',0,march,worker));
+ assert.ok(game.issue('drain',undefined,march,worker));
  assert.equal(game.cultivate(farmer,bank,march),'');
  assert.equal(s.ap,3);
- assert.deepEqual(s.plots[3],{...bank,w:1.1,d:.8,angle:0,custom:true});
+ assert.deepEqual(s.plots[0],{...bank,w:1.1,d:.8,angle:0,custom:true});
  assert.match(game.fieldReason(bank),/田地/);
  game.tick(5);check(12,12);
  march.tick(farmer,60);game.tick(3);check(24,16);
@@ -61,18 +64,81 @@ test('苇湾三块推荐田保留，新增河畔田普通产粮，通水后仅�
  assert.ok(Math.hypot(worker.x-end.x,worker.z-end.z)<1e-8);
  assert.equal(game.watered(dry),true);
  assert.equal(game.watered(bank),false);
- assert.equal(game.watered(s.plots[1]),true);
  farm(dry);check(42,22);
- assert.equal(game.issue('drain',undefined,march,worker),'');
- game.tick(30);check(42,22);
- assert.equal(game.watered(west),true);
- farm(west);check(60,28);
- farm(1);check(78,34);
- assert.equal(valley.plots.length,3);
+ assert.deepEqual(s.fields,[1,1]);
+ assert.equal(game.watered(s.plots[1]),true);
+ assert.equal(game.watered(west),false);
  const next=begin().s;
- assert.equal(next.plots.length,3);
- assert.deepEqual(next.fields,[0,0,0]);
+ assert.deepEqual(next.plots,[]);
+ assert.deepEqual(next.fields,[]);
  assert.deepEqual(next.canals,[]);
+});
+
+test('旧地图预留的田与渠不再占地、供水或限制玩家自由选址',()=>{
+ const a=at(-4,4.6),b=at(-4,0),site=at(-4,4);
+ const legacy={...flat,plots:[{...site,w:1,d:.8}],ditch:[a,b]};
+ const {game,s,worker}=begin(legacy);
+ assert.deepEqual(s.plots,[]);
+ assert.equal(game.fieldReason(site),'');
+ assert.equal(game.canalReason([a,b]),'');
+ assert.equal(game.reason('house',at(-4,3),worker),'');
+ assert.equal(game.watered(b),false);
+ assert.match(game.fieldReason(b),/河岸/);
+});
+
+test('折线疏沟逐段预览，途中停工仅保留已挖的部分，原队从脚下继续疏沟',()=>{
+ const {game,s,march,worker}=begin(flat);
+ const a=at(-4,4.6),b=at(-4,1.8),c=at(-.8,1.8),d=at(-.8,.2);
+ const points=[a,b,c,d],plan=game.canalPlan(points);
+ assert.equal(game.canalPlan([a]).error,'');
+ assert.equal(game.canalPlan([a,at(-4,4.2)]).error,'');
+ assert.equal(plan.error,'');
+ assert.ok(Math.abs(plan.length-7.6)<1e-8);
+ assert.ok(plan.path.some(p=>Math.hypot(p.x-b.x,p.z-b.z)<1e-8));
+ assert.deepEqual(s.canals,[]);
+ assert.equal(game.issue('canal',points,march,worker),'');
+ game.tick(.1);
+ assert.equal(game.stopCanal(worker),true);
+ assert.deepEqual(s.canals,[]);
+ assert.equal(worker.job,null);
+ game.tick(5);
+ assert.equal(game.issue('canal',points,march,worker),'');
+ const canal=game.workingCanal(worker);
+ assert.deepEqual(canal.path,plan.path);
+ assert.deepEqual(canal.inlet,plan.inlet);
+ game.tick(worker.job.remaining-canal.length/1.25/2);
+ assert.ok(Math.abs(canal.progress-.5)<1e-8);
+ assert.ok(Math.hypot(worker.x+3,worker.z-1.8)<1e-8);
+ assert.equal(game.watered(b),false);
+ assert.equal(game.stopRoad(worker),false);
+ assert.equal(game.stopCanal(worker),true);
+ assert.equal(game.stopCanal(worker),false);
+ assert.equal(game.workingCanal(worker),undefined);
+ assert.notEqual(s.canals[0],canal);
+ assert.ok(Math.abs(s.canals[0].length-3.8)<1e-8);
+ assert.equal(game.watered(b),true);
+ assert.equal(game.watered(d),false);
+ game.tick(5);
+ assert.equal(game.issue('canal',[at(worker.x,worker.z),c,d],march,worker),'');
+ game.tick(12);
+ assert.equal(game.watered(d),true);
+ assert.equal(s.canals.length,2);
+ assert.equal(worker.job,null);
+});
+
+test('疏沟逐段检查沿线探索、越界、折返、交叉和总长，拒绝时不占地不扣点',()=>{
+ const {game,s,march,worker,farmer}=begin(flat,p=>!(p.x===-4&&p.z>2&&p.z<4.2));
+ const a=at(-4,4.6),b=at(-3,4.6),c=at(-3,1),d=at(0,1);
+ assert.match(game.issue('canal',[a,at(-4,1)],march,worker),/探索/);
+ assert.match(game.cultivate(farmer,at(-4,4),march),/探索/);
+ assert.match(game.canalReason([a,b,at(25,1)]),/范围/);
+ assert.match(game.canalReason([b,c,b]),/折返/);
+ assert.match(game.canalReason([b,c,d,at(0,3),at(-3.3,3)]),/交叉/);
+ assert.match(game.canalReason([b,c,d,at(6,1)]),/最长/);
+ assert.match(game.canalReason([b,at(-3,4.3)]),/0.4/);
+ assert.deepEqual(s.canals,[]);
+ assert.deepEqual(s.plots,[]);
+ assert.equal(s.ap,5);
 });
 
 test('放弃一块自选田不影响同邑另一位农耕者，已开垦位置不能重复占用',()=>{

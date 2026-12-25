@@ -176,14 +176,13 @@ export function createChart(canvas,land,camp){
     }
    }
   }
-  if(state.drain===1||state.canals?.some(c=>c.progress===1)){
+  if(state.canals?.some(c=>c.progress===1)){
    ctx.save();ctx.beginPath();
    const channel=(path=[],inlet=path[0])=>{
     if(!inlet)return;
     ctx.moveTo(sx(inlet.x),sz(inlet.z));
     for(const p of path)ctx.lineTo(sx(p.x),sz(p.z));
    };
-   if(state.drain===1)channel(state.ditch??land.ditch);
    for(const c of state.canals??[])if(c.progress===1)channel(c.path,c.inlet);
    ctx.lineJoin=ctx.lineCap='round';
    ctx.strokeStyle='#153d42';ctx.lineWidth=local?4.5:2.7;ctx.stroke();

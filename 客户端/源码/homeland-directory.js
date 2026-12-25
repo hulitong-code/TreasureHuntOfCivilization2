@@ -12,9 +12,9 @@ export const directoryPanel=`
   <div id="camp-entries"></div>
  </aside>`;
 
-const jobs={road:'铺路',house:'建屋',survey:'勘察',move:'迁居',farm:'开田',drain:'疏沟',canal:'开沟',build:'建场'};
-const short={village:'村',tribe:'寨',wood:'木',stone:'石',grain:'田',clay:'土',copper:'铜',jade:'玉'};
-const descriptions={village:'村落 · 可设聚点',grain:'粮食产地',clay:'黏土产地',copper:'铜矿产地',jade:'玉石产地'};
+const jobs={road:'铺路',house:'建屋',survey:'勘察',move:'迁居',canal:'疏沟',build:'建场'};
+const short={village:'村',tribe:'寨',wood:'木',stone:'石',grain:'粟',clay:'土',copper:'铜',jade:'玉'};
+const descriptions={village:'村落 · 可设聚点',grain:'野粟丛',clay:'黏土产地',copper:'铜矿产地',jade:'玉石产地'};
 function text(el,s){if(el.textContent!==s)el.textContent=s}
 
 // 列表位置以河谷西北角为原点，显示整坐标，地图移动仍然使用连续坐标。
@@ -77,7 +77,7 @@ export function bindDirectory(root,game,land,chart,locate){
   const workers=state.founded?state.units.length:1;
   const key=[discovered,state.founded,state.outposts.length,state.houses.length,state.facilities.length,
    state.houses.filter(p=>p.progress===1).length,state.facilities.filter(p=>p.progress===1).length,
-   state.stores.ledger.influence,state.stores.ledger.craft,state.births,...state.outposts.map(t=>game.used(t.index)),game.used(),state.moved,state.drain===1].join('/');
+   state.stores.ledger.influence,state.stores.ledger.craft,state.births,...state.outposts.map(t=>game.used(t.index)),game.used(),state.moved].join('/');
   if(stamp!==key){sites=getSites();stamp=key}
   text(army.firstElementChild,String(workers));text(places.firstElementChild,String(sites.length));
   if(closed)return;

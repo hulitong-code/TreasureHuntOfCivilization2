@@ -54,11 +54,11 @@ test('开田、疏沟提高产量，分段和长帧计入相同份额',()=>{
   assert.equal(g.produce(5),'');
   g.tick(5);
   const farmer=g.state.units.at(-1);
-  for(const [order,expected] of [['farm',24],['drain',30]]){
-   if(order==='farm'){
-    assert.equal(g.cultivate(farmer,0,march),'');
+  for(const expected of [24,30]){
+   if(expected===24){
+    assert.equal(g.cultivate(farmer,{x:-.5,z:.5},march),'');
     march.tick(farmer,30);
-   }else assert.equal(g.issue(order,0,march,crew),'');
+   }else assert.equal(g.issue('canal',[{x:.5,z:1.5},{x:-2.5,z:1.5}],march,crew),'');
    if(g===a)g.tick(60);
    else for(let i=0;i<1200;i++)g.tick(.05);
    assert.equal(g.state.stores.rates.grain,expected);
@@ -78,7 +78,7 @@ test('新聚点迁入原有平民，增加仓容与产量，人口和总口粮�
  assert.equal(g.settle(unit),'');
  assert.equal(stores.limit,900);
  assert.equal(stores.ledger.influence,20);
- assert.deepEqual([g.used(),g.used(1)],[6,4]);
+ assert.deepEqual([g.used(),g.used(1)],[5,5]);
  assert.deepEqual(stores.stock,before);
  assert.deepEqual(stores.rates,{wood:18,stone:12,grain:24});
  assert.deepEqual([stores.food.adults,stores.food.consumption,stores.food.net],[10,20,4]);

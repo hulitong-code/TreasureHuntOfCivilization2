@@ -45,7 +45,7 @@ async function run(){
   assert.deepEqual(await actions(),['found']);
   await click('[data-order=found]');
   await wait({job:'found',founded:0});
-  assert.ok(await page.isHidden('[data-order=farm]'));
+  assert.equal(await page.locator('[data-order=farm]').count(),0);
   assert.equal(await page.locator('[data-order]:visible:enabled').count(),0);
   await wait({founded:1,selected:'hub',job:''});
   assert.equal(await page.locator('[data-recruit]:visible').count(),7);
@@ -83,7 +83,7 @@ async function run(){
   await click('#camp-census');
   await click('[data-recruit="4"]');
   await click('[data-locate=unit-6]');
-  assert.deepEqual(await actions(),['drain','build','house','road']);
+  assert.deepEqual(await actions(),['canal','build','house','road']);
   await click('[data-locate=unit-1]');
   assert.match(await page.innerText('#camp-task'),/勘察/);
   await click('#camp-task');

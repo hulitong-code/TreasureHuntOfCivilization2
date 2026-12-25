@@ -62,14 +62,14 @@ function surveyTrail(scene,{ground,trail}){
 // 重开只替换地貌和村舍。保留 WebGL 上下文、人物骨架与已下载的高清模型。
 function buildRegion(scene,land,wet,nature){
  const region=new T.Group(),flora=createBotany();
- const {ground,plots,ditch}=land;
+ const {ground}=land;
  region.userData.objects=[];
  const country=buildCountryside(region,land,wet,flora),{patches}=country;
  const sites=buildSites(region,land),roads=createRoads(region,land);
  const village=createVillagers(region,land),villages=new Map(),children=createChildren(region,land);
  const convoys=createConvoys(region,land);
  const road=surveyTrail(region,land),founding=createFoundingVillage(region,land);
- const farm=createFarm(region,ground,plots,ditch);
+ const farm=createFarm(region,ground);
  scene.add(region);
  nature.invalidate();
  wet.uniforms.reflectStrength.value=0;
@@ -82,7 +82,7 @@ function buildRegion(scene,land,wet,nature){
    }
    country.update(view);roads(state.roads);
    // 田地和水渠可能伸出所属村庄的可见范围，统一跟着实际地块更新。
-   farm.update(state.fields,state.drain,state.time,state);
+   farm.update(state);
    if(clearMeadow(patches,state))nature.invalidate();
    animateFelling(patches,state.felled,state.time,nature);
    const {x,z,w,h}=view;
@@ -98,7 +98,7 @@ function buildRegion(scene,land,wet,nature){
     }
     const outpost=villages.get(town);
     outpost.hamlet(state);
-    outpost.crowd(town.population,state.time,occupied);
+    outpost.crowd(town.population,state.time,occupied,state);
    }
    nature.update(patches,x,z,w,h,state.time,config.aniso);
    sites(state.time,state.facilities,state.houses);village(state,occupied);

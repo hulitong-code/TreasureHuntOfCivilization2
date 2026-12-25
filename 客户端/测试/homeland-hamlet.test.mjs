@@ -10,7 +10,7 @@ const land=generateHomeland('0DTX3DR');
 function fixture(){
  const region=new T.Group();
  const lots=land.homes.map((p,i)=>({...p,id:'cottage',variant:i===1?'farmstead':'cottage',angle:0}));
- const state={site:land.hub,index:0,fields:[0,0,0],name:'苇湾',houses:[],units:[],moved:0};
+ const state={site:land.hub,index:0,fields:[],name:'苇湾',houses:[],units:[],moved:0};
  const tick=createHamlet(region,land,state,lots);
  const mesh=name=>region.getObjectByName('村巷 · '+name);
  tick(state);
@@ -43,7 +43,7 @@ test('分聚点仅响应本邑开田、人物到任或居民屋竣工，村路�
  const {region,state,tick,gate}=fixture(),original=gate.geometry;
  const site=land.features.find(p=>p.kind==='village');
  buildSites(region,{...land,features:[site],fords:[]});
- const town={site,index:1,name:site.name,fields:[0,.95,0]};
+ const town={site,index:1,name:site.name,fields:[.95]};
  const update=createHamlet(region,land,town);
  const g=region.getObjectByName(site.name+' · 村巷');
  update(state);
@@ -59,7 +59,7 @@ test('分聚点仅响应本邑开田、人物到任或居民屋竣工，村路�
  state.houses.push({origin:1,progress:.99});
  update(state);
  assert.equal(last,objects.geometry);
- for(const done of [()=>town.fields[1]=1,()=>state.units.push({origin:1}),()=>state.houses[0].progress=1]){
+ for(const done of [()=>town.fields[0]=1,()=>state.units.push({origin:1}),()=>state.houses[0].progress=1]){
   done();update(state);tick(state);
   check(objects);
   assert.ok(objects.geometry.attributes.position.count>last.attributes.position.count);

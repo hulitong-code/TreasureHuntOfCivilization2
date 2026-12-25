@@ -42,18 +42,19 @@ async function run(){
   const wood=async()=>Number(await page.innerText('[data-resource=wood] b'));
   const stone=async()=>Number(await page.innerText('[data-resource=stone] b'));
   await click('[data-order=house]');await wait({housing:1});
-  await page.mouse.click(560,555);
+  await page.mouse.click(644,674); // 未探索的屋址不可建造
   assert.ok(await page.isDisabled('#camp-construct'));
-  await page.mouse.click(644,674);await shot('plot');
+  assert.match(await page.innerText('#camp-message'),/探索/);
+  await page.mouse.click(770,510);await shot('plot');
   assert.ok(await page.isEnabled('#camp-construct'));
-  await page.mouse.click(644,674,{button:'right'});
+  await page.mouse.click(770,510,{button:'right'});
   await wait({housing:0,selected:6,houses:0,ap:5});
   assert.ok(await wood()>=60&&await stone()>=40);
   await click('[data-order=house]');
   await click('#camp-suggest');
   assert.ok(await page.isEnabled('#camp-construct'));
   await click('#camp-home');
-  await page.mouse.click(644,674);
+  await page.mouse.click(770,510);
   const w=await wood(),s=await stone();
   await click('#camp-construct');
   await wait({housing:0,job:'house',houses:0,capacity:12});

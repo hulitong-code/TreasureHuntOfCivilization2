@@ -25,19 +25,25 @@ test('建屋检查院内、圆周和门口的可通行性，支持离聚点很�
  assert.match(lotReason({...flat,passable:x=>x>-.69},{trail:1},zero),/通行/);
 });
 
-test('避开原聚点、新聚点、两地的未开垦田地、各类地标及沟渠',()=>{
+test('避开原聚点、新聚点、两地实际选中的田块、各类地标及沟渠',()=>{
  const plot={...at(6,0),w:2,d:.8,angle:Math.PI/2};
- const world={...flat,hub:zero,plots:[plot]};
+ const world={...flat,hub:zero};
  assert.match(lotReason(world,{},at(1.6,.7)),/聚点/);
- assert.match(lotReason(world,{},at(6,1.65)),/田地/);
- assert.equal(lotReason(world,{},at(7.25,.1)),'');
+ assert.equal(lotReason(world,{},at(6,1.65)),'');
+ const home={plots:[plot]};
+ assert.match(lotReason(world,home,at(6,1.65)),/田地/);
+ assert.equal(lotReason(world,home,at(7.25,.1)),'');
  const state={outposts:[{site:zero,plots:[plot]}]};
  assert.match(lotReason(flat,state,at(.7,0)),/聚点/);
  assert.match(lotReason(flat,state,at(6,1.65)),/田地/);
  for(const kind of ['wood','stone','grain','tribe','village']){
   assert.ok(lotReason({...flat,features:[{kind,...zero}]},{},at(.88,.5)));
  }
- assert.match(lotReason({...flat,ditch:[at(-2,1),at(2,1)]},{},zero),/沟渠/);
+ assert.equal(lotReason(flat,{},zero),'');
+ for(const progress of [0,.4,1]){
+  const canals=[{path:[at(-2,1),at(2,1)],progress}];
+  assert.match(lotReason(flat,{canals},zero),/沟渠/);
+ }
  assert.match(lotReason({...flat,trail:[at(-2,0),at(2,0)]},{},zero),/小路/);
 });
 
@@ -84,16 +90,16 @@ test('树位和门口随砍伐记录实时解锁，预览无须重建镜头中�
  felled.set(treeKey(trunk),0);
  assert.equal(lotReason(land,{felled},site),'');
  assert.match(lotReason(land,{},site),/树/);
- const world={...land,...flat,hub:at(-12,-12),homes:[],shelters:[],plots:[],trail:[],ditch:[]};
+ const world={...land,...flat,hub:at(-12,-12),homes:[],shelters:[],trail:[]};
  const willow=campProps(world).find(p=>p.id==='willow');
  assert.match(lotReason(world,{},at(willow.x,willow.z-houseDoor)),/树/);
 });
 
-test('渭水开局田地南面可连续选建两屋，工人能绕过屋身到达门口',()=>{
+test('渭水开局河畔平原可连续选建两屋，工人能绕过屋身到达门口',()=>{
  const march=createLocalMarch(land,land.ground);
  const crew={x:land.hub.x+1.02,z:.13,id:6};
  const state={founded:true,moved:0,trail:0,houses:[]};
- for(const site of [at(-3.58,3.05),at(-1.29,2.95)]){
+ for(const site of [at(-3.58,1.65),at(-1.29,1.65)]){
   assert.equal(lotReason(land,state,site),'');
   state.houses.push({site,origin:0,progress:0});
   const gate=at(site.x,site.z+houseDoor);

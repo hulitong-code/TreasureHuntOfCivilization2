@@ -49,7 +49,8 @@ async function run(){
   // 没有落成的居民屋，游戏运行超过一个出生周期也不会新增人口。
   await check({founded:1,workers:1,houses:0,men:5,women:5,population:10,capacity:12,births:0});
   await click('[data-map="6"]');await click('[data-order=house]');
-  await page.mouse.click(644,674);
+  await click('#camp-home');await advance(.1);
+  await page.mouse.click(770,510);
   assert.ok(await page.isEnabled('#camp-construct'));
   await click('#camp-construct');
   await check({job:'house',houses:0});

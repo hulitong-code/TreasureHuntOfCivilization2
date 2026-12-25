@@ -14,7 +14,7 @@ test('三种低矮植被独立播种，重进区块形态和落点固定，不�
   for(const p of herbs){
    types.add(p.id);
    assert.ok(p.y>0&&p.y<=land.ground(p.x,p.z));
-   assert.ok(land.plots.every(q=>Math.hypot(p.x-q.x,p.z-q.z)>=1.32));
+   assert.ok(Math.hypot(p.x-land.founder.x,p.z-land.founder.z)>=.72);
    assert.equal(p.treeKey,undefined);
   }
  }
@@ -22,7 +22,7 @@ test('三种低矮植被独立播种，重进区块形态和落点固定，不�
 });
 
 test('住房、农田与已铺道路清除地表植被，未施工路段保留，载入后结果一致',()=>{
- const state={houses:[{site:{x:1,z:0}}],outposts:[{plots:[{x:3,z:0}]}],
+ const state={houses:[{site:{x:1,z:0}}],outposts:[{plots:[{x:3,z:0,w:1.1,d:.8}],fields:[1]}],
   roads:[{path:[{x:5,z:0,length:0},{x:15,z:0,length:10}],length:10,progress:.5}]};
  const populate=()=>[1,3,8,13,17].map(x=>({x,z:0,r:.2}));
  const tile={userData:{herbs:populate()}};

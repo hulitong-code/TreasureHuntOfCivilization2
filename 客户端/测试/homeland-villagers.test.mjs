@@ -5,6 +5,8 @@ import {createVillagers,createOutpostVillagers} from '../源码/homeland-village
 import {generateHomeland} from '../源码/homeland-terrain.js';
 import {buildSites} from '../源码/homeland-sites.js';
 import {createFarmer} from '../源码/homeland-farmer.js';
+import {createResidents} from '../源码/homeland-residents.js';
+import {createHomeland} from '../源码/homeland-rules.js';
 
 const T=createRequire(new URL('../源码/package.json',import.meta.url))('three');
 
@@ -64,6 +66,44 @@ test('外地聚点分别显示本地男女居民，避开屋舍和军队',()=>{
    assert.ok(group.userData.objects.every(p=>Math.hypot(p.x-x,p.z-z)>.48));
   }
  }
+});
+
+test('村民只避让玩家选中的田和沟，施工位置改变时重新选位',()=>{
+ const land=generateHomeland('苇湾人家'),group=new T.Group();
+ const update=createVillagers(group,land),state={time:0,founded:true,units:[],population:{men:1,women:0}};
+ const spot=()=>{
+  update(state);
+  const [x,,z]=people(group.children[0],1,0).men[0];
+  return {x,z};
+ };
+ const plot={...spot(),w:1.1,d:.8,angle:0};
+ state.plots=[plot];
+ const bank=spot();
+ assert.ok(Math.abs(bank.x-plot.x)>.55||Math.abs(bank.z-plot.z)>.4);
+ state.canals=[{path:[{x:bank.x-.5,z:bank.z},{x:bank.x+.5,z:bank.z}]}];
+ const dry=spot();
+ assert.ok(Math.abs(dry.x-bank.x)>.5||Math.abs(dry.z-bank.z)>.2);
+ assert.deepEqual(spot(),dry);
+});
+
+test('开拓者落户后立即隐藏行军模型，分邑按新户籍人数绘制村民',()=>{
+ const land=generateHomeland('新乡'),group=new T.Group(),game=createHomeland(land),state=game.state;
+ assert.equal(game.issue('found'),'');game.tick(10);
+ assert.equal(game.produce(2),'');game.tick(6);
+ const unit=state.units.find(u=>u.id===2),site=game.nearestVillage(unit);
+ unit.x=site.x;unit.z=site.z;
+ const actors=createResidents(group,land.ground);
+ const view={x:site.x,z:site.z,w:5,h:5};
+ actors.update(state.time,state.units,unit.key,view);
+ const model=group.getObjectByName('开拓者');
+ assert.ok(model.visible);
+ assert.equal(game.settle(unit),'');
+ actors.update(state.time,state.units,null,view);
+ assert.equal(model.visible,false);
+ const {population}=state.outposts[0];
+ const crowd=createOutpostVillagers(group,land,site);
+ crowd(population,state.time,state.units,state);
+ people(group.children.at(-1),population.men,population.women);
 });
 
 test('农耕者站立时脚底着地，行军时提锄，开田时锄刃入土',()=>{
