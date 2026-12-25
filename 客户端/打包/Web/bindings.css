@@ -1,0 +1,32 @@
+/* 与原画面设置共用弹窗、操作栏和颜色。 */
+#settings h2{margin-bottom:clamp(6px,1.3vh,16px)}
+.binding-tabs{display:flex;border-bottom:1px solid var(--line);margin-bottom:1vh}
+.binding-tabs button{position:relative;flex:1;padding:.68em .4em;color:#c5c4b5;font:600 clamp(16px,2vh,22px) var(--serif);letter-spacing:.24em;text-indent:.24em}
+.binding-tabs button[aria-selected=true]{color:#ffe0a7;background:linear-gradient(0deg,#edc17c14,transparent)}
+.binding-tabs button[aria-selected=true]::after{content:"";position:absolute;inset:auto 0 -1px;height:2px;background:linear-gradient(90deg,#d4ae6c35,#f8d392,#d4ae6c35)}
+.binding-rows{position:relative}
+.binding-rows button{min-height:42px;font:500 clamp(15px,1.9vh,20px) var(--sans);letter-spacing:.04em;color:#f1d9a9;border:1px solid #b99f6970;border-radius:2px;background:#0e1b1d;padding:.56em .16em}
+.binding-rows .row>button,.binding-pair{width:49%}
+.binding-pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#binding-recorder{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:clamp(5px,1.1vh,14px);background:#122321;outline:1px solid #bc955b75;outline-offset:-1px;font-size:clamp(14px,1.9vh,19px);color:#e5d9bf}
+#binding-recorder strong{font:600 1.12em var(--serif);color:#ffe4ad}
+.binding-presets{display:grid;width:min(90%,380px);grid-template-columns:repeat(4,1fr);gap:6px}
+#cancel-binding{min-width:7em;border:0;background:none;text-decoration:underline;text-underline-offset:.32em;color:#e4d5b7;font-size:.95em}
+#binding-note{font-size:clamp(13px,1.7vh,17px);color:#d4c8af;line-height:1.65;min-height:3.3em}
+@media(hover:hover){
+ .binding-tabs button:hover,.binding-rows button:hover,#cancel-binding:hover{color:#ffedcb;background:#d9b87815;border-color:#e2be82}
+}
+@media(max-width:560px){
+ .binding-rows .row>button,.binding-pair{width:58%}
+ .binding-pair{gap:5px}
+ .binding-pair button{font-size:14px;letter-spacing:0}
+ #settings .actions button{padding-inline:10px}
+ #settings .actions #defaults{padding-inline:0}
+}
+@media(max-height:500px){
+ .binding-tabs button{padding:.32em}
+ .binding-rows button{padding:.22em .12em;min-height:34px}
+ #binding-recorder{gap:3px;font-size:13px}
+ #binding-recorder button{min-height:30px}
+ #binding-note{min-height:1.6em;line-height:1.4;margin-top:7px}
+}

@@ -19,7 +19,7 @@ function createWorld(){
  const web=!!document.documentElement.dataset.models;
  root.innerHTML=`
   <canvas id="valley" aria-label="河谷地形"></canvas>
-  <canvas id="orders" aria-label="左键选队，左键点地行军，右键取消选择，拖动平移，滚轮缩放" tabindex="0"></canvas>
+  <canvas id="orders" tabindex="0"></canvas>
   <div class="w-vignette"></div>
   <div class="w-ribbon">
     <button data-cmd="home" class="w-return" title="返回主界面">‹ <span>主界面</span></button>
@@ -31,7 +31,7 @@ function createWorld(){
     <button id="look" title="走近渡口 · V">观景</button>
     <button id="mist" aria-pressed="false">迷雾</button>
     <button data-cmd="roster">人物志</button>
-    <button data-cmd="settings">画质</button>
+    <button data-cmd="settings">设置</button>
     <button data-cmd="pause" title="暂停菜单 · Esc">菜单</button>
   </div>
   <div class="w-vista" hidden>
@@ -51,23 +51,35 @@ function createWorld(){
   <div id="guide" hidden><button id="subject" data-cmd="roster"></button><span id="clue"></span><button id="nextClue">下一处</button><button id="endClue" aria-label="关闭导览">×</button></div>
   <div id="w-notice" role="status" hidden></div>
   <div class="w-chart">
-   <canvas id="chart" width="480" height="282" aria-label="河谷全览，点击移动视角"></canvas>
+   <canvas id="chart" width="480" height="282"></canvas>
    <div><button id="gather" title="返回聚落全景">三邑</button><button id="near" aria-label="放大地图">＋</button><button id="far" aria-label="缩小地图">−</button><button id="find" title="定位当前队伍">定位</button></div>
   </div>
   <div class="w-panel">
    <div id="squads"></div>
-    <div class="w-hint"><span>左键选队与行军 · 右键取消选择</span><span id="orderHelp">圆环显示剩余行动力</span></div>
+    <div class="w-hint"><span id="orderHint"></span><span id="orderHelp">圆环显示剩余行动力</span></div>
   </div>
   <div class="w-clock"><output id="time">00:00</output><button id="halt" title="停止所选队伍 · X">驻足</button><button id="hold" title="暂停或继续 · 空格">暂停</button></div>`;
  const $=id=>root.querySelector('#'+id), surface=$('orders'), pen=surface.getContext('2d');
  const chart=$('chart'),mini=chart.getContext('2d'),paper=document.createElement('canvas');
+ function refreshHints(){
+  const name=key=>window.campBindings?.text(key)??({select:'左键',march:'右键',clear:'Esc / 中键'})[key];
+  const pick=name('select'),go=name('march'),clear=name('clear');
+  setText($('orderHint'),pick+'选队 · '+go+'行军 · '+clear+'取消');
+  const hint=pick+'选队或点空地取消，'+go+'行军，'+clear+'取消选择并保留行军命令';
+  $('orderHint').title=hint;
+  surface.setAttribute('aria-label',hint+'，拖动平移，滚轮缩放。触屏轻点选队，再点地行军');
+  chart.title=pick+'移动视角，'+go+'行军';
+  chart.setAttribute('aria-label','河谷全览，'+chart.title);
+ }
+ refreshHints();
+ window.addEventListener('campbindingschange',refreshHints);
  const renderer=new T.WebGLRenderer({canvas:$('valley'),antialias:true,powerPreference:'high-performance'});
  const scene=new T.Scene(),camera=new T.OrthographicCamera(-1,1,1,-1,.05,180);
  scene.background=new T.Color(0x627a6f);
  const lighting=valleyLight(renderer,scene),light=lighting.key;
  const models=dyes.map((d,i)=>buildCompany(i,d));
  scene.add(...models);
- let config, data, land, sample, march, roads,selected, guide, dragging,hover,preview, noticeTimer;
+ let config, data, land, sample, march, roads,selected, guide, dragging,hover,preview, lastPointer, noticeTimer;
  let mountain='mixed',ridges;
  if(web){
   try{mountain=mountainStyle(localStorage.getItem('wmqs2-ridges'))}catch{}
@@ -314,7 +326,7 @@ function createWorld(){
   center(c,guide.person.id==='tushan'?Math.max(8.5,w/h*5):14);
  }
  function pause(flag){paused=flag;setText($('hold'),flag?'继续':'暂停');prev=0}
- function resetInput(){touches.clear();keys.clear();dragging=preview=hover=null;prev=0}
+ function resetInput(){touches.clear();keys.clear();dragging=preview=hover=lastPointer=null;prev=0}
 
  // 用相互重叠的圆形笔触羽化可达区域，边界仅作提示，具体消耗由预览路线计算。
  const layer=document.createElement('canvas'), ink=layer.getContext('2d');
@@ -457,11 +469,9 @@ function createWorld(){
   const cost=preview.ok?'预计消耗 '+preview.cost.toFixed(1)+(preview.cost>selected.ap?'　途中休整':''):preview.reason;
   setText($('terrain'),location+'　'+cost);
  }
- function order(pt){
-  const unit=identify(pt);
-  if(unit){select(unit.id);return}
+ function order(destination){
   if(!selected)return;
-  const plan=march.go(selected,unproject(pt.x,pt.y));
+  const plan=march.go(selected,destination);
   if(!plan.ok){notice(plan.reason);return}
   endGuide();preview=null;
   hover=null;const waiting=plan.cost>selected.ap;
@@ -515,19 +525,60 @@ function createWorld(){
   const [a,b]=touches.values();
   return Math.hypot(a.x-b.x,a.y-b.y);
  }
+ function binding(e){
+  if(window.campBindings)return window.campBindings.match(e);
+  if(e.type==='keydown')return e.key==='Escape'?'clear':'';
+  const button=e.button===0&&e.ctrlKey?2:e.button;
+  return ['select','clear','march'][button]||'';
+ }
+ function pointerAction(e){
+  if(e.pointerType==='touch'||(e.pointerType==='pen'&&e.button===0))return 'tap';
+  lastPointer=point(e);
+  return binding(e);
+ }
+ // 鼠标和键盘共用一条下令路径。取消只解除选择，驻足才会撤回行军命令。
+ function act(action,target,pt){
+  if(!action||vista||!running||covered||document.querySelector('dialog[open]'))return false;
+  if(action==='clear'){
+   if(!selected)return false;
+   dragging=null;select(null);return true;
+  }
+  if(dragging||!pt)return false;
+  if(target===chart){
+   const box=chart.getBoundingClientRect();
+   const at={x:(pt.x-box.left)*xMax/box.width,z:(pt.y-box.top)*zMax/box.height};
+   if(action==='march')order(at);
+   else{follow=false;center(at)}
+   return true;
+  }
+  if(target!==surface)return false;
+  if(action==='march')order(unproject(pt.x,pt.y));
+  else{
+   const unit=identify(pt);
+   if(unit)select(unit.id);
+   else if(action==='tap')order(unproject(pt.x,pt.y));
+   else if(selected)select(null);
+  }
+  return true;
+ }
+ // hover 会在每次选队和下令后清空。另存鼠标位置，让键盘可以原地连续操作。
+ root.onpointermove=e=>{if(e.pointerType!=='touch')lastPointer=point(e)};
+ root.onpointerleave=()=>{lastPointer=null};
  surface.onpointerdown=e=>{
-  if(e.button===2||(e.pointerType==='mouse'&&e.ctrlKey)){
+  if(!running||covered||document.querySelector('dialog[open]'))return;
+  const action=pointerAction(e);
+  surface.focus({preventScroll:true});
+  if(e.button!==0||(e.pointerType==='mouse'&&e.ctrlKey)){
    e.preventDefault();dragging=null;
-   if(!vista)select(null);
+   act(action,surface,point(e));
    return;
   }
-  if(e.button!==0)return;
-  surface.focus({preventScroll:true});surface.setPointerCapture(e.pointerId);
+  surface.setPointerCapture(e.pointerId);
   if(e.pointerType==='touch'){
    touches.set(e.pointerId,point(e));
    if(touches.size>=2){pinch=spread();dragging=null;return}
   }
-  dragging={...point(e),cx,cz,moved:false,yaw:vista?.yaw,pitch:vista?.pitch};hoverTime=0;
+  dragging={...point(e),cx,cz,moved:false,action,yaw:vista?.yaw,pitch:vista?.pitch};hoverTime=0;
  };
  surface.onpointermove=e=>{
   if(touches.has(e.pointerId)){
@@ -551,21 +602,22 @@ function createWorld(){
  };
  surface.onpointerup=e=>{
   touches.delete(e.pointerId);
-  if(!vista&&e.button===0&&dragging&&!dragging.moved)order(point(e));
+  const click=e.button===0&&dragging&&!dragging.moved;
+  const action=dragging?.action;
   dragging=null;hoverTime=0;
+  if(click&&document.elementFromPoint(e.clientX,e.clientY)===surface)act(action,surface,point(e));
  };
  surface.onlostpointercapture=e=>{dragging=null;touches.delete(e.pointerId)};
  surface.onpointerleave=()=>{hover=null;hoverTime=0};
  root.oncontextmenu=e=>{
   if(e.target.closest('input,select'))return;
   e.preventDefault();
-  if(!vista&&selected){dragging=null;select(null)}
  };
+ surface.onauxclick=chart.onauxclick=e=>e.preventDefault();
  surface.onwheel=e=>{e.preventDefault();zoom(Math.exp(clamp(e.deltaY,-150,150)*.0019),e.clientX,e.clientY)};
  chart.onpointerdown=e=>{
-  if(e.button!==0||(e.pointerType==='mouse'&&e.ctrlKey))return;
-  const box=chart.getBoundingClientRect();follow=false;
-  center({x:(e.clientX-box.left)*xMax/box.width,z:(e.clientY-box.top)*zMax/box.height});
+  if(e.button!==0)e.preventDefault();
+  act(pointerAction(e),chart,point(e));
  };
  $('near').onclick=()=>zoom(.76);$('far').onclick=()=>zoom(1/.76);
  $('find').onclick=()=>{if(selected)select(selected.id,true)};$('gather').onclick=()=>{endGuide();overview()};
@@ -582,6 +634,13 @@ function createWorld(){
  window.addEventListener('resize',()=>{if(running)resize()});
  window.addEventListener('blur',resetInput);
  window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
+ // 先让地图处理绑定键；未选队时 Esc 仍交给客户端的暂停菜单。
+ window.addEventListener('keydown',e=>{
+  if(!running||covered||vista||e.repeat||e.defaultPrevented||e.isComposing||e.ctrlKey||e.metaKey||e.altKey||
+    e.target?.matches?.('input,select,textarea,[contenteditable=true]')||document.querySelector('dialog[open]'))return;
+  const action=binding(e);
+  if(action&&act(action,lastPointer&&document.elementFromPoint(lastPointer.x,lastPointer.y),lastPointer))e.preventDefault();
+ },true);
  window.addEventListener('keydown',e=>{
   if(!running||covered||e.defaultPrevented||e.ctrlKey||e.metaKey||e.altKey||e.target?.matches?.('input, select')||document.querySelector('dialog[open]'))return;
   const k=e.key.toLowerCase();

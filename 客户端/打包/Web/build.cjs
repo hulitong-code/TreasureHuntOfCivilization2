@@ -55,9 +55,12 @@ async function run(){
  for(const file of ['world.css','figures.js'])copy(file);
  // 网页直接从场景源码打包，不覆盖离线客户端上一次发布的渲染脚本。
  const source=path.join(client,'源码');
- requireSource('esbuild').buildSync({absWorkingDir:source,entryPoints:['scene.js'],bundle:true,minify:true,
+ requireSource('esbuild').buildSync({absWorkingDir:source,
+   stdin:{resolveDir:source,contents:"import './scene.js'; import './homeland.js';"},bundle:true,minify:true,
    outfile:path.join(output,'scene.js')});
  for(const file of ['web.css','brand.css','brand.js'])copy(file,file,__dirname);
+ fs.appendFileSync(path.join(output,'web.css'),'\n'+read('homeland.css',__dirname)+'\n'+read('bindings.css',__dirname));
+ fs.appendFileSync(path.join(output,'brand.js'),'\n'+read('bindings.js',__dirname));
  for(const file of ['river',...['yu','yi','tushan','houyi','mi','ai','zhu'].map(id=>'xia/'+id)]){
   await encode(path.join(app,'assets',file+'.png'),'assets/'+file+'.webp',{quality:file==='river'?92:88});
  }
@@ -69,14 +72,39 @@ async function run(){
  let html=read('index.html')
   .replace('initial-scale=1','initial-scale=1,viewport-fit=cover')
   .replace('<title>利葛特的文明求索2</title>',`<title>利葛特的文明求索2 · 夏代河谷｜三剑客</title>
-<meta name="description" content="在渭河渡口探索夏代传说，指挥五支队伍即时行军，近看七位人物与三座聚落。三剑客网页预览版。">
+<meta name="description" content="从夏代河畔开始，派出劳作队勘察高地、开田、疏沟和迁居。另可探索随机河谷与夏代人物志。">
 <link rel="icon" href="./icon.png">
 <link rel="canonical" href="https://3swordsmen.com/wenming2/">`)
   .replace('<script defer src="scene.js">','<link rel="stylesheet" href="./web.css">\n<link rel="stylesheet" href="./brand.css">\n<script defer src="brand.js"></script>\n<script defer src="scene.js">')
-  .replace('<main id="home">','<main id="home"><div class="web-brand"><a href="https://3swordsmen.com/">三剑客</a><span id="delivery">4K 模型 · 0.2.3</span><a id="river-link" href="?view=village">看新村落</a></div>')
+  .replace('<main id="home">','<main id="home"><div class="web-brand"><a href="https://3swordsmen.com/">三剑客</a><span id="delivery">4K 模型 · 0.2.4</span><a id="river-link" href="?view=village">看村落</a></div>')
+  .replace('<button data-cmd="world" class="selected">','<button data-cmd="play" class="selected"><span>正式游戏</span><em>河畔奠基</em></button>\n   <button data-cmd="world">')
+  .replace('<main id="world"', '<main id="homeland" hidden aria-label="正式游戏 · 河畔奠基"></main>\n<main id="world"')
+  .replace('行军暂停','游戏暂停').replace('继续行军','继续游戏')
+  .replaceAll('画面设置','游戏设置')
+  .replace('本版可在随机河谷调动队伍','正式游戏已开放河畔奠基。点击奠基者派出劳作队，亲手选地开田，或先探明高地小路。还可在随机河谷调动队伍')
+  .replace('战役尚未开放。','后续时代尚未开放。')
   .replace('data-cmd="exit"><span>退出游戏','data-cmd="site"><span>返回官网')
-  .replaceAll('0.2.0','0.2.3').replaceAll('夏代预览版', '夏代网页预览版');
+  .replaceAll('0.2.0','0.2.4').replaceAll('夏代预览版', '夏代网页版');
  write('client.js',read('client.js').replace("home:'exit'",'home:null')
+  .replace("'gallery', 'world']", "'gallery', 'world', 'homeland']")
+  .replace("current === 'world' && !!modal()", "(current === 'world' || current === 'homeland') && !!modal()")
+  .replace('window.suspendWorld?.(suspended);', "if (current === 'homeland') window.suspendHomeland(suspended); else window.suspendWorld?.(suspended);")
+  .replace('window.leaveWorld?.();', "window.leaveWorld?.();\n    if (current === 'homeland' && page !== 'homeland') window.leaveHomeland();")
+  .replace('window.applyWorldSettings?.(config());', 'window.applyWorldSettings?.(config());\n    window.applyHomelandSettings(config());')
+  .replace('  function command(cmd, id)', `  window.playHomeland = () => {
+    display('homeland');
+    try { window.startHomeland(config()); }
+    catch (error) {
+      console.error(error);
+      display('home');
+      toast('河畔载入失败，请检查网络与浏览器图形加速。');
+    }
+  };
+  function command(cmd, id)`)
+  .replace("case 'world':", "case 'play': window.playHomeland(); break;\n      case 'world':")
+  .replace("if (current === 'world') showDialog('pause')", "if (current === 'world' || current === 'homeland') showDialog('pause')")
+  .replace("world:'pause'", "world:'pause', homeland:'pause'")
+  .replace('画面设置已应用','游戏设置已应用')
   .replace("localStorage.getItem('graphics-v1')","localStorage.getItem('wmqs2-graphics')")
   .replace("localStorage.setItem('graphics-v1'", "localStorage.setItem('wmqs2-graphics'")
   .replace("saved.quality : defaults.quality", "saved.quality : (matchMedia('(pointer:coarse)').matches?1:2)")
@@ -84,7 +112,8 @@ async function run(){
  write('roster.css',read('roster.css').replaceAll('river.png','river.webp'));
  write('roster.js',read('roster.js').replace("'.png'","'.webp'"));
  // 字体裁剪仅用于网页。无 fonttools 环境时保留完整字体，保证可离线构建。
- const chars=[html,read('figures.js'),read('roster.js'),read('client.js'),read('world.css'),read('world.js',source),read('mountains.js',source)].join('');
+ const chars=[html,read('figures.js'),read('roster.js'),read('client.js'),read('world.css'),read('world.js',source),read('mountains.js',source),
+   read('homeland.js',source),read('homeland-rules.js',source)].join('');
  const glyphs=[...new Set([...chars].filter(c=>c.codePointAt(0)>127))].join('');
  const font=spawnSync(process.env.PYTHON||'python3',['-m','fontTools.subset',path.join(app,'assets/title.ttf'),
    '--output-file='+path.join(output,'assets/title.woff2'),'--flavor=woff2','--text='+glyphs,'--unicodes=U+0020-007E']);
