@@ -7,7 +7,7 @@ import {valleySize,valleySpan,homelandSpan,metersPerUnit,worldPerUnit} from '../
 import {createRequire} from 'node:module';
 import {buildSites} from '../源码/homeland-sites.js';
 
-const seeds=['渭水','河洛7','天地玄黄','245','江岸🌾','河洛374'];
+const seeds=['渭水','河洛7','天地玄黄','245','江岸🌾','河洛374','0DTX3DR'];
 const lands=seeds.map(generateHomeland);
 
 test('正式游戏与河谷行军共用 240 × 149 标称尺寸，伊洛河谷每个逻辑坐标等距 465 米',()=>{
@@ -61,7 +61,18 @@ test('同一种子复原地貌、植被序列和开局布局，换种子保留�
  }
 });
 
-test('聚点和三户都在岸上，田块四角可达，沟渠入河，高地勘察前封闭',()=>{
+test('苇湾西侧与出生点同处缓地，开局即可自由穿过原台地和坡口',()=>{
+ for(const {seed,ground,founder,passable} of lands){
+  const base=ground(founder.x,founder.z);
+  for(let i=0;i<=39;i++)for(let j=0;j<=60;j++){
+   const x=-9+i/10,z=-3+j/10;
+   assert.ok(Math.abs(ground(x,z)-base)<.16,seed+' '+x+' '+z);
+   assert.ok(passable(x,z,false),seed+' '+x+' '+z);
+  }
+ }
+});
+
+test('聚点和三户都在岸上，田块四角可达，沟渠入河，勘察前即可走到迁居新址',()=>{
  for(const land of lands){
   const {passable,founder,hub,homes,plots,trail,ditch,shelters,west,ground}=land;
   assert.equal(plots.length,3);
@@ -80,13 +91,13 @@ test('聚点和三户都在岸上，田块四角可达，沟渠入河，高地�
    }
   }
   for(const p of shelters){
-   assert.ok(!passable(p.x,p.z,false));
+   assert.ok(passable(p.x,p.z,false));
    assert.ok(passable(p.x,p.z,true));
   }
   for(let i=1;i<trail.length;i++){
    const a=trail[i-1],b=trail[i];
    for(let step=0;step<=40;step++){
-    assert.ok(passable(a.x+(b.x-a.x)*step/40,a.z+(b.z-a.z)*step/40,true),land.seed);
+    assert.ok(passable(a.x+(b.x-a.x)*step/40,a.z+(b.z-a.z)*step/40,false),land.seed);
    }
   }
  }
@@ -247,7 +258,7 @@ test('勘察前可在出生地西岸就近建木场和石场，资源场外围�
  }
 });
 
-test('迁居队可从聚点前往近村和远处地标，勘察后能上高地',()=>{
+test('勘察前迁居队可从聚点前往近村、远处地标和安置地',()=>{
  for(const land of lands){
   const {features,hub,shelters,fords}=land;
   const {send}=createLocalMarch(land,land.ground);
@@ -257,8 +268,8 @@ test('迁居队可从聚点前往近村和远处地标，勘察后能上高地',
   assert.ok(edges[0].x<land.bounds.minX+10&&edges[1].x>land.bounds.maxX-10);
   const minerals=['clay','copper','jade'].map(kind=>features.find(p=>p.kind===kind));
   for(const p of [village,...edges,fords[0],...shelters,...minerals]){
-   const state={trail:+shelters.includes(p),moved:0,founded:true};
-   assert.equal(send(unit,p.x,p.z,state),'',land.seed+' '+(p.name||'渡口或高地'));
+   const state={trail:0,moved:0,founded:true};
+   assert.equal(send(unit,p.x,p.z,state),'',land.seed+' '+(p.name||'渡口或安置地'));
   }
  }
 });

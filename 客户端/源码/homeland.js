@@ -17,8 +17,8 @@ import {tones} from './homeland-residents.js';
 import {createExploration} from './exploration.js';
 
 const commands={
- found:['建立聚点','解锁人物生产','M2 15Q10 12 16 4q6 8 14 11H2Zm5 2v9m18-9v9M11 26v-7h10v7M4 26h24M2 30h28M16 4V1'],
- survey:['勘察','探明高地小路','M4 27V5m1 1q7-4 13 0t10 0l-4 6 4 6q-5 3-11 0T5 18M1 28h8'],
+ found:['建立聚点','建立苇湾，解锁生产','M2 15Q10 12 16 4q6 8 14 11H2Zm5 2v9m18-9v9M11 26v-7h10v7M4 26h24M2 30h28M16 4V1'],
+ survey:['勘察','勘察迁居新址','M4 27V5m1 1q7-4 13 0t10 0l-4 6 4 6q-5 3-11 0T5 18M1 28h8'],
  farm:['开田','选地开垦','M6 3l17 21M15 12l-6 5-5 9 8 3 4-10 5-2M19 8q1-5 8-5-1 7-8 8zM22 13q4-4 9-1-4 5-9 3'],
  drain:['疏沟','引水入田','M7 4l-4 18M25 4l4 18M16 3v14m-5-5 5 5 5-5M2 24q4-3 8 0t8 0t8 0l4 1M2 29q4-3 8 0t8 0t8 0l4 1'],
  build:['建场','伐木场 · 采石厂','M2 15 15 5l15 10M6 13v14m20-14v14M2 28h28M11 26v-9h10v9M23 9V4h4v8'],
@@ -27,7 +27,7 @@ const commands={
  move:['转移住户','每次安置一户','M2 17 13 8l11 9M5 16v12h16V16m-11 12v-8h6v8M17 5h12m-4-4 4 4-4 4']
 };
 const productionName=item=>item.id===household.id?household.name:residents[item.id].name;
-const names=['坡下','河湾','近岸'];
+const names=['西田','河湾','近岸'];
 const pieces=['一','二','三'];
 const icon=d=>`<svg viewBox="0 0 32 32" aria-hidden="true"><path d="${d}"/></svg>`;
 const text=(el,value)=>{if(el.textContent!==value)el.textContent=value};
@@ -36,7 +36,7 @@ function newSeed(){
 }
 function play(root){
  root.innerHTML=`
-  <canvas id="camp-map" aria-label="伊洛河谷，苇湾西有高地，东临河流"></canvas>
+  <canvas id="camp-map" aria-label="伊洛河谷，苇湾坐落在河畔平原"></canvas>
   <canvas id="camp-clouds" aria-hidden="true"></canvas>
   <canvas id="camp-route" aria-hidden="true"></canvas>
   <div class="camp-light"></div>
@@ -63,7 +63,7 @@ function play(root){
     <div class="camp-gems" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
     <small>每秒 +1</small>
    </div>
-   <div class="camp-tally">
+   <div class="camp-tally" hidden>
    <span>开田 <b id="camp-fields"></b></span><span>迁居 <b id="camp-homes"></b></span>
    <span id="camp-road"></span><span id="camp-ditch"></span>
    </div>
@@ -101,11 +101,10 @@ function play(root){
     <footer><button type="button" id="camp-back">取消</button><button type="submit">开启新局</button></footer>
    </form>
   </dialog>
-  <span class="camp-place" id="camp-high">高地</span>
   <button class="camp-town" id="camp-hub" data-map="hub" hidden aria-label="苇湾聚点，生产人物">
    <span><b>苇湾</b><small>聚点</small><i></i></span>
   </button>
-  <button id="founder" data-map="chief" aria-label="奠基者，建立聚点或安排劳作队" aria-pressed="false">
+  <button id="founder" data-map="chief" aria-label="奠基者，建立聚点" aria-pressed="false">
    <span>奠基者</span><i></i>
   </button>
   ${residents.map((r,id)=>`<button class="camp-resident" data-map="${id}" aria-label="选中${r.name}" style="--tone:${tones[id]}" hidden>
@@ -125,8 +124,8 @@ function play(root){
     </div>
     ${facilityPanel}
     ${housingPanel}
-    <nav id="camp-orders" aria-label="劳作指令" hidden>
-     ${Object.entries(commands).map(([kind,[title,help,path]])=>`
+    <nav id="camp-orders" aria-label="行动指令" hidden>
+     ${Object.entries(commands).filter(([kind])=>kind==='found'||orders[kind].role===6).map(([kind,[title,help,path]])=>`
       <button data-order="${kind}">
        ${icon(path)}<strong>${title}</strong><span>${orders[kind].cost} 点</span>
        <small>${help}</small>
@@ -224,7 +223,6 @@ function play(root){
   position(chief,spot);
   root.style.setProperty('--scale',spot.scale+'px');
   position(hub,camp.screen(valley.hub,1.27));
-  position($('camp-high'),camp.screen(valley.shelters[1],.23));
   plots.forEach((el,i)=>{
    const plot=localTown().plots[i];
    if(!plot)return;
@@ -309,6 +307,7 @@ function play(root){
   root.querySelector('.camp-name').hidden=s.founded;
   root.querySelector('.camp-village').hidden=!s.founded;
   root.querySelector('.camp-assign').hidden=!s.founded;
+  root.querySelector('.camp-tally').hidden=!s.founded;
   updateBar(s.stores);
   chief.setAttribute('aria-pressed',String(selected==='chief'));
   $('camp-growth').hidden=selected!=='hub';
@@ -350,7 +349,7 @@ function play(root){
   plots.forEach((el,i)=>el.hidden=!picking||!game.available(i,origin));
   if(!$('camp-orders').hidden)for(const button of actions){
    const kind=button.dataset.order;
-   button.hidden=worker?orders[kind].role!==worker.id:['road','build','house'].includes(kind);
+   button.hidden=worker?orders[kind].role!==worker.id:kind!=='found';
    if(button.hidden)continue;
    const reason=game.reason(kind,undefined,worker);
    button.disabled=!!reason;
@@ -358,7 +357,7 @@ function play(root){
    button.classList.toggle('camp-current',(worker?worker.job:s.job)?.kind===kind);
    text(button.querySelector('span'),game.cost(kind)+' 点');
    const note=kind==='house'&&reason.startsWith('还缺')?reason:origin&&kind==='drain'?'仅限苇湾':done[kind]?'已完成':
-    kind==='move'&&!done.survey?'先勘察高地':commands[kind][1];
+    commands[kind][1];
    text(button.querySelector('small'),note);
   }
   if(selected==='hub')for(const [id,b] of recruits.entries()){
@@ -392,7 +391,7 @@ function play(root){
     const kind=unit.id===1?'survey':'move',reason=game.reason(kind,undefined,unit);
     task.disabled=!!reason;
     task.title=reason||commands[kind][1];
-    const hint=done[kind]?'已完成':unit.job?'执行中':kind==='move'&&!done.survey?'先勘察高地':game.cost(kind)+' 点';
+    const hint=done[kind]?'已完成':unit.job?'执行中':kind==='move'&&!done.survey?'先勘察新址':game.cost(kind)+' 点';
     text(task,commands[kind][0]+' · '+hint);
    }
    special.hidden=unit.id!==2&&unit.id!==5;
@@ -412,7 +411,7 @@ function play(root){
   if(paving.active)msg=paving.hint();
   else if(homes.active)msg=homes.hint();
   else if(deposits.active)msg=deposits.describe();
-  else if(picking)msg='点选一块荒地开垦 · 消耗 '+(unit?.id===5?2:3)+' 点';
+  else if(picking)msg='点选一块荒地开垦 · 消耗 2 点';
   else if(selected==='hub'||(selected===null&&production)){
    if(production){
     const {id,people}=production;
@@ -433,7 +432,7 @@ function play(root){
    msg=touch?'轻点空地行军，再点人物切换':window.campBindings.text('march')+'点地行军 · '+window.campBindings.text('clear')+'取消选择';
    if(unit.id===2&&nearby(unit,game.nearestVillage(unit)))msg='已抵达村落，可以设立聚点';
   }else if(finished)msg='三户安居，田成水通。河畔奠基已完成';
-  else if(selected==='chief')msg='建立聚点后，获得一支劳作队，解锁七种人物';
+  else if(selected==='chief')msg='建成后有 10 名居民和一支劳作队';
   else msg=s.founded?'点击聚点管理人口，选中劳作队派工':'点击河边的奠基者，建立聚点';
   if(s.time<noticeUntil){msg=notice;seconds=''}
   text($('camp-message'),msg);text($('camp-seconds'),seconds);
@@ -460,9 +459,8 @@ function play(root){
   gems.forEach((gem,i)=>gem.style.setProperty('--fill',Math.max(0,Math.min(1,ap-i))*100+'%'));
   text($('camp-fields'),fields+' / '+t.plots.length);
   text($('camp-homes'),s.moved+' / '+valley.homes.length+' 户');
-  text($('camp-road'),done.survey?'高地路通':'山路未通');
+  text($('camp-road'),done.survey?'新址已勘察':'新址待勘察');
   text($('camp-ditch'),done.drain?'沟渠已通':'沟渠未开');
-  $('camp-high').hidden=done.survey||shrouded;
   mist.setAttribute('aria-pressed',String(shrouded));
   text(reset,resetUntil>s.time?'确认重开':'重开');
   crew.hidden=!job||s.founded;
@@ -507,7 +505,9 @@ function play(root){
  function order(kind,index){
   if(!playing())return;
   const u=current(),farmer=u?.id===5&&kind==='farm';
-  if(selected!=='chief'&&(!u||!farmer&&orders[kind].role!==u.id))return;
+  if(selected==='chief'){
+   if(kind!=='found')return;
+  }else if(!u||!farmer&&orders[kind].role!==u.id)return;
   noticeUntil=0;
   if(kind==='road'&&u){
    paving.start(u);picking=false;

@@ -134,15 +134,13 @@ test('聚点落成后奠基者离场，队伍能走到他原来站立的河岸',
  assert.equal(u.target,null);
 });
 
-test('随机河谷从聚点经渡口到远处地标，再返回高地，沿途不踏入深水或峭壁',()=>{
+test('随机河谷从聚点经渡口到远处地标，再返回安置地，沿途不踏入深水或峭壁',()=>{
  for(const seed of ['195','218','245','河洛']){
   const land=generateHomeland(seed);
   const {send,tick}=createLocalMarch(land,land.ground);
   const u={x:land.hub.x,z:.12,id:0},state={trail:0,moved:0};
-  const high=land.shelters[2],east=land.features.reduce((a,b)=>a.x>b.x?a:b);
-  assert.match(send(u,high.x,high.z,state),/勘察/);
-  for(const dest of [land.fords[0],east,high]){
-   if(dest===high)state.trail=1;
+  const east=land.features.reduce((a,b)=>a.x>b.x?a:b);
+  for(const dest of [land.fords[0],east,land.shelters[2]]){
    assert.equal(send(u,dest.x,dest.z,state),'',seed);
    for(let i=0;i<30000&&u.target;i++){
     tick(u,.01);
@@ -154,26 +152,22 @@ test('随机河谷从聚点经渡口到远处地标，再返回高地，沿途�
  }
 });
 
-test('勘河人可以先行翻上高地且不解锁山路，仍需避开深水和高峰',()=>{
- for(const seed of ['河洛','西岭','上游','245']){
+test('开局各队可直穿苇湾西侧，同时保留深水和高峰阻挡',()=>{
+ for(const seed of ['河洛','西岭','上游','245','0DTX3DR']){
   const land=generateHomeland(seed),{send,tick}=createLocalMarch(land,land.ground);
   const state={trail:0,moved:0,founded:true};
-  const u={x:land.hub.x,z:.12,id:1},goal={x:-7.1,z:1.25};
-  for(const id of [0,2,3,4])assert.match(send({...u,id},goal.x,goal.z,state),/勘察/);
-  assert.equal(send(u,goal.x,goal.z,state),'');
-  assert.equal(u.path.length,1);
-  let crossed=false;
-  while(u.target){
-   tick(u,.025);
-   if(u.x< -5.65&&u.x> -6.15){
-    assert.ok(u.z>.57);
-    assert.equal(land.passable(u.x,u.z,true),false);
-    crossed=true;
-   }
+  const goal=point(-7.1,1.25);
+  for(const id of [0,1,2,3,4,5,6]){
+   const unit={x:land.hub.x,z:.12,id};
+   assert.equal(send(unit,goal.x,goal.z,state),'');
+   assert.deepEqual(unit.path,[goal]);
+   tick(unit,15);
+   assert.deepEqual(point(unit.x,unit.z),goal);
+   assert.equal(unit.target,null);
+   assert.match(send(unit,(land.east(0)+land.west(0))*.5,0,state),/水深/);
   }
-  assert.ok(crossed);
   assert.equal(state.trail,0);
-  assert.match(send(u,(land.east(0)+land.west(0))*.5,0,state),/水深/);
+  const u={...goal,id:1};
   let checked=false;
   for(let x=-24;x<=23&&!checked;x++)for(let z=-20;z<=20;z++){
    if(land.ground(x,z)>1.56){

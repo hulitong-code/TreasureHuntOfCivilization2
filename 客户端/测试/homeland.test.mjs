@@ -132,7 +132,20 @@ test('整帧越过任务与小步推进结果一致',()=>{
   }
 });
 
-test('建立聚点需三点和一支劳作队，竣工后即可生产，不能重复建立',()=>{
+test('奠基者只可建立聚点，误发派工指令不会扣点、占用队伍或改变任务进度',()=>{
+  const {state,issue,reason}=createHomeland(generateHomeland('0DTX3DR'));
+  const before=structuredClone(state);
+  for(const kind of Object.keys(orders)){
+    if(kind==='found')continue;
+    assert.match(reason(kind,0),/先建立聚点/);
+    assert.match(issue(kind,0),/先建立聚点/);
+  }
+  assert.deepEqual(state,before);
+  assert.equal(issue('found'),'');
+  assert.equal(state.ap,2);
+});
+
+test('建立聚点需三点，竣工后即可生产，不能重复建立',()=>{
   const {state,issue,tick,produce}=createHomeland(camp);
   assert.ok(createHomeland(land).issue('found'));
   assert.ok(produce(0));
@@ -324,13 +337,13 @@ test('聚点竣工安置五男五女，招纳占用生产槽，取消不迁入�
  assert.match(game.admit(),/开田/);assert.equal(state.ap,5);
 });
 
-test('先开田也计入聚点上限，人口逐户增加，每增长四人提升后续劳作效率',()=>{
+test('建立聚点后开田扩大上限，人口逐户增加，每增长四人提升后续劳作效率',()=>{
  const g=createHomeland(camp);
  function finish(command,i){
   assert.equal(g.issue(command,i),'');
   g.tick(60);
  }
- finish('farm',0);finish('found');
+ finish('found');finish('farm',0);
  assert.equal(g.capacity(),16);
  for(let i=0;i<2;i++){assert.equal(g.admit(),'');g.tick(5)}
  assert.equal(g.bonus(),5);
@@ -389,7 +402,7 @@ test('聚点成立后劳作队不能代替专职人物，选错人物不会扣�
   assert.deepEqual(state,before);
   assert.equal(g.issue('survey',undefined,march,scout),'');
   g.tick(30);
-  // 山路已通，排除勘察前置条件造成的误判。
+  // 新址已勘察，排除勘察前置条件造成的误判。
   const surveyed=structuredClone(state);
   for(const unit of [crew,scout,farmer])assert.match(g.issue('move',undefined,march,unit),/迁居队/);
   assert.deepEqual(state,surveyed);

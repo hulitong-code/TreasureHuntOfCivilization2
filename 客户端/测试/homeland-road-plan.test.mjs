@@ -154,13 +154,17 @@ test('两端相同但中途经过指定路点的旧路，不妨碍再铺一条�
  }
 });
 
-test('随机大图铺路遵守勘察限制，远处路点与普通劳作队行军路线一致',()=>{
+test('苇湾西侧勘察前即可铺路，远处路点与普通劳作队行军路线一致',()=>{
  const land=generateHomeland('大河向东流'),march=createLocalMarch(land,land.ground);
  const state={trail:0,moved:0,founded:true,site:land.hub,roads:[]};
- const worker={x:land.hub.x+1.02,z:.13,id:6},high=land.shelters[1];
- assert.match(planRoad(worker,high,march,state).error,/勘察/);
- state.trail=1;
- assert.equal(planRoad(worker,high,march,state).error,'');
+ const worker={x:land.hub.x+1.02,z:.13,id:6},west=point(-8.5,1.05);
+ const reserved=land.shelters[1];
+ assert.equal(march.query(worker,reserved.x,reserved.z,state).error,'');
+ assert.match(planRoad(worker,reserved,march,state).error,/屋基/);
+ const across=planRoad(worker,west,march,state);
+ assert.equal(across.error,'');
+ assert.equal(across.length,distance(worker,west));
+ assert.deepEqual(across,planRoad(worker,west,march,{...state,trail:1}));
  const goal=land.features.reduce((a,b)=>a.x>b.x?a:b);
  const road=planRoad(worker,goal,march,state);
  assert.equal(road.error,'');

@@ -51,7 +51,13 @@ async function run(){
   const all=await chart();
   await click('#camp-mist');await wait({mist:1});
   assert.equal(await chart(),outline);
-  await click('#founder');await click('[data-order=found]');
+  await click('#founder');
+  assert.equal(await page.locator('#camp-high').count(),0);
+  assert.doesNotMatch(await page.innerText('#homeland'),/高地|山路/);
+  assert.doesNotMatch(await page.getAttribute('#camp-map','aria-label'),/高地|山路/);
+  assert.deepEqual(await page.locator('#camp-orders [data-order]:visible').evaluateAll(list=>
+   list.map(el=>el.dataset.order)),['found']);
+  await click('[data-order=found]');
   await wait({founded:1,selected:'hub',population:10,capacity:12,job:''});
   assert.ok(await page.isHidden('#founder'));
   assert.ok(await page.isVisible('#camp-yu')&&await page.isDisabled('#camp-yu'));
@@ -71,6 +77,9 @@ async function run(){
   await drag(723,403,133,48);await shifted(start.camera);
   await wait({selected:1,marching:0});
   await click('#camp-home');await wait({camera:start.camera});
+  await page.waitForSelector('#camp-task:enabled');
+  assert.match(await page.innerText('#camp-task'),/勘察/);
+  assert.match(await page.getAttribute('#camp-task','title'),/新址|迁居|安置/);
   await page.mouse.click(291,460,{button:'right'});
   await wait({marching:1,trail:0});await wait({marching:0,trail:0});
   const scout=await page.locator('[data-map="1"]').boundingBox();

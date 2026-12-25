@@ -113,7 +113,7 @@ function places({homes,shelters,hub,founder,ground,plots,ditch,west,passable},mo
  }
  for(const dx of [-.9,.9])add(hub.x+dx,hub.z+1.211,-.97*dx,.23);
  for(const z of [-1.37,1.324,-2.23,1.879,-.734])add(Math.min(.49,west(z)-.445),z,-.56);
- // 迁居后原宅地留作晒场，高地只在已有住户的屋前安排人手。
+ // 迁居后原宅地留作晒场，新址只在已有住户的屋前安排人手。
  for(let i=0;i<moved;i++){
   const h=homes[i],s=shelters[i];
   if(i!==1){

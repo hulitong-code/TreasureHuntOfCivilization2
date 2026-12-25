@@ -65,11 +65,12 @@ async function run(){
   for(let i=0;i<4;i++)await click("#camp-out");
   const lumber=page.locator('[data-deposit="wood"].finished');
   await lumber.hover();
-  await page.waitForFunction(()=>/已吸附.*伐木 1 棵/.test(document.querySelector('#camp-road-tip').innerText));
+  await page.waitForFunction(()=>/已吸附.*伐木 [1-9]\d* 棵/.test(document.querySelector('#camp-road-tip').innerText));
+  const expectedTrees=Number((await page.innerText('#camp-road-tip')).match(/伐木 (\d+) 棵/)[1]);
   await wait({paving:1,felled:0,roads:0});
   await shot('preview');
   await lumber.click();await wait({job:'road',paving:0});
-  await wait({job:'',roads:1,felled:1});
+  await wait({job:'',roads:1,felled:expectedTrees});
   await page.waitForTimeout(800);await shot('cleared');
   await click('#camp-reset');await click('#camp-reset');
   await wait({quarries:0,lumber:0,roads:0,felled:0,founded:0,units:0});

@@ -79,7 +79,7 @@ export function lotReason(land,state,site){
   if(!(y>=.105))return '请避开水面和浅滩';
   if(y>1.56)return '请避开山峰';
   if(land.passable&&!land.passable(px,pz,surveyed)){
-   if(!surveyed&&land.passable(px,pz,true))return '请先勘察高地小路';
+   if(!surveyed&&land.passable(px,pz,true))return '请先勘察该地';
    return '请选可通行的平地';
   }
   lo=Math.min(lo,y);hi=Math.max(hi,y);
@@ -94,7 +94,7 @@ export function lotReason(land,state,site){
  for(const [i,p] of (land.homes||[]).entries()){
   if(i>=(state.moved??0)&&blocked(x-p.x,z-p.z,.71))return '请避开已有住宅';
  }
- for(const p of land.shelters||[])if(blocked(x-p.x,z-p.z,.71))return '请避开高地安置点';
+ for(const p of land.shelters||[])if(blocked(x-p.x,z-p.z,.71))return '请避开住户安置点';
  for(const {site:p} of state.houses||[]){
   const dx=x-p.x,dz=z-p.z;
   if(blocked(dx,dz,radius)||blocked(-dx,-dz,radius))return '此处已有住宅或工地';
@@ -105,7 +105,7 @@ export function lotReason(land,state,site){
   if(blocked(x-p.x,z-p.z,r))return '请避开产地和村寨';
  }
  if(crosses(x,z,land.ditch,radius+.12)||crosses(x,z+door,land.ditch,doorstep+.12))return '请避开沟渠';
- if(crosses(x,z,land.trail,radius+.14))return '请避开高地小路';
+ if(crosses(x,z,land.trail,radius+.14))return '请避开迁居小路';
  for(const road of state.roads||[]){
   if(crosses(x,z,road.path,radius+roadHalfWidth))return '请避开道路及施工路线';
  }

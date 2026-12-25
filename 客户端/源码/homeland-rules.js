@@ -8,7 +8,7 @@ import {crosses,lotReason} from './homeland-lots.js';
 import {createFamilies} from './homeland-family.js';
 export {residents,household} from './homeland-towns.js';
 
-// 河畔开局只有一支劳作队。行动点与队伍占用时间分别结算。
+// 奠基者只负责建立聚点，建成后再由各队派工。行动点与队伍占用时间分别结算。
 export const orders = {
   found: {cost: 3},
   survey: {cost: 2,role:1},
@@ -100,6 +100,7 @@ export function createHomeland(land) {
 
   function reason(kind,index,worker) {
     if (typeof kind !== 'string' || !Object.hasOwn(orders,kind)) return '没有这道指令';
+    if (hub && !state.founded && kind !== 'found') return '请先建立聚点';
     if (kind === 'found' && state.founded) return '聚点已建立';
     if (kind === 'found' && !hub) return '没有可用的聚点位置';
     if(kind==='road'||kind==='build'||kind==='house'){
@@ -145,10 +146,10 @@ export function createHomeland(land) {
         if (!available(index,t.index)) return '此地已开垦';
       } else if (!t.fields.some((_,i)=>available(i,t.index))) return '河畔肥地已全部开垦';
     }
-    if (kind === 'survey' && state.trail === 1) return '高地小路已打通';
+    if (kind === 'survey' && state.trail === 1) return '迁居新址已勘察';
     if (kind === 'drain' && state.drain === 1) return '沟渠已疏通';
     if (kind === 'move') {
-      if (state.trail < 1) return '先勘察并打通高地小路';
+      if (state.trail < 1) return '请先派勘河人勘察迁居新址';
       if (state.moved >= homes.length) return '住户已全部转移';
     }
     if (state.ap < cost(kind)) return '需要 '+cost(kind)+' 点行动点';
@@ -227,7 +228,7 @@ export function createHomeland(land) {
       back = route([...trail].reverse().concat(base));
       labor = Math.max(3.2,work.length/1.32);
     } else if (kind === 'move') {
-      // 从院墙外绕行。第三户就在山路边，不用折返到东边的路口。
+      // 从院墙外绕行。第三户就在小路边，不用折返到东边的路口。
       let path=trail;
       if(hub&&index===1)approach=[{x:.18,z:-.74},{x:.18,z:homes[1].z}];
       if(hub&&index===2){

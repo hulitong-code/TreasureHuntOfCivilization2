@@ -22,8 +22,8 @@ const materials=[
 const treasury=[
  ['shell','🐚 海贝','开局 10 枚，每秒自动获得 0 枚，储存无上限'],
  ['craft','技艺','开田、铺路、疏沟和治水工匠到任提高技艺'],
- ['rites','礼乐','建立聚点和安置高地住户提高礼乐'],
- ['influence','名声','聚点数量、累计入籍人数和打通高地小路提高名声']
+ ['rites','礼乐','建立聚点和安置迁居住户提高礼乐'],
+ ['influence','名声','聚点数量、累计入籍人数和勘察迁居新址提高名声']
 ];
 const grainDetail=hint=>`
  <section id="camp-grain-detail" role="tooltip">

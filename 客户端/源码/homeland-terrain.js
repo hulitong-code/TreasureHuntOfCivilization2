@@ -32,7 +32,7 @@ function field(rng,scale){
  };
 }
 
-// 开局至少保留一个河畔院落、三块肥地和连接高地的小路。由院落反推屋舍、由沟渠反推田界。
+// 开局保留河畔院落、三块肥地和通往迁居新址的小路。由院落反推屋舍、由沟渠反推田界。
 function birthplace(rng,west){
  const founder=point(0,0),hub=point(rng(-2.87,-2.1),rng(-2.05,-1.59));
  const homes=[
@@ -42,10 +42,10 @@ function birthplace(rng,west){
  ];
  const shelters=[point(rng(-7.87,-7.06),rng(-2.78,-2.26)),
   point(rng(-7.96,-7.1),rng(-.57,-.2)),point(rng(-7.82,-7.05),rng(1.36,2.08))];
- const pass=rng(-.94,-.07);
+ const bend=rng(-.94,-.07);
  const trail=[point(rng(-.64,-.41),rng(-.33,-.1)),point(rng(-1.68,-1.25),rng(-.46,-.12)),
   point(hub.x,hub.z+rng(1.24,1.48)),point(homes[2].x,rng(-.65,-.2)),
-  point(-5.21,pass),point(-5.84,pass+rng(-.21,.21)),point(-6.62,pass+rng(-.22,.22))];
+  point(-5.21,bend),point(-5.84,bend+rng(-.21,.21)),point(-6.62,bend+rng(-.22,.22))];
  const ditch=[point(-5.14,rng(.5,.8))],plots=[];
  let x=rng(-5.08,-4.98);
  for(let i=0;i<3;i++){
@@ -60,37 +60,17 @@ function birthplace(rng,west){
  return {founder,hub,homes,shelters,plots,trail,ditch};
 }
 
-// 近村的高岸有一道可勘察的坡口，其余坡面围成断崖，无法从背面绕过。
-function highland(rng){
- const edge=rng(5.26,5.37),slope=rng(.96,1.1),phase=rng(0,6.28);
- const west=rng(9.83,10.86),north=rng(4.48,5.24),south=rng(3.94,4.83);
- return (x,z)=>{
-  if(x> -5.16||x< -11.3||z>5.2||z< -5.6)return 0;
-  const side=sin(2*z+phase),end=cos(2*x+phase);
-  return smooth(min((-x-edge+.09*side)/slope,(x+west+.3*side)/1.25,
-   (north+z+.26*end)/1.24,(south-z-.26*end)/1.31));
- };
-}
-function onPath(x,z,trail){
- if(x< -6.62||x> -5.12)return false;
- let i=4;
- while(i<6&&x<trail[i].x)i++;
- const a=trail[i-1],b=trail[i];
- return abs(z-mix(a.z,b.z,(x-a.x)/(b.x-a.x)))<.38;
-}
-
-// 盆地向山地渐高，沿河两岸保留可通行的低地。坡口和河道由同一份水系决定。
-function relief(rng,channel,shelfHeight){
+// 河畔院落与西侧平野连成一片。地势从村外缓缓抬升，不用勘察进度裁切地形。
+function relief(rng,channel){
  const broad=field(rng,4.7),fold=field(rng,2.15),detail=field(rng,.92),climate=field(rng,13.8);
- const offset=rng(.92,1.18),phase=rng(0,6.28);
+ const rise=rng(.23,.32),phase=rng(0,6.28);
  return (x,z,kind=false)=>{
   const a=broad(x,z),b=fold(x,z),c=detail(x,z),weather=climate(x,z);
   const shore=channel.shore(x,z);
   const flat=.193+.011*sin(3.1*x+z+phase)*cos(z*2.6)+.009*sin(7*x-5*z)+.026*c;
-  const shelf=shelfHeight(x,z);
-  const outer=smooth(max(abs(z)-3.86,-x-9.55,x-1.4)*.46);
-  const land=outer*smooth((shore-.39)*.45)*(1-shelf);
-  let y=flat+offset*shelf,rock=0;
+  const edgeDistance=max(abs(z)-3.86,-x-9.55,x-1.4);
+  const land=smooth(edgeDistance*rise)*smooth((shore-.39)*.45);
+  let y=flat,rock=0;
   if(land>0){
    rock=mountains(x,z,a,b,c);
    const edge=smooth(max((abs(x)-67)/58,(z-39)/40,(-z-61)/44));
@@ -197,7 +177,7 @@ function landmarks(rng,{passable,ground,biome,level,fords,west,shore}){
   function rate(p,relax){
    const {x,z}=p,y=ground(x,z);
    if(y<.12||y>1.42||!passable(x,z,false))return;
-   // 整个场院都避开近村高岸。只检测圆周上的离散点可能漏过陡坡的尖角。
+   // 给村西的宅地和农田留出余地，避免场院整地时改变河畔平原的高度。
    if((town||yard)&&max(0,-11.3-x,x+5.16)**2+max(0,-5.6-z,z-5.2)**2<radius**2)return;
    const dist=x*x+z*z;
    if(dist<low*low||dist>high*high)return;
@@ -232,7 +212,7 @@ function landmarks(rng,{passable,ground,biome,level,fords,west,shore}){
    if(kind==='copper')merit+=1.36*y+(soil==='canyon'?.75:0);
    if(kind==='jade')merit+=y+(soil==='hill'?.5:0)+(z>0?.4:0);
    if(local){
-    // 近村尽量沿高地外缘布置，北岸狭长的台地要留给木石两场。
+    // 让近村和苇湾保持间距，留足木石两场的空间。
     if(town)merit+=x< -12?2.5:0;
     if(yard)merit+=.22*abs(x+4.8);
     merit-=.09*abs(Math.sqrt(dist)-(low+high)*.5);
@@ -285,8 +265,7 @@ export function generateHomeland(input){
  if(!seed)throw new TypeError('请填写地图种子');
  const channel=waterways(sequence(seed+'/河道'));
  const start=birthplace(sequence(seed+'/河畔'),channel.west);
- const shelfHeight=highland(sequence(seed+'/高地'));
- const height=relief(sequence(seed+'/地势'),channel,shelfHeight);
+ const height=relief(sequence(seed+'/地势'),channel);
  const {ground,level}=elevation(height);
  function biome(x,z){
   const y=ground(x,z);
@@ -295,14 +274,10 @@ export function generateHomeland(input){
   const type=height(x,z,true);
   return type==='water'?'marsh':type==='mountain'?'hill':type;
  }
- function passable(x,z,surveyed=false,scout=false){
+ function passable(x,z){
   if(!(x>=area.minX&&x<=area.maxX&&z>=area.minZ&&z<=area.maxZ))return false;
   const y=ground(x,z);
-  if(y<.056||y>1.56)return false;
-  if(scout)return true;
-  const shelf=shelfHeight(x,z);
-  if(shelf>0)return surveyed&&(shelf===1||onPath(x,z,start.trail));
-  return true;
+  return y>=.056&&y<=1.56;
  }
  const features=landmarks(sequence(seed+'/地标'),{passable,ground,biome,level,fords:channel.fords,west:channel.west,shore:channel.shore});
  return {seed,...start,...channel,features,biome,passable,ground,bounds:{...area},random:sequence(seed+'/林木'),

@@ -192,11 +192,19 @@ export function createLocalMarch({hub,homes,shelters,founder,trail,bounds,passab
   const goal={x,z},surveyed=state.trail>=1,scout=unit.id===1;
   if(!Number.isFinite(x)||!Number.isFinite(z)||!inside(x,z)||!inside(unit.x,unit.z))return {error:'已到地图边界，请在界内行军'};
   if(!terrain(x,z,surveyed,scout)){
-   if(!surveyed&&terrain(x,z,true))return {error:'请先派勘河人勘察高地小路'};
+   if(!surveyed&&terrain(x,z,true))return {error:'请先派勘河人勘察通路'};
    if(!(ground(x,z)>.06))return {error:'此处水深，请从浅滩渡河'};
    return {error:scout?'高峰无法攀登，请绕行':'山坡陡峭，请沿山口或小路行军'};
   }
   const obstacles=homes.map((p,i)=>[i<state.moved?shelters[i]:p,.56]);
+  // 行军可穿过空地。铺路时给尚未迁入的三户留出屋基，防止迁居后道路穿屋。
+  if(margin>0){
+   for(const p of shelters.slice(state.moved)){
+    const r=.56+margin;
+    if(distance(goal,p)<r)return {error:'请避开迁居预留的屋基'};
+    obstacles.push([p,r]);
+   }
+  }
   if(!state.founded)obstacles.push([founder,.36]);
   const radius=houseRadius+margin;
   for(const {site} of state.houses||[]){

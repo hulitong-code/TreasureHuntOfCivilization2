@@ -21,7 +21,7 @@ const {sin,cos}=Math, smooth=T.MathUtils.smoothstep;
 const tilt=.88,depth=sin(tilt),rise=cos(tilt);
 
 // 路宽与两侧色泽略有变化。按真实路径里程绘制，勘察到哪里，路就通到哪里。
-function mountainRoad(scene,{ground,trail}){
+function surveyTrail(scene,{ground,trail}){
  const pos=[],uv=[],indices=[],colors=[];
  let length=0;
  for(let i=1;i<trail.length;i++){
@@ -70,7 +70,7 @@ function buildRegion(scene,land,wet,nature){
  const sites=buildSites(region,land),roads=createRoads(region,land);
  const village=createVillagers(region,land),villages=new Map(),children=createChildren(region,land);
  region.add(annexes);
- const road=mountainRoad(region,land),hall=createHall(region,ground,hub);
+ const road=surveyTrail(region,land),hall=createHall(region,ground,hub);
  const farm=createFarm(region,ground,plots,ditch);
  scene.add(region);
  nature.invalidate();

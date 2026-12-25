@@ -44,6 +44,7 @@ async function run(){
   });
   const url=new URL(process.argv[2]||'http://127.0.0.1:8080/');
   url.searchParams.delete('view');
+  url.searchParams.set('seed','0DTX3DR');
   await page.goto(url.href,{waitUntil:'domcontentloaded'});
   await checkBindings(page);
   await page.locator('[data-cmd=play]').click();
@@ -65,38 +66,38 @@ async function run(){
     throw error;
    }
   }
-  async function select(){
-   if(!await order('survey').isVisible()) await founder.click();
-   await order('survey').waitFor();
+  const click=selector=>camp.locator(selector).click();
+  const unit=id=>click('[data-locate="unit-'+id+'"]');
+  async function train(id){
+   await click('#camp-census');
+   await click('[data-recruit="'+id+'"]');
+   await waitFor({production:String(id)});
+   await waitFor({production:'',ap:'5'});
+   await unit(id);
   }
-
   await founder.waitFor();
   await waitFor({job:'',ap:'5',fields:'0',trail:'0',drain:'0',moved:'0'});
   await founder.click();
-  await order('farm').waitFor();
-  assert.ok(await order('move').isDisabled(),'未打通小路时不能转移住户');
-  await order('farm').click();
-  await plot.waitFor();
-  await waitFor({job:'',ap:'5',fields:'0'});
+  await order('found').waitFor();
+  assert.deepEqual(await camp.locator('[data-order]:visible').evaluateAll(nodes=>nodes.map(n=>n.dataset.order)),['found']);
+  assert.match(await order('found').innerText(),/建立聚点[\s\S]*3\s*点/);
   await page.keyboard.press('c');
-  await plot.waitFor({state:'hidden'});
-  await order('farm').waitFor({state:'hidden'});
+  await waitFor({selected:'',job:'',ap:'5'});
+  await order('found').waitFor({state:'hidden'});
 
-  await select();
-  await order('farm').click();
-  await plot.click();
-  await waitFor({job:'farm'});
-  assert.ok(Number((await read()).ap)<5,'点选田地才扣除行动点');
-  assert.ok(await order('survey').isDisabled(),'劳作队未归来时不可再派遣');
+  await founder.click();
+  await order('found').click();
+  await waitFor({job:'found'});
+  assert.ok(Number((await read()).ap)<5);
   await cancel();
-  await order('farm').waitFor({state:'hidden'});
-  assert.equal((await read()).job,'farm','中键取消选择应保留已发出的任务');
+  await waitFor({selected:'',job:'found'});
+  await order('found').waitFor({state:'hidden'});
 
   await camp.locator('[data-cmd=pause]').click();
   const resume=page.locator('#pause [data-cmd=close]');
   await resume.waitFor();
   const frozen=await read();
-  assert.equal(frozen.job,'farm');
+  assert.equal(frozen.job,'found');
   // 跨过一次完整的回点周期，确认暂停时行动点和工作都不推进。
   await page.locator('#pause [data-cmd=settings]').click();
   await page.locator('#bindings-tab').click();
@@ -107,21 +108,46 @@ async function run(){
   await page.waitForTimeout(1300);
   assert.deepEqual(await read(),frozen);
   await resume.click();
-  await waitFor({job:'',fields:'1',ap:'5'});
+  await waitFor({founded:'1',job:'',workers:'1',population:'10',ap:'5'});
+  assert.ok(await founder.isHidden());
 
-  // 以任务完成且队伍归来为准，避免固定延时受软件渲染帧率影响。
-  for(const [kind,result] of [['survey','trail'],['move','moved'],['drain','drain']]){
-   await select();
-   await order(kind).click();
-   await waitFor({job:kind});
-   await waitFor({job:'',ap:'5',[result]:'1'});
-  }
-  await waitFor({fields:'1',trail:'1',moved:'1',drain:'1'});
+  // 农耕者选地时可以取消。只有点中田地才扣点，收起指令后作业继续。
+  await train(5);
+  await click('#camp-special');
+  await plot.waitFor();
+  await waitFor({fields:'0',ap:'5'});
   await page.keyboard.press('Escape');
-  await order('farm').waitFor({state:'hidden'});
+  await plot.waitFor({state:'hidden'});
+  await waitFor({selected:'',fields:'0',ap:'5'});
+  await unit(5);
+  await click('#camp-special');
+  await plot.click();
+  assert.ok(Number((await read()).ap)<5);
+  assert.ok(await camp.locator('#camp-special').isDisabled());
+  await cancel();
+  await waitFor({selected:'',fields:'1',ap:'5'});
+
+  // 勘察只影响迁居。劳作队、勘河人和迁居队分别接受自己的指令。
+  await train(2);
+  assert.ok(await camp.locator('#camp-task').isDisabled());
+  assert.match(await camp.locator('#camp-task').innerText(),/先勘察/);
+  await train(1);
+  await click('#camp-task');
+  await waitFor({job:'survey'});
+  await waitFor({job:'',trail:'1',ap:'5'});
+  await unit(2);
+  await click('#camp-task');
+  await waitFor({job:'move'});
+  await waitFor({job:'',moved:'1',ap:'5'});
+  await unit(6);
+  await order('drain').click();
+  await waitFor({job:'drain'});
+  await waitFor({job:'',fields:'1',trail:'1',moved:'1',drain:'1',capacity:'20'});
+  await page.keyboard.press('Escape');
+  await order('drain').waitFor({state:'hidden'});
   assert.equal(await page.locator('dialog[open]').count(),0,'Esc 收起指令时不应触发暂停');
   assert.deepEqual(errors,[]);
-  console.log('通过：正式游戏入口、选地开田、改键、取消与保留命令、暂停恢复、勘察、迁户、疏沟。');
+  console.log('已验证奠基者单一指令、改键、取消与保留命令、暂停恢复和建成后的开田、勘察、迁居与疏沟。');
  }finally{await browser.close()}
 }
 run().catch(error=>{console.error(error);process.exitCode=1});

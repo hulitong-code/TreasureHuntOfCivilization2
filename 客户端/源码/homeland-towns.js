@@ -1,7 +1,7 @@
 // 角色编号与行军、肖像、模型一一对应。每个聚点独立计算人口、生产槽与已到任人物。
 export const residents = [
  {file:'guard',name:'河卫',sex:'men',cost:3,seconds:6,benefit:'迁居少耗 1 点'},
- {file:'scout',name:'勘河人',sex:'men',cost:2,seconds:4,benefit:'翻坡越野 · 勘察高地'},
+ {file:'scout',name:'勘河人',sex:'men',cost:2,seconds:4,benefit:'自由越野 · 勘察新址'},
  {file:'settler',name:'迁居队',sex:'women',cost:3,seconds:6,benefit:'设立聚点 · 转移住户'},
  {file:'trader',name:'渡口行商',sex:'men',cost:3,seconds:6,benefit:'生产少耗 1 点'},
  {file:'artisan',name:'治水工匠',sex:'men',cost:3,seconds:5,benefit:'开田疏沟快一倍'},
@@ -60,7 +60,7 @@ export function createTowns(state,land){
    return '建居民屋 +'+housing.capacity+' 人，农耕者开田 +'+(!origin&&state.drain===1?6:4)+' 人';
   }
   if(!origin&&state.drain<1)return '疏沟后每块田多养活 2 人';
-  if(!origin&&state.moved<land.homes.length)return '迁一户上高地可多住 2 人';
+  if(!origin&&state.moved<land.homes.length)return '每迁一户可多住 2 人';
   return '本聚点人口已满，建居民屋可多住 '+housing.capacity+' 人';
  }
  function householdReason(origin=0){

@@ -17,10 +17,19 @@ async function run(){
   url.searchParams.set('seed','大河向东流');
   await page.goto(url.href,{waitUntil:'domcontentloaded'});
   const click=s=>page.locator(s).click();
-  const wait=expected=>page.waitForFunction(expected=>{
-   const data=document.getElementById('homeland').dataset;
-   return Object.entries(expected).every(([key,v])=>data[key]===String(v));
-  },expected);
+  const wait=async expected=>{
+   try{
+    await page.waitForFunction(expected=>{
+     const data=document.getElementById('homeland').dataset;
+     return Object.entries(expected).every(([key,v])=>data[key]===String(v));
+    },expected);
+   }catch(error){
+    console.error('预期',expected,'实际',await page.locator('#homeland').evaluate(el=>({...el.dataset})),
+     await page.innerText('#camp-message'),errors);
+    throw error;
+   }
+  };
+  const actions=()=>page.locator('#camp-orders [data-order]:visible').evaluateAll(nodes=>nodes.map(n=>n.dataset.order));
   // 以像素透明度量化揭雾面积，关闭迷雾不应把整张图永久点亮。
   const clearArea=()=>page.locator('#camp-clouds').evaluate(el=>{
    const pixels=el.getContext('2d').getImageData(0,0,el.width,el.height).data;
@@ -32,10 +41,12 @@ async function run(){
   const initial=await clearArea();
   assert.ok(initial>.04&&initial<.65);
   assert.ok(await page.isHidden('#camp-hub')&&await page.isHidden('#camp-production'));
-  await click('#founder');
+  await click('[data-locate=chief]');
+  assert.deepEqual(await actions(),['found']);
   await click('[data-order=found]');
   await wait({job:'found',founded:0});
-  assert.ok(await page.isDisabled('[data-order=farm]'));
+  assert.ok(await page.isHidden('[data-order=farm]'));
+  assert.equal(await page.locator('[data-order]:visible:enabled').count(),0);
   await wait({founded:1,selected:'hub',job:''});
   assert.equal(await page.locator('[data-recruit]:visible').count(),7);
   await click('[data-recruit="0"]');
@@ -57,7 +68,7 @@ async function run(){
   const before=await clearArea();
   assert.ok(before>initial);
   await click('[data-map="1"]');
-  await page.mouse.click(508,519,{button:'right'});
+  await page.mouse.click(257,483,{button:'right'});
   await wait({selected:1,marching:1});
   await page.keyboard.press('Escape');
   await wait({selected:'',marching:0});
@@ -71,9 +82,8 @@ async function run(){
 
   await click('#camp-census');
   await click('[data-recruit="4"]');
-  await click('[data-map="6"]');
-  assert.deepEqual(await page.locator('#camp-orders [data-order]:visible').evaluateAll(list=>
-   list.map(el=>el.dataset.order)),['drain','build','house','road']);
+  await click('[data-locate=unit-6]');
+  assert.deepEqual(await actions(),['drain','build','house','road']);
   await click('[data-locate=unit-1]');
   assert.match(await page.innerText('#camp-task'),/勘察/);
   await click('#camp-task');
@@ -105,6 +115,8 @@ async function run(){
   await click('#camp-reset');
   await wait({units:0,founded:0,job:'',production:'',mist:1,selected:'',trail:0});
   assert.ok(await page.isHidden('#camp-hub'));
+  await click('#founder');
+  assert.deepEqual(await actions(),['found']);
   assert.deepEqual(errors,[]);
   console.log('建聚点、生产取消与恢复、行军、揭雾、劳作队分工、勘河人勘察、迁居队转移住户和重开已通过。');
  }finally{await browser.close()}
