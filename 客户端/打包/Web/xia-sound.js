@@ -6,14 +6,18 @@
  const levels={ambience:0,effects:0,click:0},bus={},buffers=new Map(),playing=new Set();
  const cooldown={paddle:4000,dock:1800,leaves:2000,branch:1700,stake:2200,wade:3200,
                  grain:4500,lid:1800,tally:900,chime:5500,click:75};
- const last=new Map(),sequence={effects:0,click:0};
+ const leaders=document.getElementById('leaders'),world=document.getElementById('world');
+ const ready=new Map(),last=new Map(),sequence={effects:0,click:0};
  let ctx,active=false,scene,loop,wanted,previewTimer;
- function load(id){
+ function load(id,priority='auto'){
   if(!buffers.has(id)){
-   const pending=fetch(files[id]).then(r=>{
+   const pending=fetch(files[id],{priority}).then(r=>{
     if(!r.ok)throw Error(r.status);
     return r.arrayBuffer();
-   }).then(bytes=>ctx.decodeAudioData(bytes)).catch(()=>{
+   }).then(bytes=>ctx.decodeAudioData(bytes)).then(buffer=>{
+    if(!scenes[id])ready.set(id,buffer);
+    return buffer;
+   }).catch(()=>{
     buffers.delete(id);
     return null;
    });
@@ -93,11 +97,17 @@
   const now=performance.now(),token=sequence[key];
   if(!cooldown[id]||now-(last.get(id)??-Infinity)<cooldown[id])return;
   last.set(id,now);
-  load(id).then(buffer=>{
-   if(!buffer||document.hidden||!levels[key]||token!==sequence[key])return;
-   if(performance.now()-now>(key==='click'?400:1800))return;
+  function play(buffer){
    if(key==='effects'&&[...playing].filter(s=>s.key===key).length>=3)return;
    sound(key,buffer,volume);
+  }
+  if(ready.has(id))return play(ready.get(id));
+  // 近景由切镜事件作废。首次渲染模型耗时较长时，同一景内仍应响起。
+  const vista=key==='effects'&&world.classList.contains('viewing');
+  load(id).then(buffer=>{
+   if(!buffer||document.hidden||!levels[key]||token!==sequence[key])return;
+   if(!vista&&performance.now()-now>(key==='click'?400:1800))return;
+   play(buffer);
   });
  }
  function click(){shot('click')}
@@ -141,6 +151,12 @@
   }
   // 从直达链接进入时，允许自动播放的浏览器也应启动环境声。
   if(active&&!ctx&&(levels.ambience||levels.effects))unlock();
+  // 地图准备时只解码开局需要的短声音，旁白期间不启动播放。
+  const loading=!leaders.hidden&&leaders.dataset.phase==='loading';
+  if(ctx&&levels.effects&&!document.hidden&&(loading||active)){
+   const cues=loading?['leaves','stake','chime']:Object.keys(cooldown).filter(id=>id!=='click');
+   for(const id of cues)load(id,'low');
+  }
   if(document.hidden){
    stopShots('click');
    stopShots('effects');
