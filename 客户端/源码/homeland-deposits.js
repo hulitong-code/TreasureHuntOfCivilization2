@@ -41,20 +41,20 @@ export function bindDeposits(root,camp,land,game,chart,march,inform){
  }
  function find(kind){
   if(!worker||worker.job)return;
-  const site=nearest(game.buildSites(kind),worker);
-  if(!site){inform(game.depositHint(kind));return}
+  const site=nearest(game.buildSites(kind,worker.origin),worker);
+  if(!site){inform(game.depositHint(kind,worker.origin));return}
   selected=site;focus(site);
  }
- function update(shrouded){
+ function update(shrouded,origin){
   if(selected&&!chart.known(selected))selected=null;
   panel.hidden=!worker;
   if(worker){
    for(const el of choices){
     const kind=el.dataset.find;
-    const count=game.buildSites(kind).length;
+    const count=game.buildSites(kind,worker.origin).length;
     el.disabled=!count;
     el.setAttribute('aria-pressed',String(selected?.kind===kind));
-    text(el.querySelector('small'),count?'定位产地 · '+count:game.depositHint(kind));
+    text(el.querySelector('small'),count?'定位产地 · '+count:game.depositHint(kind,worker.origin));
    }
    build.hidden=!selected;
    if(selected){
@@ -79,8 +79,8 @@ export function bindDeposits(root,camp,land,game,chart,march,inform){
     el.innerHTML='<span></span><i></i>';root.append(el);markers.set(site,el);
    }
    const f=facility(site),r=facilities[site.kind],busy=f&&f.progress<1;
-   const known=chart.known(site);
-   const label=!known?r.material+' · 未探明':f?busy?r.name+' '+Math.floor(f.progress*100)+'%':r.name+' +'+r.rate:r.material;
+   const known=chart.known(site),outside=known&&!f&&!game.inBuildRange(site,origin);
+   const label=!known?r.material+' · 未探明':outside?r.material+' · 圈外':f?busy?r.name+' '+Math.floor(f.progress*100)+'%':r.name+' +'+r.rate:r.material;
    const p=camp.screen(site,f?1.36:.83);
    el.hidden=false;
    el.style.left=p.x+'px';el.style.top=p.y+'px';
@@ -88,7 +88,7 @@ export function bindDeposits(root,camp,land,game,chart,march,inform){
    el.classList.toggle('finished',!!f&&!busy);
    el.setAttribute('aria-pressed',String(site===selected));
    text(el.firstChild,label);
-   el.title=!known?'派队伍到附近探索后才能建场':f?busy?'劳作队正在施工':r.name+' · '+r.material+' +'+r.rate+'/分':r.material+'产地 · 可建'+r.name;
+   el.title=!known?'派队伍到附近探索后才能建场':outside?'超出'+game.town(origin).name+'建设范围，先在圈内建造':f?busy?'劳作队正在施工':r.name+' · '+r.material+' +'+r.rate+'/分':r.material+'产地 · 可建'+r.name;
   }
  }
  function at(el,point){
@@ -102,6 +102,7 @@ export function bindDeposits(root,camp,land,game,chart,march,inform){
   if(!selected)return '先派队伍探索，再选择已探明的木材或石料产地';
   const f=facility(selected),r=facilities[selected.kind];
   if(f)return f.progress===1?r.name+' · '+r.material+' +'+r.rate+'/分，自动入库':r.name+' · 正在施工';
+  if(!game.inBuildRange(selected,worker.origin))return game.reason('build',selected,worker);
   return r.name+' · 抵达后施工约 '+Math.ceil(r.seconds/(1+game.bonus(worker.origin)/100))+' 秒 · 每处限建一座';
  }
  function confirm(){

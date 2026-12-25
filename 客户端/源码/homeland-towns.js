@@ -1,3 +1,6 @@
+import {worldPerUnit} from './valley-size.js';
+import {campProps,edge,treeKey,treeTrunks} from './homeland-trees.js';
+import {createLocalMarch} from './homeland-march.js';
 // 角色编号与行军、肖像、模型一一对应。每个聚点独立计算人口、生产槽与已到任人物。
 export const residents = [
  {file:'guard',name:'河卫',sex:'men',cost:3,seconds:6,benefit:'迁居少耗 1 点'},
@@ -13,23 +16,64 @@ export const sexName=sex=>sex==='women'?'女':'男';
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 export const unitKey=(id,origin)=>origin*residents.length+id;
 
-// 依地形在村外围选出三块分离的平地。优先靠近入口，其次沿院墙两侧寻找。
-function villagePlots(land,site,houses){
- const plots=[];
- for(const r of [3,3.8,4.6,5.4,6.2,7.2]){
+// 分邑田垄不旋转。先给林缘留出空隙，密林里找不到三块空地时才清理压住田垄的树。
+function villagePlots(land,site,state){
+ const plots=[],reserve=[];
+ const banks=land.scatter?campProps(land).filter(p=>p.treeKey):[];
+ const features=land.features.filter(q=>distance(site,q)<11);
+ const existing=[...land.plots,...state.outposts.flatMap(t=>t.plots)];
+ const apart=p=>plots.every(q=>distance(q,p)>=2);
+ function nearbyTrees(p){
+  const w=p.w/2+.4,d=p.d/2+.4,near=[];
+  function collect(t){
+   if(Math.abs(t.x-p.x)<=w&&Math.abs(t.z-p.z)<=d&&!state.felled.has(treeKey(t)))near.push(t);
+  }
+  for(const t of banks)collect(t);
+  // 共用渲染区块的树干缓存，跨区块的四角也要检查。
+  for(let x=Math.floor((p.x-w)/edge)*edge;x<=p.x+w;x+=edge){
+   for(let z=Math.floor((p.z-d)/edge)*edge;z<=p.z+d;z+=edge){
+    for(const t of treeTrunks(land,x,z))collect(t);
+   }
+  }
+  return near;
+ }
+ // 优先沿用旧村的近田。山谷较窄时在相邻方向的中间补查，最远的田角仍在初始建设圈内。
+ for(const offset of [0,.5])for(const r of [3,3.8,4.6,5.4,6.2,7.2,8]){
   for(let j=0;j<24;j++){
-   const a=Math.PI/12*(j%2?-(j+1)/2:j/2),x=site.x+Math.sin(a)*r,z=site.z+Math.cos(a)*r;
+   const a=Math.PI/12*(offset+(j%2?-(j+1)/2:j/2)),x=site.x+Math.sin(a)*r,z=site.z+Math.cos(a)*r;
    const y=land.ground(x,z),p={x,z,w:1.52,d:1.08,angle:0};
-   if(plots.some(q=>distance(q,p)<2)||land.features.some(q=>distance(q,p)<2.1))continue;
+   if(!apart(p)||existing.some(q=>distance(q,p)<2)||features.some(q=>distance(q,p)<2.1))continue;
    if(distance(p,land.hub)<6.5)continue;
-   if(houses.some(h=>distance(h.site,p)<2))continue;
+   if(state.houses.some(h=>distance(h.site,p)<2))continue;
    let flat=true;
    for(const u of [-.8,0,.8])for(const v of [-.58,0,.58]){
     if(!land.passable(x+u,z+v,false)||Math.abs(land.ground(x+u,z+v)-y)>.32)flat=false;
    }
-   if(flat)plots.push(p);
+   if(!flat)continue;
+   // 避树时优先选择能从村里直达的平地，减少农耕者绕河、绕山的次数。
+   let direct=true;
+   for(let d=1;direct&&d<r;d+=.2)direct=land.passable(site.x+(x-site.x)*d/r,site.z+(z-site.z)*d/r,false);
+   const near=nearbyTrees(p);
+   if(near.length||!direct){
+    const trees=near.filter(t=>Math.abs(t.x-x)<=p.w/2+.08&&Math.abs(t.z-z)<=p.d/2+.08);
+    reserve.push({p,trees,direct});
+   }else plots.push(p);
    if(plots.length===3)return plots;
   }
+ }
+ // 只有需要绕行时才查村边的小范围路径，排除被峭壁包围的孤地。
+ const bounds={minX:site.x-10,maxX:site.x+10,minZ:site.z-10,maxZ:site.z+10};
+ let march;
+ for(const {p,trees,direct} of reserve.sort((a,b)=>a.trees.length-b.trees.length||b.direct-a.direct)){
+  if(!apart(p))continue;
+  if(!direct){
+   march??=createLocalMarch({...land,bounds},land.ground);
+   if(march.query(site,p.x,p.z,state).error)continue;
+  }
+  plots.push(p);
+  // 只记本局已清理的树干，不结算修路伐木收益。
+  for(const t of trees)state.felled.set(treeKey(t),state.time);
+  if(plots.length===3)break;
  }
  return plots;
 }
@@ -37,6 +81,19 @@ function villagePlots(land,site,houses){
 export function createTowns(state,land){
  Object.assign(state,{index:0,name:'苇湾',site:land.hub,plots:land.plots,outposts:[],children:[],births:0});
  const town=(index=0)=>index===0?state:state.outposts[index-1];
+ // 建设范围只认本邑已落成的新增建筑。地图距离和显示坐标按同一比例换算。
+ function buildRadius(origin=0){
+  if(!state.founded||!town(origin))return 0;
+  const count=(n,b)=>n+Number(b.origin===origin&&b.progress===1);
+  return (6+state.houses.reduce(count,0)+state.facilities.reduce(count,0))*worldPerUnit;
+ }
+ function inBuildRange(site,origin=0){
+  const radius=buildRadius(origin);
+  return radius>0&&!!site&&distance(site,town(origin).site)<=radius+1e-9;
+ }
+ function rangeError(site,origin=0){
+  return inBuildRange(site,origin)?'':'超出'+town(origin).name+'建设范围，请先在圈内建造';
+ }
  const has=(id,origin=0)=>state.units.some(unit=>unit.origin===origin&&unit.id===id);
  const price=(id,origin=0)=>residents[id].cost-(has(3,origin)?1:0);
  const count=(origin=0)=>{
@@ -160,7 +217,7 @@ export function createTowns(state,land){
   if(state.ap<3)return '设立聚点需要 3 点行动点';
   const pairs=movingPairs(unit.origin),source=town(unit.origin);
   if(!pairs)return source.name+'需有两对成年平民，迁出后留一对';
-  const plots=villagePlots(land,site,state.houses);
+  const plots=villagePlots(land,site,state);
   source.population.men-=pairs;
   source.population.women-=pairs;
   state.ap-=3;
@@ -169,6 +226,6 @@ export function createTowns(state,land){
   addUnit(6,state.outposts.length,true);
   return '';
  }
- return {town,has,price,count,deployed,used,capacity,bonus,capacityHint,movingPairs,
+ return {town,buildRadius,inBuildRange,rangeError,has,price,count,deployed,used,capacity,bonus,capacityHint,movingPairs,
    produce,productionReason,cancelProduction,train,nearestVillage,settle,addUnit};
 }

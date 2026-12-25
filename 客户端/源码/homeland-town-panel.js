@@ -119,7 +119,7 @@ export function bindTownPanel(root,{open,close,build,locate}){
   const available=builds.map(([kind])=>{
    if(!idle)return '暂无空闲劳作队';
    if(kind==='house')return game.reason('house',undefined,idle);
-   return game.depositHint(kind)||game.reason('build',undefined,idle);
+   return game.depositHint(kind,i)||game.reason('build',undefined,idle);
   });
   const data=[men,women,children,deployed,cap,houses,totals.grain,-totals.adults*adultRation,-children*childRation,signed(totals.net),
    totals.fields+' / '+t.plots.length,totals.woodSites,totals.stoneSites,(100+bonus)+'%'];

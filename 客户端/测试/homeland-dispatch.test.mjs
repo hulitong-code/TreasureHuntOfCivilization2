@@ -7,9 +7,10 @@ import {planHouse,suggestHouse,dispatchFacility} from '../源码/homeland-dispat
 import {townYield} from '../源码/homeland-stores.js';
 
 const land=generateHomeland('0DTX3DR');
-function start(){
+const near=generateHomeland('0PX7P42');
+function start(world=land){
  const known=new Set();
- const game=createHomeland(land,p=>known.has(p)),march=createLocalMarch(land,land.ground);
+ const game=createHomeland(world,p=>known.has(p)),march=createLocalMarch(world,world.ground);
  const s=game.state,chart={known:p=>known.has(p),explored:()=>true};
  assert.equal(game.issue('found'),'');game.tick(16);
  const build=(kind,index=0)=>dispatchFacility(game,march,index,kind);
@@ -89,8 +90,10 @@ test('一键派工保留行军命令，不能从其他聚点抽调待命劳作�
 });
 
 test('两支队伍并行施工时各占一处产地，竣工后详情与总账同步增产',()=>{
- const {game,s,build,known}=start();
- for(const p of land.features)known.add(p);
+ // 将近村石场也设为木材产地，在初始范围内验证同类工地互斥和叠加。
+ const sites=near.features.map(p=>p.kind==='stone'?{...p,kind:'wood'}:p);
+ const {game,s,build,known}=start({...near,features:sites});
+ for(const p of sites)known.add(p);
  assert.equal(game.produce(6),'');game.tick(5);
  const baseline=townYield(s,s).wood;
  assert.equal(build('wood'),'');game.tick(1);
@@ -99,7 +102,9 @@ test('两支队伍并行施工时各占一处产地，竣工后详情与总账�
  assert.equal(s.facilities.length,2);
  assert.notEqual(s.facilities[0].site,s.facilities[1].site);
  assert.equal(townYield(s,s).wood,baseline);
+ assert.equal(game.buildRadius(),9);
  game.tick(180);
+ assert.equal(game.buildRadius(),12);
  assert.equal(townYield(s,s).wood,baseline+36);
  assert.equal(s.stores.rates.wood,baseline+36);
  assert.equal(s.stores.ledger.shell,10);
@@ -107,8 +112,8 @@ test('两支队伍并行施工时各占一处产地，竣工后详情与总账�
 
 test('未探明产地时两种入口都不能派工，探明一种资源不解锁另一种',()=>{
  for(const kind of ['wood','stone']){
-  const {game,s,march,known,build}=start(),crew=s.units[0];
-  const sites=land.features.filter(p=>p.kind===kind);
+  const {game,s,march,known,build}=start(near),crew=s.units[0];
+  const sites=near.features.filter(p=>p.kind===kind);
   const other=kind==='wood'?'stone':'wood';
   const before=structuredClone(s);
   assert.match(build(kind),/探明/);

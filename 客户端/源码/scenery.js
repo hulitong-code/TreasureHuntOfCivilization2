@@ -5,9 +5,10 @@ import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 // 网页近景使用 Tripo 和 Meshy 模型，远处共用程序林带和院舍。
 const sizes={cliff:8,outcrop:8,bank:9,reed:9,oak:6,pine:8,willow:4,millet:7,canoe:2,landing:1,cottage:8,tower:2,kiln:2,granary:2,council:1,
- farmstead:4,weavery:3,watchhut:1,waterwillow:4,elm:5,ridgepine:6};
+ farmstead:4,weavery:3,watchhut:1,waterwillow:4,elm:5,ridgepine:6,vitex:7,wildaster:10,foxtail:12};
 const buildings=new Set(['council','tower','cottage','kiln','granary','farmstead','weavery','watchhut']);
 const woodland=new Set(['waterwillow','elm','ridgepine']);
+const meadow=new Set(['vitex','wildaster','foxtail']);
 const trees=new Set(['oak','pine','willow','reed','millet',...woodland]);
 const variants={willow:'waterwillow',oak:'elm',pine:'ridgepine'};
 const wind={value:0};
@@ -61,7 +62,7 @@ async function load(id,res){
   const {geometry,material}=node;
   for(const v of Object.values(material))if(v?.isTexture)maps.add(v);
   const local=frame.clone().multiply(node.matrixWorld);
-  if(woodland.has(id)){
+  if(woodland.has(id)||meadow.has(id)){
    const pos=geometry.attributes.position,weight=new Float32Array(pos.count*3);
    const pt=new T.Vector3(),worldScale=new T.Vector3().setFromMatrixScale(local);
    for(let i=0;i<pos.count;i++){
@@ -97,10 +98,10 @@ async function load(id,res){
      `);
     };
    }
-   const detail=canopyDetail(id,geometry,material,local,groveWind);
+   const detail=woodland.has(id)&&canopyDetail(id,geometry,material,local,groveWind);
    if(detail)parts.push(detail);
   }
-  if(buildings.has(id)||woodland.has(id)){
+  if(buildings.has(id)||woodland.has(id)||meadow.has(id)){
    material.metalness=0;
    if(material.normalMap)material.normalScale.multiplyScalar(1.16);
   }
@@ -189,7 +190,8 @@ export function createScenery(scene){
     if(visible)for(const id of buildings)for(const p of visible[id]||[])p.modelReady=false;
     last=key;visible={};missing=true;animated.length=0;
     for(const group of patches.values())for(const p of group.userData.objects){
-     if(p.felled)continue;
+     if(p.felled||p.cleared)continue;
+     if(meadow.has(p.id)&&(!web||w>22))continue;
      if(w>31&&!dock.has(p.id)&&!buildings.has(p.id))continue;
      if(w>18&&p.id==='millet')continue;
      if(Math.abs(p.x-cx)>w*.5+p.r||Math.abs(p.z-cz)>h*.5+p.r+.8)continue;
@@ -211,14 +213,15 @@ export function createScenery(scene){
     missing=false;loading=0;
     for(const [id,points] of ordered){
      const current=batches.get(id);
-     const entry=request(id,res);
+     // 低矮草花只有几十个屏幕像素，近景用原网格，限制同时驻留的贴图尺寸。
+     const entry=request(id,meadow.has(id)?Math.min(1024,res):res);
      if(current&&entry!==current.entry){clear(current);batches.delete(id)}
      const asset=entry.asset;
      if(!asset){if(!entry.failed){missing=true;loading++}continue}
      if(!batches.has(id)){
       const meshes=asset.parts.map(({geometry,material,detail})=>{
        const m=new T.InstancedMesh(geometry,material,sizes[id]);
-       if(woodland.has(id)&&!detail)m.customDepthMaterial=windDepth;
+       if((woodland.has(id)||meadow.has(id))&&!detail)m.customDepthMaterial=windDepth;
        m.name='河谷 · '+id;m.castShadow=!detail;m.receiveShadow=true;m.frustumCulled=false;
        scene.add(m);return m;
       });

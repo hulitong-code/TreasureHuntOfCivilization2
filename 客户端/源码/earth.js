@@ -50,10 +50,11 @@ function coverMap(){
  return noise;
 }
 
-export function terrainSurface(){
+export function terrainSurface(valley=false){
  const [grass,sand,rock]=layers.map(id=>field(id,false));
  const [grassN,sandN,rockN]=layers.map(id=>field(id,true));
  const mat=new T.MeshStandardMaterial({vertexColors:true,map:grass,normalMap:grassN,roughness:.95});
+ if(valley)mat.defines={YILUO_MEADOW:1};
  mat.onBeforeCompile=sh=>{
   Object.assign(sh.uniforms,{
    grit:{value:sand},scree:{value:rock},gritN:{value:sandN},screeN:{value:rockN},
@@ -98,6 +99,12 @@ export function terrainSurface(){
     float rocks=max(crags,mix(.26,.93,screeBand)*chips);
     rocks=max(rocks,mineral*(.51+.42*screeBand));
     float bare=smoothstep(.21,.71,.66*regions.g+.61*local.g+.82*scuff+.15*drying+.53*cultivation);
+    #ifdef YILUO_MEADOW
+      // 连续露土沿草甸边缘渐变。由北岸黄土色与山坡的干燥度共同控制。
+      float loess=smoothstep(.008,.18,vColor.r-vColor.g);
+      float dryBank=smoothstep(.12,.63,regions.g+.43*local.g+.49*scuff+.38*loess);
+      bare=max(bare,dryBank*(.52+.42*loess)*(1.-.56*grade));
+    #endif
     float sediment=max(shore,bare*(1.-.84*rocks));
 
     vec3 meadow=mix(vec3(.050,.130,.048),vec3(.213,.197,.063),drying);

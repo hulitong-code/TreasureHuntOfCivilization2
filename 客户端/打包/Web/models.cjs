@@ -2,7 +2,8 @@
 const path=require('node:path');
 const fs=require('node:fs');
 const grove=['farmstead','weavery','watchhut','waterwillow','elm','ridgepine'];
-const extras=['guard','scout','settler','trader','artisan','council',...grove];
+const meadow=['vitex','wildaster','foxtail'];
+const extras=['guard','scout','settler','trader','artisan','council',...grove,...meadow];
 function models(){
   const desktop=path.resolve(__dirname,'../../app/assets');
   const common=fs.readdirSync(desktop).filter(f=>f.endsWith('.glb'));
@@ -11,4 +12,4 @@ function models(){
   for(const file of files)if(!fs.lstatSync(file).isFile())throw Error('缺少模型 '+file);
   return files;
 }
-module.exports={extras,grove,models};
+module.exports={extras,grove,meadow,models};

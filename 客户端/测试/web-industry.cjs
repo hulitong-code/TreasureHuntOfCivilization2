@@ -91,6 +91,18 @@ async function run(){
   // 伊洛河南北两处场址离得较远，归营后缩远镜头让两地都进入视野。
   await click("#camp-home");
   for(let i=0;i<4;i++)await click("#camp-out");
+  // 现在两场之间的平原已无树。加一个穿过北侧林缘的路点，继续核对实际砍伐棵数。
+  const {generateHomeland}=await import('../源码/homeland-terrain.js');
+  const {ground}=generateHomeland('渭水');
+  const {x,z,scale}=await page.locator('#homeland').evaluate(el=>{
+   const [x,z]=el.dataset.camera.split(',').map(Number);
+   return {x,z,scale:parseFloat(el.style.getPropertyValue('--scale'))};
+  });
+  const px=-2.86,pz=-5.37;
+  await page.keyboard.down('Shift');
+  await page.mouse.click(720+(px-x)*scale,440+((pz-z)*Math.sin(.88)-ground(px,pz)*Math.cos(.88))*scale);
+  await page.keyboard.up('Shift');
+  await wait({waypoints:1});
   const lumber=page.locator('[data-deposit="wood"].finished');
   await lumber.hover();
   await page.waitForFunction(()=>/已吸附.*伐木 [1-9]\d* 棵/.test(document.querySelector('#camp-road-tip').innerText));
@@ -105,7 +117,8 @@ async function run(){
   assert.deepEqual(errors,[]);
   console.log('通过三种物资、道路预览与撤回、关雾预览不解锁、勘河人探明木石后建场与投产、铺路砍树、重开。');
  }catch(e){
-  console.error(await data(),await page.innerText('#camp-message'),errors);
+  console.error(e,errors);
+  if(await page.locator('#camp-message').count())console.error(await data(),await page.innerText('#camp-message'),await page.innerText('#camp-road-tip'));
   throw e;
  }finally{await browser.close()}
 }

@@ -1,0 +1,20 @@
+{
+  "provider": "Tripo",
+  "options": {
+    "negative_prompt": "vase, pot, planter, pedestal, base, ground plane, dirt, rock, artificial, symmetrical topiary, bonsai, tree trunk, human, animal, text, illustration, plastic",
+    "model": "v3.5-20261108",
+    "texture": true,
+    "pbr": true,
+    "geometry_quality": "detailed",
+    "texture_quality": "detailed",
+    "texture_version": "v3.5-20260815",
+    "delight": true,
+    "face_limit": 16000,
+    "upscale": true
+  },
+  "prompts": {
+    "vitex": "A single low Chinese wild chaste shrub, Vitex negundo var. heterophylla, native to the hills of the Yellow River valley. Low spreading irregular hemispherical thicket 1.1 m wide and only 0.64 m tall. A few woody brown stems emerge together at the very bottom, dense clumps of short opposite olive-green matte lanceolate leaves, finely serrated edges. Air gaps between sprays and pinpoints of tiny mauve flowers only at the tips. Sun warmed yellow green highlights and cool dark green beneath. Asymmetric silhouette, a realistic loose shrub, not pruned. Isolated botanical asset on pure white background. Entire natural plant from stem base to leaf tips, no pot, no soil mound, no stone, no ground plane, no other objects. Photorealistic PBR game artwork, three-quarter view from slightly above, soft neutral even lighting, exquisite foliage detail.",
+    "wildaster": "One small natural clump of wild Chinese yellow daisies, Chrysanthemum indicum. Low compact uneven tuft of many small deeply lobed sage green leaves and wiry thin olive branching stems with 12 tiny golden yellow daisy-like blossom heads, a couple of buds. Flower heads are small relative to foliage, sunny meadow, wild native flowers as they grow in nature. Roots trimmed exactly at the soil line, low spreading growth, dense leaves in an irregular dome. Isolated botanical asset on pure white background. Entire natural plant from stem base to leaf tips, no pot, no soil mound, no stone, no ground plane, no other objects. Photorealistic PBR game artwork, three-quarter view from slightly above, soft neutral even lighting, exquisite foliage detail.",
+    "foxtail": "A single dense natural tuft of wild Setaria viridis foxtail grass, narrow long arching tapering leaves green mixed with straw-colored blades in early autumn and eight curved, fuzzy cylindrical golden-green seed heads. Compact unified base with gently splayed slender stalks, asymmetry, distinct individual blades and airy negative space between leaves. Base trimmed to ground level, a freely standing clump of a wild grass plant. Isolated botanical asset on pure white background. Entire natural plant from stem base to leaf tips, no pot, no soil mound, no stone, no ground plane, no other objects. Photorealistic PBR game artwork, three-quarter view from slightly above, soft neutral even lighting, exquisite foliage detail."
+  }
+}

@@ -535,6 +535,16 @@
 .camp-assign button:enabled:hover{color:#fff4cf;background:#95693066}
 .camp-assign button:not([hidden])+button{border-left:1px solid var(--camp-line)}
 
+#camp-range{
+ display:flex;align-items:center;gap:.42em;background:linear-gradient(145deg,#2e4339f5,#10201ff5);
+ color:#ffe2a8;border:1px solid #b89960;pointer-events:auto;padding:.3em .76em;font:inherit
+}
+#camp-range svg{width:1.48em;height:1.48em;fill:none;stroke:#ffd886;stroke-width:1.55;stroke-linejoin:round}
+#camp-range b{color:#fff1c8;font-weight:600}
+#camp-range span{border-left:1px solid #aa915b;margin-left:.2em;padding-left:.65em;font-size:.92em}
+#camp-range:hover,#camp-range[aria-pressed=true]{background:linear-gradient(#594627,#82582a);border-color:#ffdd8a}
+@media(max-width:1350px){#camp-range{gap:.3em;padding-inline:.56em}#homeland .camp-assign button{padding-inline:.6em}}
+
 #camp-production .camp-slot{position:relative;min-width:0}
 #camp-production [data-recruit]{height:100%;width:100%}
 #camp-production [data-cycle]{

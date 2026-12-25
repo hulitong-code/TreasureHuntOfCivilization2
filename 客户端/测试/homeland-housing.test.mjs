@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import {generateHomeland} from '../源码/homeland-terrain.js';
 import {createHomeland} from '../源码/homeland-rules.js';
 import {createLocalMarch,houseDoor} from '../源码/homeland-march.js';
-import {scatterPatch,edge} from '../源码/homeland-trees.js';
+import {treeTrunks,edge} from '../源码/homeland-trees.js';
 import {lotReason} from '../源码/homeland-lots.js';
+import {suggestHouse} from '../源码/homeland-dispatch.js';
 
 const land=generateHomeland('渭水');
 const west={x:-3.58,z:3.05},east={x:-1.29,z:2.95};
@@ -31,7 +32,8 @@ test('无效建屋指令不占地、不扣款，保留队伍原来的行军计�
  reject(game,land.plots[0],march,crew,/田地/);
  reject(game,land.homes[0],march,crew,/住宅/);
  const clear={...land,scatter:undefined};
- const tree=scatterPatch(land,edge,0).plants.find(t=>!lotReason(clear,state,t));
+ const tree=[-edge,0,-2*edge].flatMap(x=>treeTrunks(land,x,-edge))
+  .find(t=>game.inBuildRange(t)&&!lotReason(clear,state,t));
  assert.ok(tree);
  reject(game,tree,march,crew,/树/);
  march.tick(crew,30);
@@ -128,7 +130,7 @@ test('居民屋完工只加五个名额，人口从首胎起逐个增加，最�
  assert.equal(state.production,null);
 });
 
-test('居民屋归派工聚点，跨村建屋不增加相邻聚点的人口上限，同种子重开清空住宅',()=>{
+test('不能借邻村范围建屋，完工只扩大本村范围和容量，同种子重开清空住宅',()=>{
  const {game,march,state,crew}=start();
  assert.equal(game.produce(2),'');
  game.tick(6);
@@ -138,17 +140,26 @@ test('居民屋归派工聚点，跨村建屋不增加相邻聚点的人口上�
  assert.equal(game.settle(settler),'');
  game.tick(3);
  const remote=state.units.find(u=>u.id===6&&u.origin===1);
- assert.equal(game.issue('house',east,march,remote),'');
+ assert.deepEqual([game.buildRadius(),game.buildRadius(1)],[9,9]);
+ assert.equal(game.inBuildRange(east),true);
+ reject(game,east,march,remote,/建设范围/);
+ const plan=suggestHouse(game,march,{explored:()=>true},1,remote);
+ assert.ok(!plan.error,plan.error);
+ assert.ok(game.inBuildRange(plan.site,1));
+ assert.equal(game.issue('house',plan.site,march,remote),'');
  game.tick(remote.job.remaining);
+ assert.deepEqual([game.buildRadius(),game.buildRadius(1)],[9,10.5]);
  assert.deepEqual([game.capacity(),game.capacity(1)],[12,17]);
  assert.equal(game.issue('house',west,march,crew),'');
  game.tick(crew.job.remaining);
  assert.deepEqual([game.capacity(),game.capacity(1)],[17,17]);
+ assert.deepEqual([game.buildRadius(),game.buildRadius(1)],[10.5,10.5]);
  assert.deepEqual(state.houses.map(h=>h.origin),[1,0]);
  const fresh=start();
  assert.deepEqual(fresh.state.houses,[]);
  assert.deepEqual(fresh.state.outposts,[]);
  assert.equal(fresh.game.capacity(),12);
+ assert.equal(fresh.game.buildRadius(),9);
  assert.equal(fresh.game.issue('house',east,fresh.march,fresh.crew),'');
  assert.equal(fresh.state.houses[0].progress,0);
  assert.equal(state.houses[0].progress,1);

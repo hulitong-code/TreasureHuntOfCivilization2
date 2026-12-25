@@ -19,7 +19,8 @@ const BUILDINGS = ['cottage','granary','kiln','tower'];
 const web=process.argv.slice(2).includes('--web');
 const IDS = web ? require('../打包/Web/models.cjs').extras : [...ARCHIVED,...NATURE,...BUILDINGS];
 function sourceDirectory(id) {
-  const version=web?(require('../打包/Web/models.cjs').grove.includes(id)?'网页0.2.3':'网页0.2.1'):'0.2.0';
+  const {meadow,grove}=require('../打包/Web/models.cjs');
+  const version=!web?'0.2.0':meadow.includes(id)?'网页0.2.16':grove.includes(id)?'网页0.2.3':'网页0.2.1';
   return path.resolve(__dirname,'../../发布/模型原件-'+version);
 }
 const OUTPUT = path.resolve(__dirname, web?'../打包/Web/assets':'../app/assets');

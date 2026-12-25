@@ -1,3 +1,4 @@
+import {clearMeadow} from './homeland-meadow.js';
 import {animateFelling} from './homeland-felling.js';
 import * as T from 'three';
 import {createBotany} from './botany.js';
@@ -79,6 +80,7 @@ function buildRegion(scene,land,wet,nature){
     wet.uniforms.reflectStrength.value=0;
    }
    country.update(view);roads(state.roads);
+   if(clearMeadow(patches,state))nature.invalidate();
    animateFelling(patches,state.felled,state.time,nature);
    const {x,z,w,h}=view;
    for(const town of state.outposts){

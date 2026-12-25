@@ -40,16 +40,17 @@ async function run(){
   await page.goto(url.href,{waitUntil:'domcontentloaded'});
   await page.locator('#founder').waitFor();await advance(1);
   assert.ok(await panel.isHidden());
-  const hub=page.locator('#camp-hub');
-  assert.ok(await hub.isHidden());
+  const hub=page.locator('#camp-hub'),range=page.locator('#camp-range');
+  await check({radius:0});
+  assert.ok(await hub.isHidden()&&await range.isHidden());
   if(process.env.CAMP_SHOTS){await page.waitForTimeout(1800);await advance(.1)}
   await shot('riverbank');
   await click('#founder');await click('[data-order=found]');await advance(2);
-  await check({founded:0,population:0,workers:0});
+  await check({founded:0,population:0,workers:0,radius:0});
   assert.ok(await panel.isHidden()&&await hub.isDisabled());
   await shot('founding');
   await advance(14);
-  await check({founded:1,selected:'hub',workers:1,population:10,capacity:12});
+  await check({founded:1,selected:'hub',workers:1,population:10,capacity:12,radius:6});
   await panel.waitFor();await list.waitFor();
   assert.ok(await hub.isEnabled());
   assert.equal(await page.locator('#camp-admit').count(),0);
@@ -63,6 +64,22 @@ async function run(){
   const building=kind=>list.locator('[data-town-build='+kind+']');
   if(process.env.CAMP_SHOTS){await page.waitForTimeout(2400);await advance(.2)}
   await shot('production');
+  // 查看建设圈时拉远镜头，收起时要准确还原中心和缩放，不改变选中对象。
+  async function inspectRange(screenshot=false){
+   const {camera,selected,housing,buildingSite}=await read();
+   const unchanged={selected,housing,buildingSite,radius:6,constructing:0};
+   await range.click();await advance(.1);
+   const zoom=value=>Number(value.split(',')[2]);
+   assert.ok(zoom((await read()).camera)<zoom(camera),'查看完整建设范围应拉远镜头');
+   assert.equal(await range.getAttribute('aria-pressed'),'true');
+   await check(unchanged);
+   if(screenshot)await shot('range');
+   await range.click();await advance(.1);
+   assert.equal(await range.getAttribute('aria-pressed'),'false');
+   await check({camera,...unchanged});
+  }
+  await inspectRange(true);
+  assert.ok(await panel.isVisible());
   for(const mist of [0,1]){
    await click('#camp-mist');await advance(.1);
    for(const kind of ['wood','stone']){
@@ -108,7 +125,11 @@ async function run(){
   await shot('wood-discovered');
   await discover(page,'stone',advance);await click('#camp-census');await tab('production');
   assert.ok(await building('wood').isEnabled()&&await building('stone').isEnabled());
-  const built={houses:0,lumber:0,quarries:0};
+  await click('[data-locate=unit-6]');await click('[data-order=build]');await click('#camp-home');await advance(.1);
+  await check({selected:6,buildingSite:1,ap:5});
+  await inspectRange();
+  await click('#camp-close');await click('#camp-census');
+  const built={houses:0,lumber:0,quarries:0,radius:6};
   const buttons=list.locator('button[data-town-build]');
   const confirm=page.locator('#camp-construct');
   async function preview(active,stock){
@@ -151,6 +172,8 @@ async function run(){
     await button.click();await preview(true,stock);
     assert.ok(await confirm.isDisabled());
     await click('#camp-home');await click('#camp-out');await advance(.1);
+    await inspectRange();
+    assert.ok(await confirm.isDisabled());
    }
    const [wood,stone]=await balance();
    if(kind==='house'){
@@ -177,8 +200,9 @@ async function run(){
    assert.match(await panel.innerText(),/施工|在建|营建中|建造中|建屋中|建场中/);
    await shot(kind+'-building');
    await advance(180);
-   built[count]=1;
+   built[count]=1;built.radius++;
    await check({selected:'hub',constructing:0,workers:1,capacity:17,ap:5,...built});
+   assert.equal(await range.locator('b').innerText(),String(built.radius));
    for(const [type,rate] of [['wood',9+18*built.lumber],['stone',6+12*built.quarries]]){
     assert.equal(await page.innerText('[data-town-stat='+type+'] b'),'+'+rate);
     assert.equal(await page.innerText('[data-resource='+type+'] em'),'+'+rate+'/分');
@@ -190,12 +214,12 @@ async function run(){
   }
   await shot('completed');
   await click('#camp-reset');await click('#camp-reset');await advance(1);
-  await check({founded:0,selected:'',units:0,workers:0,production:'',constructing:0,houses:0,lumber:0,quarries:0});
+  await check({founded:0,selected:'',units:0,workers:0,production:'',constructing:0,houses:0,lumber:0,quarries:0,radius:0});
   assert.ok(await panel.isHidden()&&await page.isVisible('#founder'));
-  assert.ok(await hub.isHidden());
+  assert.ok(await hub.isHidden()&&await range.isHidden());
   await shot('reset');
   assert.deepEqual(errors,[]);
-  console.log('已验证奠基前后、无招纳入口、聚点面板、七种人物、建屋选址、取消、改选和工地坐标、探明后建场、扣款、劳作队占用、竣工增产、详情更新与重开。');
+  console.log('已验证奠基前后、无招纳入口、聚点面板、七种人物、建设范围与镜头还原、建屋选址、取消、改选和工地坐标、探明后建场、扣款、劳作队占用、竣工扩圈增产、详情更新与重开。');
  }catch(e){
   await shot('error');
   if(await panel.count())console.error(await read(),await panel.innerText(),errors);

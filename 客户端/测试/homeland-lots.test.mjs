@@ -70,10 +70,14 @@ test('道路整段含圆头预留占地，门口可接路，规划中和未完�
 
 test('树位和门口随砍伐记录实时解锁，预览无须重建镜头中的区块',()=>{
  // 从真实植被里选一株独立的树，确保院子和门口都不受相邻树干或地形影响。
- const {plants,props}=scatterPatch(land,edge,0);
- const trees=plants.concat(props.filter(p=>p.treeKey)),cleared={...land,scatter:undefined};
- const trunk=plants.find(t=>t.x>edge+1.2&&t.z>1.2&&t.x<2*edge-1.2&&t.z<edge-1.2&&
-  trees.every(p=>p===t||Math.hypot(t.x-p.x,t.z-p.z)>1.2)&&!lotReason(cleared,{},t));
+ const cleared={...land,scatter:undefined};
+ let trunk;
+ for(let z=-2*edge;z<=2*edge&&!trunk;z+=edge){
+  const {plants,props}=scatterPatch(land,edge,z);
+  const trees=plants.concat(props.filter(p=>p.treeKey));
+  trunk=plants.find(t=>t.x>edge+1.2&&t.z>z+1.2&&t.x<2*edge-1.2&&t.z<z+edge-1.2&&
+   trees.every(p=>p===t||Math.hypot(t.x-p.x,t.z-p.z)>1.2)&&!lotReason(cleared,{},t));
+ }
  assert.ok(trunk);
  const site=at(trunk.x,trunk.z),felled=new Map();
  assert.match(lotReason(land,{felled},site),/树/);

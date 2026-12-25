@@ -10,6 +10,8 @@ export function planHouse(game,march,chart,index,site,worker=null){
  const crews=worker?[worker]:idleCrews(game,index);
  if(!crews.length)return {error:'本聚点暂无空闲劳作队'};
  if(!site)return {error:'请先选择建屋位置'};
+ const outside=game.rangeError(site,index);
+ if(outside)return {error:outside};
  if(!chart.explored(site))return {error:'请先派队伍探索此处'};
  const blocked=game.reason('house',site,crews[0]);
  if(blocked)return {error:blocked};
@@ -23,19 +25,26 @@ export function planHouse(game,march,chart,index,site,worker=null){
 
 // 推荐位置只用于预览。聚点入口从院外开始查找，直接派工时从指定队伍身边开始。
 export function suggestHouse(game,march,chart,index,worker=null,previous=null){
- const center=worker||game.town(index).site;
+ const town=game.town(index);
  const crew=worker||game.state.units.find(u=>readyCrew(u,index));
  if(!crew)return {error:'本聚点暂无空闲劳作队'};
  const error=game.reason('house',undefined,crew);
  if(error)return {error};
- for(let i=0;i<(worker?350:1450);i++){
-  const a=i*2.39996323,r=worker?1.12+Math.sqrt(i)*.34:Math.sqrt(1.8**2+i*.044);
-  const site={x:center.x+r*Math.sin(a),z:center.z+r*Math.cos(a)};
-  if(previous&&dist(site,previous)<1.55**2||game.state.units.some(u=>dist(site,u)<1))continue;
-  const plan=planHouse(game,march,chart,index,site,worker);
-  if(!plan.error)return plan;
+ // 外出队伍附近无地可用时，回到所属聚点周边找地，不能借用别邑的范围。
+ const centers=worker&&game.inBuildRange(worker,index)?[worker,town.site]:[town.site];
+ const radius=game.buildRadius(index);
+ for(const base of centers){
+  const local=base===worker;
+  const limit=local?350:Math.min(3600,Math.ceil((radius**2-1.8**2)/.044));
+  for(let i=0;i<limit;i++){
+   const a=i*2.39996323,r=local?1.12+Math.sqrt(i)*.34:Math.sqrt(1.8**2+i*(radius**2-1.8**2)/limit);
+   const site={x:base.x+r*Math.sin(a),z:base.z+r*Math.cos(a)};
+   if(previous&&dist(site,previous)<1.55**2||game.state.units.some(u=>dist(site,u)<1))continue;
+   const plan=planHouse(game,march,chart,index,site,worker);
+   if(!plan.error)return plan;
+  }
  }
- return {error:'附近没有合适的空地，请先向外探索'};
+ return {error:'建设范围内没有合适的空地，请探索其他位置'};
 }
 
 // 只有木石工场按已探明的产地直接派工。
@@ -47,8 +56,8 @@ export function dispatchFacility(game,march,index,kind){
  if(!crews.length)return '本聚点暂无空闲劳作队';
  const blocked=game.reason('build',undefined,crews[0]);
  if(blocked)return blocked;
- const sites=game.buildSites(kind);
- if(!sites.length)return game.depositHint(kind);
+ const sites=game.buildSites(kind,index);
+ if(!sites.length)return game.depositHint(kind,index);
  sites.sort((a,b)=>dist(a,t.site)-dist(b,t.site));
  for(const site of sites){
   crews.sort((a,b)=>dist(a,site)-dist(b,site));

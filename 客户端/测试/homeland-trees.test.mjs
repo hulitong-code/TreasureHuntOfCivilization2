@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {generateHomeland} from '../源码/homeland-terrain.js';
-import {treeKey,campProps,edge,scatterPatch,timberAlong} from '../源码/homeland-trees.js';
+import {treeKey,treeTrunks,campProps,edge,scatterPatch,timberAlong} from '../源码/homeland-trees.js';
 import {buildCountryside} from '../源码/homeland-landscape.js';
 
 const land=generateHomeland('渭水');
@@ -54,10 +54,47 @@ test('程序林只计算露出水面的树，低岸仍可砍有实体的模型�
  assert.equal(inside(dry).length,high.plants.length+high.props.length);
 });
 
+test('同一片林地改成沙洲、浅滩或农田后不生树，田界外仍能生成树木',()=>{
+ const world={...land,features:[],plots:[],ground:()=>.3,biome:()=>'forest',
+  shore:()=>Infinity,crossing:()=>Infinity};
+ const trunks=changes=>treeTrunks({...world,...changes},-136,-64);
+ const original=trunks({});
+ assert.ok(original.length>10);
+ assert.deepEqual(trunks({shore:()=>.4}),[]);
+ assert.deepEqual(trunks({crossing:()=>.4}),[]);
+ for(const kind of ['sand','ford','farm'])assert.deepEqual(trunks({biome:()=>kind}),[]);
+ // 将农田、耕地资源分别放在原有树干处，检验实际清场距离。
+ const {x,z}=original[0];
+ for(const patch of [{plots:[{x,z,w:1.6,d:1.2}]},{features:[{x,z,kind:'grain'}]}]){
+  const outside=trunks(patch);
+  assert.ok(outside.length>0);
+  assert.ok(outside.every(t=>Math.hypot(t.x-x,t.z-z)>=1.35));
+ }
+});
+
+test('同面积的洛阳盆地比南北山地稀疏，程序树和模型树与铺路缓存一致',()=>{
+ function count(x0,z0){
+  let sum=0;
+  for(let i=0;i<3;i++)for(let j=0;j<3;j++){
+   const x=x0+i*edge,z=z0+j*edge;
+   const {plants,props}=scatterPatch(land,x,z);
+   const roots=plants.concat(props.filter(p=>p.treeKey));
+   assert.deepEqual(treeTrunks(land,x,z).map(treeKey),roots.map(treeKey));
+   for(const root of roots)assert.ok(land.shore(root.x,root.z)>.41);
+   sum+=roots.length;
+  }
+  return sum;
+ }
+ const basin=count(0,16);
+ for(const mountain of [count(-136,-64),count(-16,56),count(72,48)])assert.ok(basin<mountain);
+});
+
 test('斜路、竖路与负坐标区块边界逐棵对照渲染数据，经过同一片林地只记一次',()=>{
  const trunks=campProps(land).filter(p=>p.treeKey);
  const models=[],rocks=[];
- for(let x=-24;x<24;x+=edge)for(let z=-24;z<24;z+=edge){
+ // 从盆地穿过林缘进入山林，确保稀疏平地与密林都参与逐棵核对。
+ const span=edge*6,reach=span-2;
+ for(let x=-span;x<span;x+=edge)for(let z=-span;z<span;z+=edge){
   const {plants,props}=scatterPatch(land,x,z);
   trunks.push(...plants);
   for(const p of props){
@@ -70,8 +107,8 @@ test('斜路、竖路与负坐标区块边界逐棵对照渲染数据，经过�
   }
  }
  assert.ok(models.length>0&&rocks.length>0);
- const path=route({x:-8,z:-22},{x:-8,z:22},{x:22,z:-8},{x:-22,z:-8},
-  models[0],rocks[0],{x:-8,z:-22},{x:-8,z:22});
+ const path=route({x:-8,z:-reach},{x:-8,z:reach},{x:reach,z:-8},{x:-reach,z:-8},
+  models[0],rocks[0],{x:-8,z:-reach},{x:-8,z:reach});
  const hits=timberAlong(land,path);
  const expected=new Set();
  for(const p of trunks){
@@ -126,11 +163,18 @@ test('程序树倒下只撤销自身的遮蔽，重复刷新仍保留邻树阴�
   if(original)globalThis.document=original;
   else delete globalThis.document;
  }
- country.update({x:-4,z:-5,w:1,h:1});
- const tile=country.patches.get('-8_-8'),shade=tile.children[0].geometry.attributes.color;
- const u=p=>Math.round((p.x+8)*10),v=p=>Math.round((p.z+8)*10);
+ // 在林地里找一对真实树影相交的树，出生地的草甸无需满足这个条件。
+ let x0,z0,tree;
+ const u=p=>Math.round((p.x-x0)*10),v=p=>Math.round((p.z-z0)*10);
  const overlap=(a,b)=>a!==b&&Math.hypot(u(a)-u(b),v(a)-v(b))<Math.ceil(6*b.r);
- const tree=plants.find(p=>plants.some(q=>overlap(p,q)));
+ for(const x of [-2*edge,-3*edge,-4*edge]){
+  x0=x;z0=-edge;
+  country.update({x:x0+4,z:z0+3,w:1,h:1});
+  tree=plants.find(p=>plants.some(q=>overlap(p,q)));
+  if(tree)break;
+ }
+ assert.ok(tree);
+ const tile=country.patches.get(x0+'_'+z0),shade=tile.children[0].geometry.attributes.color;
  const other=plants.find(p=>overlap(tree,p)),i=u(tree)+v(tree)*81;
  const initial=shade.getX(i),felled=new Map([[treeKey(tree),0]]);
  tile.userData.refreshShade(felled);

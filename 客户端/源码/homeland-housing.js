@@ -57,6 +57,8 @@ export function bindHousing(root,camp,game,chart,march,inform){
   origin=worker=selected=null;box.hidden=tip.hidden=true;
  }
  function check(site){
+  const outside=game.rangeError(site,origin);
+  if(outside)return outside;
   if(!chart.explored(site))return '请先派队伍探索此处';
   const crew=worker||state.units.find(u=>readyCrew(u,origin));
   return crew?game.reason('house',site,crew):'本聚点暂无空闲劳作队';
@@ -102,7 +104,7 @@ export function bindHousing(root,camp,game,chart,march,inform){
   if(origin===null)return;
   box.hidden=false;
   const reason=selected&&check(selected);
-  label(benefit,game.town(origin).name+' · 人口上限 +'+housing.capacity+' · 可成家');
+  label(benefit,game.town(origin).name+' · 人口上限 +'+housing.capacity+' · 半径 +1');
   label(details,game.cost('house')+' 点 · 抵达后施工约 '+Math.ceil(housing.seconds/(1+game.bonus(origin)/100))+' 秒');
   confirm.disabled=!selected||!!reason;
   confirm.title=reason||(!selected?'先点选平地':'确认后扣除木材、石料和行动点');

@@ -1,10 +1,12 @@
 import * as T from 'three';
+import {meadow} from './homeland-meadow.js';
+import {latitude} from './homeland-groves.js';
 import {terrainSurface,bedrock} from './earth.js';
 import {edge,campProps,scatterPatch,treeKey} from './homeland-trees.js';
 
 const {sin,cos}=Math,smooth=T.MathUtils.smoothstep;
 const steps=80;
-const tones={plain:0xa4b467,forest:0x84994e,marsh:0x7e9c72,hill:0xb19d62,
+const tones={loess:0xc6aa67,plain:0xa4b467,forest:0x84994e,marsh:0x7e9c72,hill:0xb19d62,
  mountain:0xae9a89,canyon:0xb98e61,water:0xd2bb85,ford:0xbeb08b};
 const colors=Object.fromEntries(Object.entries(tones).map(([key,c])=>[key,new T.Color(c)]));
 
@@ -35,14 +37,19 @@ function shadeTrees(tile,plants,shade){
 }
 
 // 相邻地块共用采样坐标。只给可能出水的三角形附加水面，各河段共享倒影。
-function relief(tile,land,plants,soil,wet){
+function relief(tile,land,plants,soil,wet,yellow){
  const {x0,z0}=tile.userData,{ground,shore,biome}=land;
  const plane=new T.PlaneGeometry(edge,edge,steps,steps).rotateX(-Math.PI/2).translate(x0+4,0,z0+4);
  const p=plane.attributes.position,stride=steps+1;
  const shade=new T.BufferAttribute(new Float32Array(p.count*3),3);
  const tint=new T.Color(),top=new T.Color(),base=new T.Color();
  // 低频生态着色做双线性插值，岸线、岩面和碎石使用实际高程。
- const quilt=Array.from({length:17*17},(_,i)=>colors[biome(x0+i%17*.5,z0+(i/17|0)*.5)]||colors.plain);
+ const quilt=Array.from({length:17*17},(_,i)=>{
+  const x=x0+i%17*.5,z=z0+(i/17|0)*.5,type=biome(x,z);
+  const c=colors[type]||colors.plain,north=yellow(x);
+  if(north===undefined||z>=north||type!=='hill'&&type!=='plain')return c;
+  return c.clone().lerp(colors.loess,.87*smooth(north-z,1.6,8.2));
+ });
  const water=[],bed=[],flow=[],current={};
  for(let j=0;j<=steps;j++){
   const z=z0+j/10;
@@ -109,14 +116,15 @@ function addStones(tile,stones,ground,random,rock,mineral){
 export function buildCountryside(group,land,wet,flora){
  const {ground}=land;
  const patches=new Map([['camp',group]]);
- const soil=terrainSurface(),rock=stoneShape(),mineral=bedrock();
+ const soil=terrainSurface(true),rock=stoneShape(),mineral=bedrock(),yellow=latitude(land,'黄河');
  mineral.vertexColors=false;
  group.userData.objects.push(...campProps(land));
  function build(x0,z0,key){
   const {plants,grass,stones,props,random}=scatterPatch(land,x0,z0);
   const tile=new T.Group();
-  tile.userData={x0,z0,objects:props};
-  relief(tile,land,plants,soil,wet);
+  const herbs=meadow(land,key,grass,plants);
+  tile.userData={x0,z0,objects:props.concat(herbs),herbs};
+  relief(tile,land,plants,soil,wet,yellow);
   addStones(tile,stones,ground,random,rock,mineral);
   flora.grow(tile,plants,grass,[],ground,land.seed+'#'+key);
   return tile;

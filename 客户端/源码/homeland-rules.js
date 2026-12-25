@@ -66,7 +66,7 @@ export function createHomeland(land,known=()=>false) {
   const warehouse=createStores();
   state.stores=warehouse.stores;
   const plans=new WeakMap();
-  const towns=createTowns(state,land),{has,bonus,train,town}=towns;
+  const towns=createTowns(state,land),{has,bonus,train,town,inBuildRange}=towns;
   const families=createFamilies(state,towns,land.seed);
   const cost=kind=>orders[kind].cost-(kind==='move'&&has(0)?1:0);
   const reserved=(index,origin=0)=>!origin&&state.job?.kind==='farm'&&state.job.index===index||
@@ -100,11 +100,14 @@ export function createHomeland(land,known=()=>false) {
 
   // 关雾和舆图只供预览。两种建场入口与最终派工都读取实际探索记录。
   const deposits=(land.features||[]).filter(p=>Object.hasOwn(facilities,p.kind));
-  const buildSites=kind=>deposits.filter(p=>p.kind===kind&&known(p)&&!state.facilities.some(f=>f.site===p));
-  function depositHint(kind){
-    if(buildSites(kind).length)return '';
+  const vacant=kind=>deposits.filter(p=>p.kind===kind&&known(p)&&!state.facilities.some(f=>f.site===p));
+  const buildSites=(kind,origin=0)=>vacant(kind).filter(p=>inBuildRange(p,origin));
+  function depositHint(kind,origin=0){
+    const sites=vacant(kind);
+    if(sites.some(p=>inBuildRange(p,origin)))return '';
+    if(sites.length)return '产地在建设范围外，先扩建';
     const material=facilities[kind].material;
-    return state.facilities.some(f=>f.site.kind===kind)?'请探明更多'+material+'产地':'请先探明'+material+'产地';
+    return state.facilities.some(f=>f.origin===origin&&f.site.kind===kind)?'请探明更多'+material+'产地':'请先探明'+material+'产地';
   }
 
   function reason(kind,index,worker) {
@@ -128,6 +131,11 @@ export function createHomeland(land,known=()=>false) {
       if(!state.units.includes(worker)||worker.id!==role)return '请先选中'+residents[role].name;
       if(worker.job)return residents[role].name+'正在执行任务';
     }else if(state.job)return '队伍尚未归来';
+    if(kind==='house'&&index!==undefined&&(!Number.isFinite(index?.x)||!Number.isFinite(index?.z)))return '请选择建屋位置';
+    if((kind==='house'||kind==='build')&&index){
+      const error=towns.rangeError(index,worker.origin);
+      if(error)return error;
+    }
     if(kind==='house'){
       const {wood,stone}=state.stores.stock;
       const missing=[];

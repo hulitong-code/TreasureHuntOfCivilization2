@@ -57,7 +57,10 @@ export function createChart(canvas,land,camp){
  paintMist(fog,fog.canvas.width,fog.canvas.height);
  fog.fillStyle='#10272677';fog.fillRect(0,0,fog.canvas.width,fog.canvas.height);
  fog.globalCompositeOperation='destination-out';
+ let ring=null;
  function reveal(p,r){
+  // 只有边界附近的迷雾变化时才需要重新采样，平移与缩放只改变投影。
+  if(ring&&Math.abs(Math.hypot(p.x-ring.site.x,p.z-ring.site.z)-ring.r)<=r+1)ring=null;
   fog.beginPath();
   fog.arc(col(p.x),row(p.z),r*fog.canvas.width/worldW*.82,0,Math.PI*2);fog.fill();
   for(const site of locations){
@@ -91,7 +94,40 @@ export function createChart(canvas,land,camp){
   if(drag?.id===e.pointerId)drag=null;
  };
 
- function draw(state,shrouded,overlay){
+ // 建设圈在已探索处贴合地表。迷雾下按平面投影，避免通过边线暴露山脊。
+ function boundary(ctx,site,r,shrouded){
+  const {view:v}=camp,center=camp.screen(site);
+  const radius=r*v.scale;
+  const {clientWidth:w,clientHeight:h}=ctx.canvas;
+  if(center.x+radius<0||center.x-radius>w||center.y+radius*v.depth+3*v.scale<0||center.y-radius*v.depth-3*v.scale>h)return;
+  if(ring?.site!==site||ring.r!==r||ring.shrouded!==shrouded){
+   const points=[];
+   for(let i=0;i<144;i++){
+    const a=i*Math.PI/72,dx=r*Math.cos(a),dz=r*Math.sin(a);
+    const p={x:site.x+dx,z:site.z+dz};
+    const dy=shrouded&&!explored(p)?dz*v.depth:(camp.screen(p,.02).y-center.y)/v.scale;
+    points.push({dx,dy});
+   }
+   ring={site,r,shrouded,points};
+  }
+  const markers=[];
+  ctx.save();ctx.beginPath();
+  for(const [i,{dx,dy}] of ring.points.entries()){
+   const x=center.x+dx*v.scale,y=center.y+dy*v.scale;
+   ctx.lineTo(x,y);
+   if(i%18===0)markers.push({x,y});
+  }
+  ctx.closePath();
+  ctx.lineJoin='round';ctx.lineWidth=5;ctx.strokeStyle='#14211da6';ctx.stroke();
+  ctx.lineWidth=1.9;ctx.strokeStyle='#ffda86';ctx.setLineDash([12,5]);ctx.stroke();
+  ctx.setLineDash([]);ctx.lineWidth=1.5;ctx.fillStyle='#725027';
+  for(const {x,y} of markers){
+   ctx.beginPath();ctx.moveTo(x-5,y);ctx.lineTo(x,y-5);
+   ctx.lineTo(x+5,y);ctx.lineTo(x,y+5);ctx.closePath();ctx.fill();ctx.stroke();
+  }
+  ctx.restore();
+ }
+ function draw(state,shrouded,overlay,range=null){
   const view=camp.view,places=shrouded?discovered:locations;
   shown=drag?.region||region();
   const {x:left,z:top,w,h}=shown;
@@ -124,6 +160,14 @@ export function createChart(canvas,land,camp){
    ctx.strokeStyle='#fbd58f';ctx.lineWidth=local?2.7:1.6;ctx.stroke();
   }
   if(shrouded)paint(fog);
+  if(range){
+   const {site,radius}=range;
+   ctx.save();ctx.beginPath();
+   ctx.ellipse(sx(site.x),sz(site.z),radius*ratio,radius*height/h,0,0,Math.PI*2);
+   ctx.strokeStyle='#152521';ctx.lineWidth=4;ctx.stroke();
+   ctx.strokeStyle='#ffda80';ctx.lineWidth=2.2;ctx.stroke();ctx.restore();
+   boundary(overlay,site,radius,shrouded);
+  }
   const built=new Map(state.facilities.map(f=>[f.site,f]));
   const allied=new Set(state.outposts.map(t=>t.site));
   for(const p of places){

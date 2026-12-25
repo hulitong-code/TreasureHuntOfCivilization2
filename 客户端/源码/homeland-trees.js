@@ -1,4 +1,5 @@
 import {roadHalfWidth} from './homeland-march.js';
+import {createGroves} from './homeland-groves.js';
 
 export const edge=8;
 export const treeKey=({x,z})=>x+','+z;
@@ -24,7 +25,8 @@ function forest(land){
  prop('willow',west(near)-.27,near,1.68+random()*.37);
  const opposite=.41+random()*2;
  prop('willow',east(opposite)+.32,opposite,1.70+random()*.44);
- const data={camp,focus:[...homes,...camp],reserved:[...homes,...shelters,hub,...features],trees:new Map()};
+ const data={camp,focus:[...homes,...camp],reserved:[...homes,...shelters,hub,...features,...(land.plots||[])],
+  chance:createGroves(land),trees:new Map()};
  forests.set(land,data);
  return data;
 }
@@ -35,13 +37,14 @@ export function campProps(land){
 
 // 渲染和修路用同一组连续坐标。草、石、树共用本区块的独立随机序列。
 export function scatterPatch(land,x0,z0){
- const {ground,shore,crossing,biome}=land;
- const {focus,reserved,trees}=forest(land);
+ const {ground,shore,crossing,biome,hub}=land;
+ const {focus,reserved,trees,chance}=forest(land);
  const key=x0+'_'+z0,occupied=new Set(),random=land.scatter(key);
  const nearby=reserved.filter(p=>Math.abs(p.x-x0-4)<6&&Math.abs(p.z-z0-4)<6);
  const plants=[],grass=[],stones=[],props=[],prop=placeProp(props,ground,random);
  const clearing=(x,z)=>nearby.some(p=>(x-p.x)**2+(z-p.z)**2<
-  (p.kind==='tribe'||p.kind==='village'||p.kind==='stone'||p.kind==='wood'?1.65:p.kind?1.06:1.12)**2);
+  (p.kind==='tribe'||p.kind==='village'||p.kind==='stone'||p.kind==='wood'?1.65:
+   p.kind==='grain'||p.w&&p.d?1.35:p.kind?1.06:1.12)**2);
  // 在各河段的实际岸线上散布碎石与芦苇，给渡口和引水渠留出通道。
  for(let i=0;i<1060;i++){
   const x=x0+random()*edge,z=z0+random()*edge;
@@ -62,15 +65,19 @@ export function scatterPatch(land,x0,z0){
    if(random()<.41)stones.push({x,z,r:.07+random()**2*.46});
    if(random()<.034)prop(zone==='canyon'?'outcrop':'cliff',x,z,1.55+random()*1.6,random()*6,y-.33);
   }
-  const chance=zone==='forest'?.58:zone==='hill'?.23:marsh?.065:zone==='plain'?.099:.04;
-  if(random()>chance||focus.some(o=>(x-o.x)**2+(z-o.z)**2<.67)||props.some(o=>(x-o.x)**2+(z-o.z)**2<.67))continue;
+  if(random()>=chance(x,z,zone))continue;
+  const bank=shore(x,z);
+  if(bank<=.41||focus.some(o=>(x-o.x)**2+(z-o.z)**2<.67)||props.some(o=>(x-o.x)**2+(z-o.z)**2<.67))continue;
   const ix=Math.floor((x-x0)*1.9),iz=Math.floor((z-z0)*1.9);
   if(occupied.has(ix+iz*256))continue;
   occupied.add(ix+iz*256);
   let r=.76+random()*(zone==='forest'?1.47:1.13);
+  // 村后留下零散大树，南侧树冠压低，避免遮住开田和建屋的视线。
+  if(z<hub.z&&(x-hub.x)**2+(z-hub.z)**2<36)r=Math.max(r,1.38);
   if(x>-6.2&&x<1&&z>3.2)r=Math.min(r,.69*(z-2.86));
   const pine=y>.74&&random()<.79;
-  if(r>1.29&&random()<.12)prop(marsh?'willow':pine?'pine':'oak',x,z,r);
+  const willow=marsh||bank<1.35;
+  if(r>1.29&&random()<(willow?.35:.12))prop(willow?'willow':pine?'pine':'oak',x,z,r);
   else if(y>=.116)plants.push({x,z,r,pine});
  }
  // 只缓存树干位置，不保留渲染对象和模型状态。程序林与 foliage.js 采用同一水位线。
@@ -81,10 +88,18 @@ export function scatterPatch(land,x0,z0){
  return {plants,grass,stones,props,random};
 }
 
+// 农田避让、铺路和渲染共用树干坐标。返回只读缓存，砍伐结果由各局单独记录。
+export function treeTrunks(land,x0,z0){
+ if(!land.scatter)return [];
+ const {trees}=forest(land),key=x0+'_'+z0;
+ if(!trees.has(key))scatterPatch(land,x0,z0);
+ return trees.get(key);
+}
+
 // 按区块列裁剪长斜路，只查询该列路段及路肩、路端圆角覆盖的行。
 export function timberAlong(land,path){
  if(!land?.scatter||!(path?.length>=2))return [];
- const {camp,trees}=forest(land),hits=new Map();
+ const {camp}=forest(land),hits=new Map();
  for(let i=1;i<path.length;i++){
   const a=path[i-1],b=path[i],dx=b.x-a.x,dz=b.z-a.z,d2=dx*dx+dz*dz;
   if(!(d2>0&&Number.isFinite(d2)))continue;
@@ -104,9 +119,7 @@ export function timberAlong(land,path){
    const top=Math.floor((Math.min(start,end)-radius)/edge);
    const bottom=Math.floor((Math.max(start,end)+radius)/edge);
    for(let row=top;row<=bottom;row++){
-    const z0=row*edge,key=x0+'_'+z0;
-    if(!trees.has(key))scatterPatch(land,x0,z0);
-    for(const p of trees.get(key))visit(p);
+    for(const p of treeTrunks(land,x0,row*edge))visit(p);
    }
   }
  }
