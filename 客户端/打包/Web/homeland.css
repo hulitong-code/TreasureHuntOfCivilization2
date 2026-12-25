@@ -316,3 +316,134 @@
  #camp-production span,#camp-production strong{font-size:11px}
  .camp-bottom{gap:2px}
 }
+
+/* 河谷舆图 */
+#camp-map{cursor:grab}
+#homeland [data-map],#homeland [data-plot],#camp-chart{touch-action:none}
+#homeland.camp-drag,#homeland.camp-drag :is(#camp-map,[data-map],[data-plot]){cursor:grabbing!important}
+#camp-compass{
+ position:absolute;z-index:5;right:max(2.2vw,var(--safe-r));
+ top:calc(var(--safe-t) + clamp(57px,7.9vh,94px) + .78em);
+ width:clamp(156px,12vw,222px);font-size:.92em;
+ display:grid;gap:.46em;text-align:center;
+}
+.camp-chart-frame,.camp-tools{
+ background:var(--camp-panel);border:1px solid var(--camp-line);
+ box-shadow:0 4px 13px #09151259;
+}
+.camp-chart-frame{padding:4px 4px 0}
+#camp-chart{display:block;width:100%;height:auto;cursor:crosshair;border:1px solid #af92566b}
+#camp-seed-open{
+ width:100%;display:flex;align-items:center;justify-content:space-around;gap:.42em;
+ padding:.55em .35em;letter-spacing:.07em;white-space:nowrap;
+}
+#camp-seed-open b{font:500 1.04em ui-monospace,monospace;overflow:hidden;text-overflow:ellipsis;color:#ffde9c}
+.camp-tools{display:flex;align-items:stretch;padding:3px;color:#ffe0a6}
+.camp-tools button{flex:auto;min-height:30px}
+.camp-tools button+button{border-left:1px solid var(--camp-line)}
+#camp-in,#camp-out{font-size:1.3em}
+#camp-compass button:hover,#camp-seed-panel button:hover{background:#ad87402e;color:#fff2ce}
+#camp-compass small{font-size:.9em;letter-spacing:.09em;text-shadow:0 1px 4px #111,0 2px 6px #111;pointer-events:none}
+#camp-seed-panel{width:min(416px,92vw);padding:clamp(18px,4vw,30px);font-size:15px}
+#camp-seed-panel h2{font-size:29px;margin-bottom:20px}
+#camp-seed-panel form>div,#camp-seed-panel footer{display:flex;gap:9px;margin-top:10px}
+#camp-seed-panel footer{justify-content:flex-end;margin-top:22px;position:static}
+#camp-seed-panel p{font-size:14px}
+#camp-seed-panel button,#camp-seed{
+ border:1px solid #d6b37188;background:#111f1c8f;padding:10px 15px;white-space:nowrap;
+}
+#camp-seed-panel [type=submit]{background:#78411e;color:#ffe5b4;border-color:#dfa96c}
+#camp-seed{min-width:0;flex:auto;user-select:text;-webkit-user-select:text;font:16px var(--sans);color:#ffe0a6}
+@media(max-width:820px),(max-height:530px){
+ #camp-compass{top:calc(var(--safe-t) + 54px);right:max(7px,var(--safe-r));width:132px}
+ #camp-compass small{display:none}
+}
+@media(max-width:620px) and (min-height:531px){
+ #camp-compass{top:calc(var(--safe-t) + 96px);width:115px}
+ #camp-seed-open{padding:.46em .1em;letter-spacing:0;gap:.15em}
+ .camp-tools{padding:1px}
+ .camp-tools button{min-height:28px}
+}
+@media(max-height:530px),(max-width:620px) and (max-height:680px){
+ #camp-compass{width:122px;gap:.22em}
+ #camp-chart{width:80px;margin:auto}
+ .camp-chart-frame{padding:1px 0}
+ #camp-seed-open{padding:4px;letter-spacing:0}
+ .camp-tools button{min-height:23px}
+}
+@media(max-height:380px){
+ #camp-chart{display:none}
+}
+@media (pointer:coarse){
+ #camp-compass small{font-size:0}
+ #camp-compass small:after{content:'拖动平移 · 双指缩放';font-size:12px}
+}
+
+/* 聚点落成后，禹的头像接替河边的选中标记。 */
+.camp-village{display:flex;align-items:center;gap:1em}
+.camp-head #camp-yu{
+ position:relative;padding:0;width:clamp(43px,6.2vh,72px);aspect-ratio:1;
+ border-radius:50%;border:2px solid #f6d59d;outline:1px solid #ae8558;outline-offset:2px;
+}
+#camp-yu img{display:block;width:100%;height:100%;border-radius:50%;object-fit:cover;object-position:center 43%}
+#camp-yu b{
+ position:absolute;right:-.43em;bottom:-.12em;background:#933a21;letter-spacing:0;
+ padding:.09em;border:1px solid #ffdb94;font:1.08em/1 Ma;color:#ffefd2;
+}
+#camp-yu:is(:hover,[aria-pressed=true]){box-shadow:0 0 16px #ffbd57a6;outline-color:#fff4cd}
+.camp-head #camp-census{
+ display:grid;gap:.18em;padding:.13em .44em;text-align:left;border-color:transparent;
+ background:transparent;letter-spacing:.04em;white-space:nowrap;
+}
+#camp-census strong{font:600 1.15em/1.25 var(--serif);color:#ffe0a5}
+#camp-census small{font-size:.88em;color:#e3dfc8}
+#camp-growth{
+ display:flex;gap:1.5em;align-items:center;pointer-events:auto;justify-content:space-between;
+ width:min(100%,50em);padding:.48em .8em;background:var(--camp-panel);
+ border:1px solid var(--camp-line);color:#ffdfaa;
+}
+#camp-growth div,#camp-growth button{display:grid;gap:.24em;text-align:left}
+#camp-growth small{font-size:.88em;color:#d4d9c3}
+#camp-growth b{font:600 1.08em var(--serif)}
+#camp-growth .camp-bonus{border-left:1px solid var(--camp-line);padding-left:1.5em}
+#camp-growth #camp-admit{
+ padding:.35em 1.5em;text-align:center;background:linear-gradient(120deg,#894323,#68321c);
+ border:1px solid #eab669;white-space:nowrap;
+}
+#camp-admit small{color:#ffebcc}
+#camp-growth #camp-admit:enabled:hover{border-color:#ffe39b;filter:brightness(1.2)}
+#camp-growth #camp-admit:disabled{background:#293c32;opacity:.74;cursor:default;border-color:var(--camp-line)}
+@media(max-width:820px),(max-height:530px){
+ .camp-head #camp-yu{width:34px}
+ .camp-village{gap:.6em}
+ #camp-growth{gap:.42em;padding:.27em .55em}
+ #camp-growth #camp-admit{padding:.25em .52em}
+}
+@media(max-width:620px){
+ #camp-census strong{font-size:13px}
+ #camp-census small{font-size:11px}
+ .camp-head #camp-census{padding:0}
+ #camp-growth .camp-bonus{display:none}
+ #camp-growth div{gap:2px}
+ #camp-growth small{font-size:11px}
+ #camp-growth b{font-size:13px}
+}
+@media(max-width:365px){
+ .camp-village{gap:6px}
+ .camp-head #camp-yu{width:30px}
+ #camp-census strong{font-size:12px;letter-spacing:0}
+ #camp-census small{font-size:10px}
+ #homeland[data-founded="1"] .camp-ap{left:46%}
+ #homeland[data-founded="1"] .camp-ap:has(+ nav #camp-reset:focus){left:42%}
+ #camp-crew{font-size:11px}
+}
+@media(max-width:620px) and (max-height:680px) and (orientation:portrait){
+ #camp-compass{width:116px;display:flex;flex-direction:column}
+ #camp-chart{display:none}
+ #camp-compass small{display:none}
+}
+@media(max-height:530px) and (orientation:landscape){
+ #camp-growth{padding:2px 6px;width:auto;gap:1em}
+ #camp-growth div,#camp-growth #camp-admit{display:flex;gap:.62em;align-items:center}
+ #camp-growth .camp-bonus{display:none}
+}

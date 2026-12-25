@@ -71,7 +71,7 @@ async function run(){
   await page.setViewportSize({width:390,height:844});
   await page.tap('#camp-hub');
   await page.tap('[data-recruit="4"]');
-  await page.tap('#founder');
+  await page.tap('#camp-yu');
   await page.tap('[data-order=survey]');
   await wait({job:'survey',production:4});
   await wait({units:2,production:'',job:'',trail:1});

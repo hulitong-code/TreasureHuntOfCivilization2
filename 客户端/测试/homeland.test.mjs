@@ -257,3 +257,55 @@ test('长帧与逐帧结算的生产和劳作一致，中途到任不改变已�
   assert.equal(a.state.production,null);
   assert.equal(a.state.job,null);
 });
+
+test('聚点竣工安置五男五女，招纳占用生产槽，取消不迁入，人口满时不得扣点',()=>{
+ const game=createHomeland(camp),{state}=game;
+ assert.equal(game.count(),0);
+ assert.match(game.admit(),/建立/);
+ game.issue('found');game.tick(1);
+ assert.equal(game.count(),0);
+ game.tick(3.5);
+ assert.ok(state.founded);
+ assert.deepEqual(state.population,{men:5,women:5});
+ assert.equal(game.capacity(),12);
+ assert.equal(game.admit(),'');
+ assert.equal(state.ap,3);
+ assert.ok(game.produce(1));assert.ok(game.admit());
+ game.tick(1);
+ game.cancelProduction();
+ assert.equal(state.ap,5);assert.equal(game.count(),10);
+ assert.equal(game.produce(1),'');assert.ok(game.admit());
+ game.tick(5);assert.equal(game.count(),10);
+ assert.equal(game.admit(),'');
+ game.tick(4.99);assert.equal(game.count(),10);
+ game.tick(.01);assert.equal(game.count(),12);
+ assert.deepEqual(state.population,{men:6,women:6});
+ assert.equal(state.production,null);
+ assert.match(game.admit(),/开田/);assert.equal(state.ap,5);
+});
+
+test('先开田也计入聚点上限，人口逐户增加，每增长四人提升后续劳作效率',()=>{
+ const g=createHomeland(camp);
+ function finish(command,i){
+  assert.equal(g.issue(command,i),'');
+  g.tick(60);
+ }
+ finish('farm',0);finish('found');
+ assert.equal(g.capacity(),16);
+ for(let i=0;i<2;i++){assert.equal(g.admit(),'');g.tick(5)}
+ assert.equal(g.bonus(),5);
+ const base=established();
+ base.issue('survey');g.issue('survey');
+ assert.ok(Math.abs(base.state.job.remaining/g.state.job.remaining-1.05)<1e-8);
+ g.tick(30);finish('drain');
+ assert.equal(g.capacity(),18);
+ finish('farm',1);finish('farm',2);
+ assert.equal(g.capacity(),30);
+ for(let i=0;i<3;i++)finish('move');
+ assert.equal(g.capacity(),36);
+ while(g.count()<36){assert.equal(g.admit(),'');g.tick(5)}
+ assert.equal(g.bonus(),30);
+ assert.match(g.admit(),/已满/);
+ assert.deepEqual(g.state.population,{men:18,women:18});
+ assert.equal(g.state.units.length,0);
+});

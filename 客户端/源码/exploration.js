@@ -24,59 +24,62 @@ export function paintMist(ctx,width,height){
  ctx.drawImage(cloud,0,0,width,height);
 }
 
-// 保留世界坐标下的足迹。窗口旋转后重新投影，关闭迷雾不会改写探索进度。
-export function createExploration(canvas,screen,land){
- const ctx=canvas.getContext('2d'),seen=new Map(),changes=new Set();
- let last,redraw=true;
+// 记录在世界坐标里。镜头只裁切云图，平移、缩放和关闭迷雾均不算探索。
+export function createExploration(canvas,camp,land,chart){
+ const ctx=canvas.getContext('2d'),seen=new Map();
+ const paper=document.createElement('canvas'),ink=paper.getContext('2d');
+ const resolution=32;
+ paper.width=72*resolution;paper.height=60*resolution;
+ const projectZ=Math.sin(.86),up=Math.cos(.86);
+ const prev=new WeakMap();
+ let revision=-1,dirty=true;
+ paintMist(ink,paper.width,paper.height);
+ ink.globalCompositeOperation='destination-out';
  function reveal(p,r){
-  const key=Math.round(p.x*6)+','+Math.round(p.z*6);
-  if(seen.get(key)?.r>=r)return;
-  seen.set(key,{x:p.x,z:p.z,r});
-  changes.add(key);
+  const key=Math.round(p.x*5)+','+Math.round(p.z*5);
+  if((seen.get(key)??0)>=r)return;
+  seen.set(key,r);dirty=true;
+  chart.reveal(p,r);
+  ink.save();
+  ink.translate((p.x+38)*resolution,(p.z*projectZ-land.ground(p.x,p.z)*up+30-.18)*resolution);
+  ink.scale(r*resolution,r*resolution*.81);
+  const fade=ink.createRadialGradient(0,0,0,0,0,1);
+  fade.addColorStop(0,'#000');fade.addColorStop(.48,'#000');
+  fade.addColorStop(.72,'#000b');fade.addColorStop(1,'#0000');
+  ink.fillStyle=fade;ink.fillRect(-1,-1,2,2);
+  ink.restore();
  }
- function draw(){
-  const {width,height}=canvas;
-  if(redraw)paintMist(ctx,width,height);
-  ctx.save();
-  ctx.scale(.5,.5);
-  ctx.globalCompositeOperation='destination-out';
-  for(const key of redraw?seen.keys():changes){
-   const p=seen.get(key);
-   const {x,y,scale}=screen(p),r=scale*p.r;
-   ctx.save();
-   ctx.translate(x,y-scale*.18);
-   ctx.scale(r,r*.81);
-   const fade=ctx.createRadialGradient(0,0,0,0,0,1);
-   fade.addColorStop(0,'#000');fade.addColorStop(.48,'#000');
-   fade.addColorStop(.72,'#000b');fade.addColorStop(1,'#0000');
-   ctx.fillStyle=fade;ctx.fillRect(-1,-1,2,2);
-   ctx.restore();
+ function track(p,r){
+  const last=prev.get(p);
+  if(last){
+   const steps=Math.ceil(Math.hypot(p.x-last.x,p.z-last.z)/.35);
+   for(let i=1;i<steps;i++)reveal({x:last.x+(p.x-last.x)*i/steps,z:last.z+(p.z-last.z)*i/steps},r);
   }
-  ctx.restore();
-  redraw=false;
-  changes.clear();
+  prev.set(p,{x:p.x,z:p.z});
+  reveal(p,r);
  }
+ reveal(land.founder,3.28);
+ reveal(land.hub,2.66);
+ for(const home of land.homes)reveal(home,1.68);
+ for(const [i,plot] of land.plots.entries())reveal(plot,i===1?2.49:1.62);
  function update(state,enabled){
-  if(last!==state){
-   last=state;seen.clear();changes.clear();redraw=true;
-   reveal(land.founder,3.28);
-   reveal(land.hub,2.66);
-   for(const home of land.homes)reveal(home,1.68);
-   reveal(land.plots[1],2.49);
-   reveal(land.plots[0],1.62);
-  }
   if(state.founded)reveal(land.hub,3.66);
-  if(state.party)reveal(state.party,1.94);
-  for(const unit of state.units)reveal(unit,unit.id===1?3.84:2.38);
-  // 低帧率下即使跨过整段任务，也要留下已开通的道路和迁居地。
+  if(state.party)track(state.party,1.94);
+  for(const unit of state.units)track(unit,unit.id===1?3.84:2.38);
   if(state.trail===1)for(const p of land.trail)reveal(p,2.18);
   for(let i=0;i<state.moved;i++)reveal(land.shelters[i],1.82);
   if(state.drain===1)for(const p of land.ditch)reveal(p,1.68);
   for(let i=0;i<land.plots.length;i++)if(state.fields[i])reveal(land.plots[i],2.1);
   canvas.hidden=!enabled;
-  if(enabled&&(redraw||changes.size))draw();
+  const v=camp.view;
+  if(enabled&&(dirty||revision!==v.revision)){
+   ctx.clearRect(0,0,canvas.width,canvas.height);
+   ctx.drawImage(paper,(38+v.x-v.w/2)*resolution,(30+(v.z-v.h/2)*projectZ)*resolution,
+    v.w*resolution,v.h*projectZ*resolution,0,0,canvas.width,canvas.height);
+   revision=v.revision;dirty=false;
+  }
  }
  return {update,resize(w,h){
-  canvas.width=Math.ceil(w/2);canvas.height=Math.ceil(h/2);redraw=true;
+  canvas.width=Math.ceil(w/2);canvas.height=Math.ceil(h/2);dirty=true;
  }};
 }

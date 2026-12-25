@@ -111,7 +111,8 @@ export function createActors(scene,ground,founder){
   chief.name='奠基者';
   chief.position.set(founder.x,ground(founder.x,founder.z),founder.z);
   body.add(fallback);
-  chief.add(body,contactShadow(ground,founder));
+  let shadow=contactShadow(ground,founder);
+  chief.add(body,shadow);
   const crew=buildCompany(4,0xa63a20);
   crew.visible=false;
   scene.add(chief,crew);
@@ -141,8 +142,9 @@ export function createActors(scene,ground,founder){
   const basket=pack(),packs=[basket,basket.clone()];
   crew.add(...packs);
   const detail=crew.getObjectByName(crew.name+' · 近景');
-  function update(time,party,selected){
+  function update(time,party,selected,founded){
     if(disposed)return;
+    chief.visible=!founded;
     body.rotation.y=.26+.032*Math.sin(.77*time)-(selected ? .16 : 0);
     body.scale.y=1+Math.sin(time*2.21)*.005;
     crew.visible=!!party;
@@ -175,7 +177,12 @@ export function createActors(scene,ground,founder){
       load.scale.setScalar(figure?1:.8);
     }
   }
-  return {update,dispose(){
+  return {update,relocate(){
+    chief.position.y=ground(founder.x,founder.z);
+    chief.remove(shadow);release(shadow);
+    shadow=contactShadow(ground,founder);
+    chief.add(shadow);
+  },dispose(){
     if(disposed)return;
     disposed=true;
     chief.removeFromParent();
