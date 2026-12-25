@@ -16,15 +16,15 @@
 
 ## 运行
 
-- **Apple Silicon Mac**：运行 `发布/文明求索2.app`（需先按 `客户端/打包/Mac/package_macos.py` 重新打包，或从 Release 下载）。
-- **Windows x64**：解压 `发布/文明求索2-Windows-x64.zip`，双击「文明求索2.exe」，保留旁边的运行库与 `resources` 目录。
+- **Apple Silicon Mac**：从 [v0.1.0 Release](https://github.com/hulitong-code/TreasureHuntOfCivilization2/releases/tag/v0.1.0) 下载 `wenmingqiusuo2-v0.1.0-macos-arm64.zip`，解压后打开「文明求索2.app」。
+- **Windows x64**：从同一 Release 下载 `wenmingqiusuo2-v0.1.0-windows-x64.zip`，解压后双击「文明求索2.exe」，保留旁边的运行库与 `resources` 目录。
 - **开发**：进入 `客户端/app` 后运行 `npm start`（依赖 Electron）。
 
 操作、画质设置与构建方法详见 [客户端说明](客户端/说明.md)；模型资料见 [大禹模型说明](君主/大禹/模型说明.md)。
 
 ## 关于 `发布/`
 
-`发布/` 内的 App 与 Windows 压缩包含有 Electron 运行时，单文件超过 GitHub 的 100 MB 限制，因此不随仓库提交，随附于 GitHub Release。重新打包方法见 `客户端/说明.md`。
+`发布/` 内的 App 与 Windows 压缩包含有 Electron 运行时，单文件超过 GitHub 的 100 MB 限制，因此不随仓库提交，已随 [v0.1.0 Release](https://github.com/hulitong-code/TreasureHuntOfCivilization2/releases/tag/v0.1.0) 发布。重新打包方法见 `客户端/说明.md`。
 
 ## 本地配置
 
