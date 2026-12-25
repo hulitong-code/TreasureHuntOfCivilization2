@@ -283,5 +283,8 @@ function build(seed, random, neighbors, W, H) {
     }
   }
   if (cells.filter(c=>c.known && c.kind==='mountain' && c.row<row0).length<3) return null;
-  return {seed,width:W,height:H,cells,sites,roads,start:village,neighbors};
+  // 绘制水流时沿生成用的主河道和支流取切线，不从陆地边缘猜测流向。
+  return {seed,width:W,height:H,cells,sites,roads,start:village,neighbors,
+    hydrology:{channel,halfWidth,branches:branches.map(({sideOfRiver,mouth,centerline,lower,upper,half})=>
+      ({sideOfRiver,mouth,centerline,lower,upper,half}))}};
 }

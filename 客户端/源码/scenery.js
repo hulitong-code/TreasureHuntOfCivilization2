@@ -9,7 +9,15 @@ const trees=new Set(['oak','pine','willow','reed','millet']);
 const dock=new Set(['canoe','landing']);
 const cache=new Map();
 const loader=new GLTFLoader();
-let queue=Promise.resolve();
+// 先展示码头，再加载分散在四周的地貌。限制并发，避免同时解码整片林地的贴图。
+const queue=[];
+let active=0;
+function pump(){
+ while(active<2&&queue.length){
+  active++;
+  queue.shift()().finally(()=>{active--;pump()});
+ }
+}
 function release(asset){
  if(!asset)return;
  for(const m of asset.parts){m.geometry.dispose();m.material.dispose()}
@@ -52,12 +60,17 @@ function request(id,res){
  if(entry?.res===res)return entry;
  const old=entry;
  entry={res};cache.set(id,entry);
- queue=queue.then(async()=>{
+ queue.push(async()=>{
   release(old?.asset);
   if(cache.get(id)!==entry)return;
-  try{entry.asset=await load(id,res)}
+  try{
+   const asset=await load(id,res);
+   if(cache.get(id)===entry)entry.asset=asset;
+   else release(asset);
+  }
   catch{console.warn('地貌模型载入失败，保留远景细节',id)}
  });
+ pump();
  return entry;
 }
 
@@ -65,7 +78,7 @@ export function createScenery(scene){
  const batches=new Map();
  const matrix=new T.Matrix4(),rot=new T.Quaternion(),v=new T.Vector3(),s=new T.Vector3(),tmp=new T.Matrix4();
  const up=new T.Vector3(0,1,0),color=new T.Color();
- let last='',missing=false,visible;
+ let last='',missing=false,visible,ordered;
  function clear(batch){for(const mesh of batch.meshes){mesh.removeFromParent();mesh.dispose()}}
  function render(id,points,time){
   const batch=batches.get(id);
@@ -100,16 +113,19 @@ export function createScenery(scene){
      if(Math.abs(p.x-cx)>w*.5+p.r||Math.abs(p.z-cz)>h*.5+p.r+.8)continue;
      (visible[p.id]??=[]).push(p);
     }
-    for(const [id,points] of Object.entries(visible)){
-     const priority=p=>Math.hypot(cx-p.x,cz-p.z)/p.r;
+    const priority=p=>Math.hypot(cx-p.x,cz-p.z)/p.r;
+    ordered=Object.entries(visible);
+    for(const [id,points] of ordered){
      points.sort((a,b)=>priority(a)-priority(b));
      points.length=Math.min(points.length,Math.ceil(sizes[id]*(aniso<=2&&!buildings.has(id)?.45:1)));
     }
+    const rank=([id,points])=>dock.has(id)?-1:priority(points[0]);
+    ordered.sort((a,b)=>rank(a)-rank(b));
     for(const id of batches.keys())if(!visible[id])render(id,[],time);
    }
    if(missing){
     missing=false;
-    for(const [id,points] of Object.entries(visible)){
+    for(const [id,points] of ordered){
      const current=batches.get(id);
      const entry=request(id,res);
      if(current&&entry!==current.entry){clear(current);batches.delete(id)}

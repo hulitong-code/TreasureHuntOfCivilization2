@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {createForest} from './foliage.js';
 
 const TAU = 2 * Math.PI;
 const TILE = 384;
@@ -179,10 +180,11 @@ export function createBotany() {
   texture.colorSpace=T.SRGBColorSpace;
   texture.anisotropy=4;
   const material=new T.MeshLambertMaterial({
-    map:texture,vertexColors:true,side:T.DoubleSide,alphaTest:.38,alphaToCoverage:true,
+    map:texture,vertexColors:true,side:T.DoubleSide,alphaTest:.38,
   });
 
   const breeze={value:0};
+  const forest=createForest(texture,breeze,seeded);
   material.onBeforeCompile=shader=>{
     shader.uniforms.breeze=breeze;
     shader.vertexShader='uniform float breeze;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
@@ -215,76 +217,13 @@ export function createBotany() {
               x+.25-margin,y-margin,x+margin,y-margin);
       index.push(i,i+1,i+2,i+2,i+3,i);
     }
-    // The cards are inclined in world space: several interleaving planes at
-    // different heights, lit and shadowed by nearby trees and by each other.
-    function crown(x,y,z,r,a,tilt,tile,lum) {
-      const u=Math.cos(a),v=Math.sin(a),w=r*(.83+rand()*.29);
-      const h=r*Math.sin(tilt),d=r*Math.cos(tilt),p=u*w,q=v*w;
-      quad([x-p+v*d,y-h,z+q+u*d],[x+p+v*d,y-h,z-q+u*d],
-           [x+p-v*d,y+h,z-q-u*d],[x-p-v*d,y+h,z+q-u*d],tile,lum,
-           v*Math.sin(tilt*.6),Math.cos(tilt*.6),u*Math.sin(tilt*.6),.82);
-    }
     function blade(x,y,z,r,h,a,tile,light) {
       const p=r*Math.abs(Math.cos(a)),q=r*Math.sin(a),vz=h*(.23+rand()*.32),vx=h*(rand()-.4)*.17;
       quad([x-p,y,z+q],[x+p,y,z-q],[x+p+vx,y+h,z-q-vz],[x-p+vx,y+h,z+q-vz],
         tile,light,.04,.95,.31,.75);
     }
-    function stem(x,y,z,X,Y,Z,r,s,n) {
-      for(let j=0;j<n;j++){
-        const a=TAU*j/n,b=TAU*(j+1)/n,u=Math.cos(a),v=Math.sin(a),w=Math.cos(b),q=Math.sin(b);
-        const m=(a+b)*.5;
-        quad([x+r*w,y,z+r*q],[x+r*u,y,z+r*v],[X+s*u,Y,Z+s*v],[X+s*w,Y,Z+s*q],
-          6,1,Math.cos(m),0,Math.sin(m),.64);
-      }
-    }
     const rich=plants.length<375;
-    for(const {x,z,r,pine} of plants){
-      const base=sample(x,z);
-      if(base<.116)continue;
-      const a=TAU*rand(),dx=.045*r*Math.cos(a),dz=.045*r*Math.sin(a);
-      const xx=x+dx,zz=z+dz;
-      const autumn=.49+.28*Math.sin(.84*x+.71*z)+.23*Math.cos(1.5*z-.39*x);
-      const habit=.79+.36*rand();
-      tint.setRGB(1,1,1);
-      stem(x,base-.055*r-.016,z,xx,base+.38*r,zz,.043*r,.025*r,rich?5:3);
-      stem(xx,base+.38*r,zz,xx+dx,base+.81*r,zz+dz,.025*r,.007*r,3);
-      const arms=rich?5:3;
-      for(let j=0;j<arms;j++){
-        const b=a+j*TAU/arms,u=Math.cos(b),v=Math.sin(b),w=.014*r;
-        const y=base+(.24+rand()*.18)*r;
-        const X=xx+u*.193*r,Y=y+(.12+rand()*.1)*r,Z=zz+v*.193*r;
-        quad([xx-w*v,y,zz+w*u],[xx+w*v,y,zz-w*u],[X+w*.3*v,Y,Z-w*.3*u],
-          [X-w*.3*v,Y,Z+w*.3*u],6,.9);
-      }
-      if(pine) {
-        tint.setRGB(.68+rand()*.23+.24*autumn,.79+rand()*.25+.12*autumn,.73+rand()*.43);
-        const layers=rich?10:7;
-        for(let j=0;j<layers;j++){
-          const t=j/(layers-1),width=(1.1-t*.84)*r*.322*habit;
-          const sway=.07*r*(1-t),b=a+j*2.4;
-          crown(xx+dx*t+sway*Math.cos(b),base+(.297+t*.698)*r,zz+dz*t+sway*Math.sin(b),
-            width,b,.38+rand()*.48,4+j%2,.59+t*.88);
-        }
-      } else {
-        const species=rand();
-        if(species<.037*autumn)tint.setRGB(1.43,.42,.2);
-        else if(species<.25*autumn)tint.setRGB(1.37,.83,.47);
-        else if(species<.6-.2*autumn)tint.setRGB(.47+.2*autumn,.77+.11*autumn,.72);
-        else tint.setRGB(.61+.35*autumn+.3*rand(),.81+rand()*.28,.73);
-        const n=rich?7:5;
-        for(let j=0;j<n;j++){
-          const b=a+j*2.4,d=r*(.142+rand()*.123)*habit;
-          crown(xx+Math.cos(b)*d,base+r*(.38+rand()*.31),zz+Math.sin(b)*d,
-            (.218+rand()*.106)*r*habit,b,.3+rand()*.47,j%4,.53+rand()*.44);
-        }
-        crown(xx,base+r*.728,zz,.364*r*habit,a,.32,Math.floor(4*rand()),1.06);
-        crown(xx+dx*2,base+r*(.802+.09*rand()),zz+dz*2,.247*r,a+1.67,.45,Math.floor(4*rand()),1.28);
-        if(rich&&species<.42){
-          const X=xx+dx*6,Z=zz+dz*6,Y=sample(X,Z);
-          if(Y>.117)crown(X,Y+.091*r,Z,.21*r,a,.41,2,.83);
-        }
-      }
-    }
+    forest.grow(group,plants,sample,seed);
     for(const {x,z,r,reed} of grass){
       const y=sample(x,z);if(y<.025&&!reed)continue;
       const tile=reed?11:Math.floor(8+2.18*rand());
@@ -380,5 +319,5 @@ export function createBotany() {
     mesh.name='林木与粟田';
     group.add(mesh);
   }
-  return {grow,update(t){breeze.value=t},dispose(){material.dispose();texture.dispose()}};
+  return {grow,update(t){breeze.value=t},dispose(){forest.dispose();material.dispose();texture.dispose()}};
 }

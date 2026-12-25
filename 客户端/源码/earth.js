@@ -7,7 +7,8 @@ const library=new Map();
 function field(id,normal){
  const name=id+(normal?'_nor_gl':'_diff')+'_2k.jpg';
  if(!library.has(name)){
-  const map=new T.TextureLoader().load('assets/ground/'+name);
+  const revision=typeof document!=='undefined'&&document.documentElement.dataset.models?'?v=022':'';
+  const map=new T.TextureLoader().load('assets/ground/'+name+revision);
   map.wrapS=map.wrapT=T.RepeatWrapping;
   if(!normal)map.colorSpace=T.SRGBColorSpace;
   map.anisotropy=4;
@@ -16,47 +17,120 @@ function field(id,normal){
  return library.get(name);
 }
 
+// 生成一张可平铺的多尺度覆盖图。红色控制成片草甸，绿色控制露土，
+// 蓝色改变河滩轮廓，透明通道给湿泥和草丛边界加上细小缺口。
+// 所有地形块复用它，缩小时借助 mipmap 滤掉屏幕无法分辨的细节。
+function coverMap(){
+ if(library.has('cover'))return library.get('cover');
+ const size=256, pixels=new Uint8Array(size*size*4);
+ let seed=72815;
+ for(let channel=0;channel<4;channel++){
+  const count=[5,13,37,98][channel],values=new Float32Array(count*count);
+  for(let i=0;i<values.length;i++){
+   seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+   values[i]=seed/4294967296;
+  }
+  for(let y=0;y<size;y++){
+   const v=y*count/size,j=Math.floor(v),j0=j*count,j1=(j+1)%count*count;
+   const t=v-j,b=t*t*(3-2*t);
+   for(let x=0;x<size;x++){
+    const u=x*count/size,i=Math.floor(u),k=(i+1)%count;
+    const s=u-i,a=s*s*(3-2*s);
+    const lo=values[j0+i]*(1-a)+values[j0+k]*a;
+    const hi=values[j1+i]*(1-a)+values[j1+k]*a;
+    pixels[(y*size+x)*4+channel]=Math.round(255*(lo+(hi-lo)*b));
+   }
+  }
+ }
+ const noise=new T.DataTexture(pixels,size,size);
+ noise.wrapS=noise.wrapT=T.RepeatWrapping;
+ noise.minFilter=T.LinearMipmapLinearFilter;noise.magFilter=T.LinearFilter;
+ noise.generateMipmaps=true;noise.needsUpdate=true;
+ library.set('cover',noise);
+ return noise;
+}
+
 export function terrainSurface(){
  const [grass,sand,rock]=layers.map(id=>field(id,false));
  const [grassN,sandN,rockN]=layers.map(id=>field(id,true));
- const mat=new T.MeshStandardMaterial({vertexColors:true,map:grass,normalMap:grassN,roughness:.92});
+ const mat=new T.MeshStandardMaterial({vertexColors:true,map:grass,normalMap:grassN,roughness:.95});
  mat.onBeforeCompile=sh=>{
-  Object.assign(sh.uniforms,{grit:{value:sand},scree:{value:rock},gritN:{value:sandN},screeN:{value:rockN}});
-  sh.vertexShader='varying vec3 surfacePoint;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nsurfacePoint=position;');
-  sh.fragmentShader='varying vec3 surfacePoint;\nuniform sampler2D grit, scree, gritN, screeN;\n'+sh.fragmentShader
+  Object.assign(sh.uniforms,{
+   grit:{value:sand},scree:{value:rock},gritN:{value:sandN},screeN:{value:rockN},
+   fieldCover:{value:coverMap()}
+  });
+  sh.vertexShader='varying vec4 terrain;\n'+sh.vertexShader.replace('#include <begin_vertex>',
+   '#include <begin_vertex>\nterrain=vec4(position,normal.y);');
+  sh.fragmentShader='varying vec4 terrain;\nuniform sampler2D grit, scree, gritN, screeN, fieldCover;\n'+sh.fragmentShader
    .replace('#include <map_fragment>',`
-    vec2 xz=surfacePoint.xz;
-    vec2 p=xz*.125;
-    vec2 p2=mat2(.84,.54,-.54,.84)*xz*.247;
-    vec2 p3=xz*.415;
-    vec3 herb=texture2D(map,p).rgb;
-    vec3 stones=texture2D(scree,p2).rgb;
-    vec3 gritColor=texture2D(grit,p3).rgb;
-    float detail=texture2D(map,xz*.61).g;
-    float H=surfacePoint.y+.23*(detail-.17)+.09*(gritColor.r-.28);
-    float bank=1.-smoothstep(.078,.212,H);
-    float ridge=smoothstep(.32,.78,H);
-    float sandPatch=smoothstep(.12,.28,herb.r-herb.g+(stones.r-stones.g)*.63);
-    float soil=max(bank,sandPatch*.72);
-    vec3 bush=vec3(.8,1.04,1.16)*herb;
-    vec3 ground=mix(bush,mix(stones*vec3(1.05,1.21,1.52),vec3(dot(stones,vec3(.36,.47,.17)))*1.72,ridge),.41+.51*ridge);
-    vec3 pigment=mix(ground,gritColor*vec3(.80,1.12,1.57),soil);
-    float luma=dot(pigment,vec3(.31,.56,.13));
-    vec3 flecks=mix(vec3(luma),pigment,.62);
-    vec3 colorMask=mix(vec3(1.),vColor.rgb*2.85,.53);
-    colorMask=mix(colorMask,vec3(1.04,1.08,.99),bank);
-    vec3 terrainRGB=(flecks*colorMask+vColor.rgb*.12)*(.8+detail*1.32);
-    terrainRGB*=.64+.36*smoothstep(.012,.105,H);
-    diffuseColor.rgb*=terrainRGB;
+    // 地形块的纹理坐标与切线基一致，正 v 指向世界 -z。
+    vec2 groundPos=vec2(terrain.x,-terrain.z);
+    const mat2 meadowRot=mat2(.96,.28,-.28,.96);
+    const mat2 stoneRot=mat2(.8,-.6,.6,.8);
+    vec4 regions=texture2D(fieldCover,meadowRot*groundPos*.053)-.5;
+    vec4 local=texture2D(fieldCover,stoneRot*groundPos*.135+.41)-.5;
+    vec2 groundWarp=groundPos+regions.rg*.38+local.rg*.082;
+    vec2 grassUV=meadowRot*groundWarp*.151;
+    vec2 rockUV=stoneRot*groundWarp*.191;
+    vec2 sandUV=groundWarp*.362;
+    vec3 herb=texture2D(map,grassUV).rgb;
+    vec3 stones=texture2D(scree,rockUV).rgb;
+    vec3 dust=texture2D(grit,sandUV).rgb;
+    vec3 flecks=texture2D(map,stoneRot*groundPos*.66).rgb;
+    float relief=clamp(dot(herb,vec3(2.93,4.13,.87)),.50,1.78);
+    float fine=clamp(6.65*(flecks.g-.117),-.46,.91);
+    float scuff=.55*regions.b+.26*regions.a+.27*local.b+.23*fine;
+    float patches=regions.r+.38*regions.g+.46*local.r+.58*scuff;
+
+    // 草甸边缘与裸土互相穿插。沿陡坡露出岩屑，沿低岸冲出浅色沙砾。
+    float heightAbove=terrain.y-.016;
+    float grade=smoothstep(.012,.155,1.-terrain.w);
+    float drying=smoothstep(-.51,.58,patches);
+    float cultivation=smoothstep(.004,.21,vColor.r-vColor.g);
+    float screeBand=smoothstep(.31,.78,terrain.y+.24*scuff);
+    float chips=smoothstep(.018,.095,stones.r-stones.g+.56*(stones.b-.018));
+    float mineral=smoothstep(.030,.086,herb.b-.21*herb.g);
+    float crags=smoothstep(.36,.91,.57*screeBand+.56*grade+.7*chips+.44*scuff);
+    float bankHeight=heightAbove+.039*scuff+.025*local.g+.046*(dust.g-.157);
+    float shore=1.-smoothstep(.069,.149,bankHeight);
+    float wet=1.-smoothstep(.009,.052,bankHeight);
+    float stain=1.-smoothstep(.019,.092,bankHeight);
+    float rocks=max(crags,mix(.26,.93,screeBand)*chips);
+    rocks=max(rocks,mineral*(.51+.42*screeBand));
+    float bare=smoothstep(.21,.71,.66*regions.g+.61*local.g+.82*scuff+.15*drying+.53*cultivation);
+    float sediment=max(shore,bare*(1.-.84*rocks));
+
+    vec3 meadow=mix(vec3(.050,.130,.048),vec3(.213,.197,.063),drying);
+    meadow=mix(meadow,vec3(.108,.201,.055),.45*smoothstep(-.28,.33,local.r));
+    meadow*=clamp(1.+1.11*(relief-1.)+.29*fine+.20*scuff,.41,1.89);
+    vec3 stoneHue=mix(vec3(.132,.115,.096),vec3(.27,.262,.215),clamp(.63*relief-.28*regions.g,0.,1.));
+    vec3 exposed=stoneHue*clamp(.48+4.89*stones.g+.22*fine,.52,1.69);
+    vec3 loam=dust*mix(vec3(.73,.91,.79),vec3(1.21,1.58,1.74),shore);
+    loam*=1.+.28*scuff+.15*fine;
+    vec3 pigment=mix(mix(meadow,exposed,rocks),loam,sediment);
+
+    // 顶点色已经包含树根、院墙、田埂周围的接触阴影。
+    vec3 biome=mix(vec3(.31,.39,.12),vec3(.32,.29,.21),screeBand);
+    vec3 landTint=clamp(vColor.rgb/biome,vec3(.14),vec3(1.65));
+    float groundAO=clamp(dot(landTint,vec3(.38,.5,.12)),.19,1.23);
+    pigment*=mix(vec3(1.),.46*landTint+.54*groundAO,.79-.31*shore);
+    pigment*=mix(vec3(1.),vec3(.61,.66,.72),stain);
+    pigment*=mix(vec3(1.),vec3(.52,.57,.73),wet);
+    diffuseColor.rgb*=pigment;
    `)
    .replace('#include <color_fragment>','')
+   .replace('#include <roughnessmap_fragment>',`
+    float roughnessFactor=mix(roughness-.08*rocks,.33+.16*dust.g,wet);
+   `)
    .replace('#include <normal_fragment_maps>',`
-    vec3 tangentN=texture2D(normalMap,p).xyz*2.-1.;
-    vec3 shale=texture2D(screeN,p2).xyz*2.-1.;
-    shale.xy=mat2(.84,-.54,.54,.84)*shale.xy;
-    tangentN=mix(tangentN,shale,.36+ridge*.58);
-    tangentN=mix(tangentN,texture2D(gritN,p3).xyz*2.-1.,soil);
-    tangentN.xy*=.84;
+    // 对法线应用采样旋转的逆变换，崎岖的岩屑与湿沙使用不同的粗糙度。
+    vec3 turfN=texture2D(normalMap,grassUV).xyz*2.-1.;
+    vec3 shaleN=texture2D(screeN,rockUV).xyz*2.-1.;
+    vec3 sandN=texture2D(gritN,sandUV).xyz*2.-1.;
+    turfN.xy=(turfN.xy*meadowRot)*1.39;
+    shaleN.xy=(shaleN.xy*stoneRot)*1.48;
+    sandN.xy*=mix(1.06,.62,wet);
+    vec3 tangentN=mix(mix(turfN,shaleN,rocks),sandN,sediment);
     normal=normalize(tbn*tangentN);
    `);
  };

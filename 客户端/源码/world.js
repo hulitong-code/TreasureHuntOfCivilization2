@@ -62,10 +62,10 @@ function createWorld(){
  const renderer=new T.WebGLRenderer({canvas:$('valley'),antialias:true,powerPreference:'high-performance'});
  const scene=new T.Scene(),camera=new T.OrthographicCamera(-1,1,1,-1,.05,180);
  scene.background=new T.Color(0x627a6f);
- const light=new T.DirectionalLight(0xffebc9,2.64);
- light.shadow.bias=-.00028;light.shadow.normalBias=.019;
+ const light=new T.DirectionalLight(0xffedcc,2.93);
+ light.shadow.bias=-.00015;light.shadow.normalBias=.012;
  renderer.shadowMap.type=T.PCFSoftShadowMap;
- scene.add(new T.HemisphereLight(0xcbdfff,0xfde4b8,1.39),light,light.target);
+ scene.add(new T.HemisphereLight(0xc3deff,0xedd4ae,1.26),light,light.target);
  const models=dyes.map((d,i)=>buildCompany(i,d));
  scene.add(...models);
  let config, data, land, sample, march, roads,selected, guide, dragging,hover,preview, noticeTimer;
@@ -86,6 +86,7 @@ function createWorld(){
   $('see-squad').onclick=()=>sightseeing(true,selected.id,true);
  }
  const lens=new T.PerspectiveCamera(34,1,.03,150);
+ camera.layers.enable(1);lens.layers.enable(1);
  let vista=null;
  function turnLens(){
   const {yaw,pitch,at}=vista;
@@ -95,7 +96,9 @@ function createWorld(){
   lens.aspect=w/h;lens.updateProjectionMatrix();
   lens.position.set(at.x+flat*Math.sin(yaw),y+range*Math.sin(pitch),at.z+flat*Math.cos(yaw));
   lens.lookAt(at.x,y,at.z);
-  scene.fog=new T.Fog(0xdfdfc9,range*1.02,range*2.18);
+  // 竖屏镜头离主体更远，远雾需要在可见地形块的尽头之前合拢。
+  const haze=clamp((lens.aspect-.55)/.9,0,1);
+  scene.fog=new T.Fog(0xdfdfc9,range*1.02,range*(1.52+.66*haze));
   scene.background.copy(scene.fog.color);
  }
  function peakTitle(){
@@ -106,6 +109,11 @@ function createWorld(){
   const direction=high.x>bay.x?1:-1;
   const near=kind=>data.cells.filter(c=>c.kind===kind).sort((a,b)=>distance(a,bay)-distance(b,bay))[0]||bay;
   const peak=near('mountain');
+  // 取林缘朝向林心，避免镜头越过单棵树后只看见田地或屋顶。
+  const grove=web&&data.cells.filter(c=>c.kind==='forest'&&!c.blocked&&
+    data.neighbors[c.i].filter(i=>data.cells[i].kind==='forest').length>=3)
+    .sort((a,b)=>distance(a,bay)-distance(b,bay))[0]||near('forest');
+  const open=data.neighbors[grove.i].map(i=>data.cells[i]).find(c=>c.kind==='plain'&&!c.site);
   const spots=vista.squads?march.units.map(unit=>({
     x:unit.x,z:unit.z,name:unit.name,unit,
     pitch:.36,raise:.34,size:Math.max(1.67,w/h*1.42)
@@ -115,6 +123,10 @@ function createWorld(){
    {...stone,name:'石滩作坊',yaw:.62*direction,pitch:.6,raise:.28,size:5.7},
    {...near('ford'),name:'浅滩水道',yaw:-.18,pitch:.54,raise:.14,size:7.5},
    {...near('field'),name:'河畔秋收',yaw:.29,pitch:.54,raise:.25,size:4.8},
+   ...(web?[
+    {...bay,name:'泊舟听水',shift:2.12*direction,yaw:1.12*direction,pitch:.44,raise:.12,size:Math.max(4.1,2.82*w/h)},
+    {...grove,name:'秋林深处',yaw:open?Math.atan2(open.x-grove.x,open.z-grove.z):.62,pitch:.51,raise:.55,size:Math.max(4.2,2.85*w/h)}
+   ]:[]),
    ...(land.council?[{x:land.council.x,z:land.council.z,name:'议事大屋',yaw:land.council.angle+.37,
      pitch:.46,raise:.54,size:Math.max(3.3,w/h*2.84)}]:[]),
    {...peak,name:'北麓山林',peak:web,yaw:-.36,pitch:.51,raise:.71,size:Math.max(6.3,4.27*w/h)}
@@ -142,6 +154,7 @@ function createWorld(){
   }
  }
  $('look').onclick=()=>sightseeing(true);$('returnOrders').onclick=()=>sightseeing(false);
+ if(web)window.openScenery=view=>sightseeing(true,({river:5,forest:6,ford:3,dock:0})[view]??0);
  $('previousSpot').onclick=()=>visit(vista.index-1);$('nextSpot').onclick=()=>visit(vista.index+1);
  let running=false,covered=false,paused=false,mist=false, follow=false;
  let w,h,ratio,cx,cz,span,px,depth,xMax,zMax;
@@ -453,6 +466,7 @@ function createWorld(){
    }
    const breadth=span*Math.max(1.95,1.8*h/w);
    land.update(cx,cz,breadth,breadth,vista.clock,config.aniso);
+   land.reflect(renderer,lens,config.quality);
    renderer.render(scene,lens);return;
   }
   if(!paused){march.tick(dt);time+=dt}
@@ -468,6 +482,7 @@ function createWorld(){
    if(u.waypoints.length){const at=u.waypoints[0];m.rotation.y=Math.atan2(at.x-u.x,at.z-u.z)}
    m.userData.walk(time,u.moving,span,ground,selected===u);
   }
+  land.reflect(renderer,camera,config.quality);
   renderer.render(scene,camera);paint();
  }
  const point=e=>({x:e.clientX,y:e.clientY});

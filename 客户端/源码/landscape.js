@@ -2,6 +2,8 @@ import {readModel} from './assets.js';
 import {courtyards} from './homesteads.js';
 import {createBotany} from './botany.js';
 import {createRiver} from './river.js';
+import {createFlow} from './watercourse.js';
+import {riverMirror} from './reflections.js';
 import {terrainSurface,gravelMap,bedrock} from './earth.js';
 import {mountainTypes,ridgeGeometry} from './mountains.js';
 import {createScenery} from './scenery.js';
@@ -44,6 +46,11 @@ export function topography(data){
   const shore=clamp(1-Math.abs(h)*6,0,1);
   let height=h+ripple*(h>.66?.082:.014)+crag*(clamp(h-.41,0,1)+shore*.83);
   if(h<.044)height=h+(height-h)*clamp((h-.012)/.032,0,1);
+  if(shore>0){
+   const ripple=.022*Math.sin(x*4.5-z*2.21)+.009*Math.cos(x*16.23+z*5.32)
+      +.014*Math.sin(2.9*z+1.17*x)*Math.cos(7.18*z-.84*x);
+   height+=ripple*shore*clamp(Math.abs(h-.009)*22,0,1);
+  }
   if(color){
    color.setRGB(red/n,green/n,blue/n);
    color.lerp(tint.sand,clamp((.16-height)*7,0,.9));
@@ -84,6 +91,7 @@ export function buildLandscape(data,scene,sample,pick,units=[],ridges=null){
   return val;
  };
  const earth=terrainSurface(),wet=createRiver(),strata=ridges?bedrock():null;
+ const flow=createFlow(data.hydrology),mirror=riverMirror(wet,.016);
  const m=new T.MeshStandardMaterial({map:gravelMap(),roughness:1});
  m.onBeforeCompile=shader=>{
   shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
@@ -100,7 +108,7 @@ export function buildLandscape(data,scene,sample,pick,units=[],ridges=null){
   rockPosition.setXYZ(j,k*x,k*y,k*z);
  }
  stone.computeVertexNormals();
- const geos={rock:stone};
+ const geos={rock:stone,shingle:new T.IcosahedronGeometry(1)};
  const patches=new Map(),edge=12;
  const roadsSet=new Set(roads.flat()),black=new T.Color(),matrix=new T.Matrix4(),quat=new T.Quaternion(),euler=new T.Euler(),v=new T.Vector3(),scale=new T.Vector3();
  const bay=cells[sites['苇湾']],upstream=cells[sites['高岸']].x>bay.x?1:-1;
@@ -192,8 +200,11 @@ export function buildLandscape(data,scene,sample,pick,units=[],ridges=null){
   const land=new T.Mesh(g,earth);land.receiveShadow=true;group.add(land);
   if(water){
    const river=new T.Mesh(new T.PlaneGeometry(edge,edge,K,K).rotateX(-Math.PI/2).translate(x0+edge/2,.016,z0+edge/2),wet);
+   const current=new Float32Array(p.count*2);
+   for(let i=0;i<p.count;i++)if(bed[i]<.16)flow(p.getX(i),p.getZ(i),.016-bed[i],current,i*2);
+   river.geometry.setAttribute('flow',new T.BufferAttribute(current,2));
    river.geometry.setAttribute('bed',new T.BufferAttribute(bed,1));river.receiveShadow=true;
-   group.add(river)
+   river.layers.set(1);group.userData.water=river;group.add(river);
   }
   const batches={},plants=[],grass=[],crops=[],peaks=ridgeGeometry(T);
   const objects=group.userData.objects=lots.filter(p=>p.x>=x0&&p.x<x0+edge&&p.z>=z0&&p.z<z0+edge);
@@ -202,6 +213,7 @@ export function buildLandscape(data,scene,sample,pick,units=[],ridges=null){
    const dock=bay.x+upstream*(shoreline+.44);
    prop('landing',dock+upstream*.45,bay.z-.04,1.29,upstream===1?.15:Math.PI+.15,-.16,1);
    prop('canoe',dock+upstream*.89,bay.z+.59,1.24,-.17*upstream,.006,1);
+   wet.uniforms.landingPose.value.set(dock+upstream*.89,bay.z+.59,upstream,1);
   }
   function item(type,x,y,z,w,h,d,col,ry=0,rx=0,rz=0){
     const bag=batches[type]??={transforms:[],colors:[]};
@@ -287,6 +299,28 @@ export function buildLandscape(data,scene,sample,pick,units=[],ridges=null){
     }
    }
   }
+  // 沿实际水线撒成簇的扁卵石。单独的种子让增减岸边细节不影响房屋与林木。
+  if(water){
+   const shore=hash(seed+'-bank-'+ix+'_'+iz);
+   for(let i=0;i<bed.length;i++){
+    if(bed[i]<.021||bed[i]>.093||shore()>.16)continue;
+    const x=p.getX(i),z=p.getZ(i);
+    if(Math.abs(z-bay.z)<.33&&Math.abs(x-bay.x)<shoreline+.9)continue;
+    const tuft=shore()>.63,angle=shore()*6.28;
+    for(let j=0;j<6;j++){
+     const a=angle+shore()*.72,d=(shore()-.5)*.47;
+     const X=x+d*Math.cos(a),Z=z+d*Math.sin(a),y=sample(X,Z);
+     if(y<-.012||y>.136)continue;
+     if(tuft&&y>.029){
+      grass.push({x:X,z:Z,r:.062+.148*shore(),reed:j===0});
+     }else{
+      const r=.009+.04*shore()**2;
+      item('shingle',X,y+.004,Z,r,r*(.34+.31*shore()),r*.71,
+       [0x8f8979,0x746e63,0xb8a180,0x9c9584][j%4],a+shore(),shore()*.4,shore()*.4);
+     }
+    }
+   }
+  }
   // 接触阴影随地表起伏，远看也能辨出树丛和岩石的根部。
   function darken(x,z,r,opacity){
    const u=(x-x0)*K/edge, v=(z-z0)*K/edge, rad=r*K/edge;
@@ -308,7 +342,7 @@ export function buildLandscape(data,scene,sample,pick,units=[],ridges=null){
     const mesh=new T.InstancedMesh(geos[type],m,batch.colors.length/3);
     mesh.instanceMatrix.array.set(batch.transforms);
     mesh.instanceColor=new T.InstancedBufferAttribute(new Float32Array(batch.colors),3);
-    mesh.castShadow=mesh.receiveShadow=true;group.add(mesh);
+    mesh.castShadow=type!=='shingle';mesh.receiveShadow=true;group.add(mesh);
   }
   const ridge=peaks.finish();
   if(ridge){
@@ -326,17 +360,23 @@ export function buildLandscape(data,scene,sample,pick,units=[],ridges=null){
  for(const road of [...roads.map(route=>route.map(i=>cells[i])),...spurs]){
   const curve=new T.CatmullRomCurve3(road.map(p=>new T.Vector3(p.x,0,p.z)));
   const pts=curve.getPoints(road.length*18),pos=[],idx=[],tints=[],uv=[];
+  const track=road.length>2,profile=[-1,-.79,-.48,-.24,0,.24,.48,.79,1];
+  const stride=profile.length;
   pts.forEach((p,i)=>{
     const d=pts[Math.min(i+1,pts.length-1)].clone().sub(pts[Math.max(0,i-1)]).normalize();
     const w=(road.length===2?.089:.147)+.022*Math.sin(i*.78)+.016*Math.cos(i*1.76);
     // 泥路两边渐隐，涉水处只留下浅滩与细碎的踏脚石。
-    for(const f of [-1,-.58,.15,.63,1]){
+    for(const f of profile){
      const x=p.x+w*f*d.z,z=p.z-w*f*d.x,y=sample(x,z);
-     pos.push(x,Math.max(y+.019,.029),z);uv.push(x*.54,z*.54);
-     const lum=1.13+.15*Math.sin(1.7*i+f*.5);
-     tints.push(lum,lum,lum,Math.min(1,(1-Math.abs(f))*3.5)*clamp((y-.022)*13,0,1));
+     const wear=track?Math.exp(-((Math.abs(f)-.48)**2)*24):1-f*f;
+     const mottling=Math.sin(33*x+19*z)*Math.cos(27*z-8*x);
+     pos.push(x,Math.max(y+.018-.005*wear,.029),z);uv.push(x*.74,z*.74);
+     const lum=1.06+.35*wear+.126*mottling+.068*Math.sin(i*.86);
+     const rim=clamp((1-Math.abs(f))*(2.66+1.3*mottling),0,1);
+     const fade=track?.62+.38*wear+.11*mottling:1;
+     tints.push(lum*1.04,lum*1.06,lum*.99,rim*Math.min(1,fade)*clamp((y-.022)*13,0,1));
     }
-    if(i)for(let j=i*5;j<i*5+4;j++)idx.push(j-5,j-4,j,j,j-4,j+1);
+    if(i)for(let j=i*stride;j<(i+1)*stride-1;j++)idx.push(j-stride,j-stride+1,j,j,j-stride+1,j+1);
   });
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
   g.setAttribute('color',new T.Float32BufferAttribute(tints,4));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
@@ -377,6 +417,7 @@ export function buildLandscape(data,scene,sample,pick,units=[],ridges=null){
  }
  return {
   council:lots.find(p=>p.id==='council'),
+  reflect(renderer,camera,quality){mirror.update(renderer,scene,camera,quality,patches)},
   // 用附近树冠、房屋与山石的近似轮廓选出视线更通透的一侧。
   portraitYaw(unit,facing){
    const nearby=[];
@@ -431,7 +472,7 @@ export function buildLandscape(data,scene,sample,pick,units=[],ridges=null){
    disposed=true;for(const h of models.values())h.removeFromParent();
    villages.children[0]?.material.dispose();release(staticGroup);
    for(const o of Object.values(geos))o.dispose();
-   flora.dispose();nature.dispose();yards.dispose();
+   flora.dispose();nature.dispose();yards.dispose();mirror.dispose();
    for(const mat of [m,earth,dirt,wet,strata])mat?.dispose()
   }
  }

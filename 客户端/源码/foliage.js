@@ -1,0 +1,185 @@
+import * as T from 'three';
+
+// 树干沿多段生长线变细。末梢的叶簇用起伏、下垂的三角面扇搭出有体积的树冠。
+// 支干、树冠主体和细枝分三段写入索引，缩放时仅切换可见区间，不重建林带。
+const tau=2*Math.PI;
+const axis=new T.Vector3(0,1,0);
+function treeGeometry(pine,variant,rand){
+ const positions=[],normals=[],colors=[],coords=[],weight=[],indices=[[],[],[]];
+ const v=(x,y,z)=>new T.Vector3(x,y,z);
+ const polar=(r,a,y)=>v(r*Math.cos(a),y,r*Math.sin(a));
+ const wood=new T.Color().setRGB(1.1,1.04,.99);
+ const leaf=new T.Color().setRGB(1,1,1);
+ const light=v(-.56,.72,.41);
+ const next=()=>positions.length/3;
+ const wind=(p,flutter)=>Math.max(0,p.y-.12)**1.72*(.53+flutter*.73);
+ function add(p,N,tint,bright,tile,u,w,flutter=0){
+  positions.push(p.x,p.y,p.z);
+  normals.push(N.x,N.y,N.z);
+  colors.push(tint.r*bright,tint.g*bright,tint.b*bright);
+  coords.push((tile%4+.019+u*.962)*.25,(3-Math.floor(tile/4)+.019+w*.962)*.25);
+  weight.push(wind(p,flutter));
+ }
+ function branch(a,b,r1,r2,level=0,sides=4){
+  const dir=b.clone().sub(a).normalize();
+  const u=v(0,0,1).cross(dir).normalize(),w=dir.clone().cross(u);
+  const start=next();
+  for(let j=0;j<=sides;j++){
+   const theta=(j%sides)/sides*tau;
+   const n=u.clone().multiplyScalar(Math.cos(theta)).addScaledVector(w,Math.sin(theta)).normalize();
+   add(a.clone().addScaledVector(n,r1),n,wood,.69,6,j/sides,0);
+   add(b.clone().addScaledVector(n,r2),n,wood,.86,6,j/sides,1);
+   if(j){
+    const i=start+j*2;
+    indices[level].push(i-2,i,i+1,i-2,i+1,i-1);
+   }
+  }
+ }
+ function plume(center,angle,width,length,rake,tile,lum,level=0){
+  const n=level===2?5:8;
+  const start=next(),radius=pine?.43:.56;
+  const radial=polar(1,angle,0),tangent=polar(1,angle+Math.PI/2,0);
+  const crown=center.clone();crown.y+=width*radius;
+  const skyNormal=radial.clone().multiplyScalar(.28);skyNormal.y=.96;
+  add(crown,skyNormal,leaf,lum*1.12,tile,.5,.5,.23);
+  for(let j=0;j<n;j++){
+   const a=tau*j/n,dx=Math.cos(a),dz=Math.sin(a);
+   const arc=.92+rand()*.24;
+   const p=center.clone().addScaledVector(radial,dx*length*arc).addScaledVector(tangent,dz*width*arc);
+   p.y+=length*(dx*rake+(rand()-.46)*.42);
+   const N=radial.clone().multiplyScalar(dx*.58+.28).addScaledVector(tangent,dz*.52);
+   N.y=.64-rake*.28;N.normalize();
+   const side=.86+.25*dx+.18*N.dot(light);
+   add(p,N,leaf,lum*side*(.86+.24*rand()),tile,.5+.49*dz,.5+.49*dx,.62+.33*dx);
+   indices[level].push(start,start+1+(j+1)%n,start+1+j);
+  }
+ }
+ const lean=polar(.06+.034*rand(),rand()*tau,0);
+ const trunk=t=>lean.clone().multiplyScalar(t).add(v(.014*Math.sin(6*t),t,.019*Math.sin(t*4.2)));
+ const width=pine?[.87,1,.78][variant]:[.93,1.09,.79][variant];
+ const height=pine?[1.05,.97,1.14][variant]:[1,.91,1.09][variant];
+ const foot=trunk(-.095),knee=trunk(.17),fork=trunk(.34),top=trunk(.964*height);
+ branch(foot,knee,.049,.031,0,6);
+ branch(knee,fork,.031,.025,0,6);
+ branch(fork,top,.025,.005,0,5);
+ const joint=y=>y<=fork.y?knee.clone().lerp(fork,(y-knee.y)/(fork.y-knee.y)):
+   fork.clone().lerp(top,(y-fork.y)/(top.y-fork.y));
+ for(let j=0;j<5;j++){
+  const a=tau*(j+.2*rand())/5;
+  branch(trunk(.086),polar(.084+rand()*.043,a,-.026),.021,.006,2,4);
+ }
+ const lower=pine?.28:.38;
+ const count=pine?18:11;
+ const angle=rand()*tau;
+ for(let i=0;i<count;i++){
+  const t=(i+rand()*.22)/count;
+  const a=angle+2.39996*i+rand()*.5;
+  const y=(lower+(.955-lower)*t)*height;
+  const d=width*(.81+.31*rand())*(pine?.254*(1-t*.88):.15+.153*Math.sin(t*3.1+.46));
+  const root=joint(pine?y*.92:.27+t*.31);
+  const arm=root.clone().add(polar(d*.5,a+.19,(y-root.y)*.55));
+  const tip=root.clone().add(polar(d,a,y-root.y));
+  const scale=width*(.88+.23*rand())*(pine?.202-.126*t:.214-.056*t);
+  const brightness=pine?.67+.79*t:.68+.7*t;
+  const tile=pine?4+i%2:i%4;
+  const tilt=pine?-.21+rand()*.39:.26+rand()*.51;
+  branch(root,arm,pine?.011:.016,.0085,i%2?1:0,3);
+  branch(arm,tip,.009,.0035,1,3);
+  plume(tip,a,scale*.95,scale*1.19,tilt,tile,brightness);
+  const side=i%2?1:-1;
+  const fork=tip.clone().add(polar(scale*.72,a+side*1.63,(rand()-.47)*scale));
+  branch(arm,fork,.008,.0028,2,3);
+  plume(fork,a+side*.86,scale*.66,scale*.74,tilt-.43,tile,brightness*.95,1);
+  const outer=tip.clone().add(polar(scale*.55,a-.67*side,scale*.23));
+  plume(outer,a-side*.77,scale*.63,scale*.71,tilt+.58,tile,brightness*1.06,2);
+ }
+ const leader=joint(.934*height);
+ for(let i=0;i<3;i++){
+  const a=angle+i*2.1;
+  const p=leader.clone().add(polar(pine?.033:.106,a,.03*rand()));
+  plume(p,a,pine?.073:.169,pine?.1:.183,(pine?.77:.29)-.42*rand(),pine?4:1+i,1.55,i===2?1:0);
+ }
+ const g=new T.BufferGeometry();
+ for(const [name,data,size] of [['position',positions,3],['normal',normals,3],['color',colors,3],['uv',coords,2],['sway',weight,1]])
+  g.setAttribute(name,new T.Float32BufferAttribute(data,size));
+ g.setIndex(indices.flat());
+ g.userData.ranges=[indices[0].length,indices[0].length+indices[1].length,g.index.count];
+ g.computeBoundingSphere();g.boundingSphere.radius+=.05;
+ return g;
+}
+
+export function createForest(texture,breeze,seeded){
+ const shapes=Array.from({length:6},(_,i)=>treeGeometry(i>2,i%3,seeded('枝叶'+i)));
+ const opts={map:texture,side:T.DoubleSide,alphaTest:.34};
+ const material=new T.MeshLambertMaterial({...opts,vertexColors:true});
+ material.shadowSide=T.DoubleSide;
+ const depth=new T.MeshDepthMaterial({...opts,depthPacking:T.RGBADepthPacking});
+ const wind=shader=>{
+  shader.uniforms.gust=breeze;
+  shader.vertexShader='attribute float sway;\nuniform float gust;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+   #include <begin_vertex>
+   vec3 root=instanceMatrix[3].xyz;
+   float beat=dot(root.xz,vec2(1.46,.74)) + gust*1.67;
+   float curl=dot(position,vec3(6.,9.,3.)) + gust*3.07 + beat;
+   vec2 push=(vec2(.021,.008)*sin(beat)+vec2(.006,-.004)*cos(beat*2.39)+vec2(.003,.005)*sin(curl))*sway;
+   transformed.xz+=push * mat2(instanceMatrix[0].xz,instanceMatrix[2].xz);
+  `);
+ };
+ material.onBeforeCompile=shader=>{
+  wind(shader);
+  // 背光时保留叶片的透光感，避免双面叶簇翻转后下表面发黑。
+  shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_begin>',`
+   #include <normal_fragment_begin>
+   if ((vMapUv.y>.5 && vMapUv.x<.5) || vMapUv.y>.75) {
+     normal*=faceDirection;
+     totalEmissiveRadiance+=diffuseColor.rgb*vec3(.076,.093,.064);
+   }
+  `);
+ };
+ depth.onBeforeCompile=wind;
+ const rot=new T.Quaternion(),scale=new T.Vector3(),base=new T.Vector3();
+ const matrix=new T.Matrix4(),tone=new T.Color(),cam=new T.Vector3(),here=new T.Vector3();
+ function choose(renderer,mesh,camera,g){
+  const ranges=g.userData.ranges;
+  const d=camera.isPerspectiveCamera?cam.setFromMatrixPosition(camera.matrixWorld).distanceTo(here.copy(mesh.boundingSphere.center).applyMatrix4(mesh.matrixWorld)):1;
+  const pixelSpan=renderer.domElement.height*camera.projectionMatrix.elements[5]*.5/d;
+  g.setDrawRange(0,ranges[pixelSpan>90?2:pixelSpan>36?1:0]);
+ }
+ function grow(group,trees,sample,seed){
+  if(!trees.length)return;
+  const rand=seeded(seed+'-forest');
+  const bins=shapes.map(()=>[]);
+  for(const p of trees){
+   const y=sample(p.x,p.z);
+   if(y<.116)continue;
+   bins[(p.pine?3:0)+Math.floor(rand()*3)].push({...p,y});
+  }
+  for(const [k,items] of bins.entries()){
+   if(!items.length)continue;
+   const mesh=new T.InstancedMesh(shapes[k],material,items.length);
+   mesh.name=k>=3?'松柏':'阔叶林';
+   for(let i=0;i<items.length;i++){
+    const {x,y,z,r,pine}=items[i];
+    const autumn=T.MathUtils.clamp(.44+.29*Math.sin(.84*x+.71*z)+.26*Math.cos(1.5*z-.39*x),0,1);
+    const type=rand();
+    if(pine)tone.setRGB(.62+.27*rand()+.2*autumn,.73+.31*rand(),.79+.35*rand());
+    else if(type<.064*autumn)tone.setRGB(1.6,.46,.21);
+    else if(type<.34*autumn)tone.setRGB(1.34,.85,.43);
+    else if(type<.58)tone.setRGB(.37+.21*autumn,.7+.25*rand(),.71+.26*rand());
+    else tone.setRGB(.62+.48*autumn,.78+rand()*.34,.53+.29*rand());
+    tone.multiplyScalar(.77+.41*rand());
+    const girth=r*(.85+.39*rand());
+    scale.set(girth,r*(.925+.16*rand()),girth*(.8+.35*rand()));
+    matrix.compose(base.set(x,y,z),rot.setFromAxisAngle(axis,tau*rand()),scale);
+    mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,tone);
+   }
+   mesh.computeBoundingSphere();
+   mesh.castShadow=mesh.receiveShadow=true;
+   mesh.customDepthMaterial=depth;
+   mesh.onBeforeShadow=(renderer,obj,camera,shadowCamera,g)=>choose(renderer,obj,camera,g);
+   mesh.onBeforeRender=(renderer,scene,camera,g)=>choose(renderer,mesh,camera,g);
+   group.add(mesh);
+  }
+ }
+ return {grow,dispose(){for(const s of shapes)s.dispose();material.dispose();depth.dispose()}};
+}
