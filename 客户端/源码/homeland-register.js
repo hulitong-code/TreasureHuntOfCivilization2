@@ -1,4 +1,5 @@
 import {adultAge,ageSeconds,birthSeconds,childAge} from './homeland-family.js';
+import {adultRation,childRation} from './homeland-stores.js';
 
 export const familyButton=`
  <button id="camp-family" aria-expanded="false" aria-controls="camp-roster">
@@ -10,7 +11,7 @@ export const registerPanel=`
   <div class="camp-book-count"></div>
   <p class="camp-pair"></p><div class="camp-birth"><i></i></div>
   <div id="camp-children-list"></div>
-  <p class="camp-book-rule">每栋居民屋增加 5 个名额，可安居一对成年平民。有空位时，每 ${birthSeconds} 秒生育一人，男孩、女孩各 50%。每 ${ageSeconds} 秒长一岁，${adultAge} 岁成年后可出队。</p>
+  <p class="camp-book-rule">每名成人每分钟耗粮 ${adultRation} 份，孩童只需 ${childRation} 份。缺粮暂停生育，补足后继续计时。每栋民屋增加 5 个名额，可住一对平民。有空位时每 ${birthSeconds} 秒生育一人，男孩、女孩各 50%。每 ${ageSeconds} 秒长一岁，${adultAge} 岁成年后可出队。</p>
  </aside>`;
 const text=(el,value)=>{if(el.textContent!==value)el.textContent=value};
 export function bindRegister(root,camp){
@@ -28,8 +29,11 @@ export function bindRegister(root,camp){
  function show(game,t){
   const n=t.children.length,{men,women}=t.population;
   const {houses,pairs,free,remaining,reserved}=game.family(t.index);
-  const next=!houses.length?'建屋后可成家':!free?(reserved?'已预留名额':'人口已满'):
+  const {shortage}=game.state.stores.food;
+  const next=shortage?'缺粮停育':!houses.length?'建屋后可成家':!free?(reserved?'已预留名额':'人口已满'):
    !pairs?'缺成年平民':'距出生 '+Math.ceil(remaining)+' 秒';
+  toggle.classList.toggle('shortage',shortage);
+  panel.classList.toggle('shortage',shortage);
   text(toggle.firstElementChild,'户籍 · 孩童 '+n);
   text($('camp-family-next'),next);
   if(panel.hidden)return;

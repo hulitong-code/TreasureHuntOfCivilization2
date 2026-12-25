@@ -1,30 +1,48 @@
 import {facilities} from './homeland-deposits.js';
 
-// 所有聚点共用物资。按秒累计未满一单位的产出，界面只显示整数。
+export const adultRation=2,childRation=adultRation/2;
+
+// 所有聚点共用物资。整份入仓，未满一份的余量也可以抵扣口粮。
 export function createStores(){
  const stock={wood:60,stone:40,grain:80};
  const rates={wood:0,stone:0,grain:0};
  const partial={...rates};
+ const food={
+  adults:0,children:0,
+  get consumption(){return this.adults*adultRation+this.children*childRation},
+  get net(){return rates.grain-this.consumption},
+  get hasGrain(){return stock.grain>0||partial.grain>1e-9},
+  get shortage(){return this.adults+this.children>0&&!this.hasGrain&&this.net<=0}
+ };
  // 海贝按枚单独记账，不随时间生产，也不受物资仓容限制。
  const ledger={shell:10,craft:0,rites:0,influence:0};
- const stores={stock,rates,ledger,limit:300};
+ const stores={stock,rates,food,ledger,limit:300};
+ function depletion(){
+  return food.net<0&&food.hasGrain?(stock.grain+partial.grain)*60/-food.net:Infinity;
+ }
  function collect(dt){
   for(const key in stock){
-   const value=partial[key]+rates[key]*dt/60;
+   const rate=key==='grain'?food.net:rates[key];
+   const value=partial[key]+rate*dt/60;
    const whole=Math.floor(value+1e-9);
-   stock[key]=Math.min(stores.limit,stock[key]+whole);
-   partial[key]=stock[key]===stores.limit?0:Math.max(0,value-whole);
+   const total=stock[key]+whole;
+   stock[key]=Math.max(0,Math.min(stores.limit,total));
+   // 缺粮不追欠，满仓不累积溢出。
+   partial[key]=total<0||total>=stores.limit?0:Math.max(0,value-whole);
   }
  }
  function update(s){
   const towns=s.founded?[s,...s.outposts]:[];
   const n=towns.length;
-  let people=0,fields=0,crew=0,artisans=0;
+  let adults=0,children=0,fields=0,crew=0,artisans=0;
   for(const town of towns){
-   people+=town.population.men+town.population.women+town.children.length;
+   adults+=town.population.men+town.population.women;
+   children+=town.children.length;
    fields+=town.fields.filter(p=>p===1).length;
   }
   for(const u of s.units){
+   // 转任后继续领一份成年口粮。每个聚点的首支赠队不占人口。
+   if(!u.initial)adults++;
    if(u.id===6)crew++;
    if(u.id===4)artisans++;
   }
@@ -34,14 +52,14 @@ export function createStores(){
   rates.wood=6*n+3*crew;
   rates.stone=6*n+6*artisans;
   rates.grain=12*n+12*fields+6*watered;
+  food.adults=adults;
+  food.children=children;
   for(const {site,progress} of s.facilities){
    if(progress===1)rates[site.kind]+=facilities[site.kind].rate;
   }
-  // 已经转任的人物仍计入所属聚点的累计入籍人数。每座聚点自带的劳作队单独剔除。
-  const settled=people+s.units.length-n;
   ledger.craft=fields+roads+artisans+Number(s.drain===1);
   ledger.rites=n+s.moved;
-  ledger.influence=settled+5*n+Number(s.trail===1);
+  ledger.influence=adults+children+5*n+Number(s.trail===1);
  }
- return {stores,collect,update};
+ return {stores,collect,update,depletion};
 }

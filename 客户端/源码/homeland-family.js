@@ -36,10 +36,15 @@ export function createFamilies(state,towns,seed){
   if(!state.houses.length)return;
   const plans=[];
   for(const t of [state,...state.outposts]){
+   // 缺粮只暂停生育，已经出生的孩子仍按原来的时间成年。
+   if(t.children.length)until(t.children[0].born+maturity-state.time);
+   if(state.stores.food.shortage){
+    if(t.children.length)plans.push({t,active:[]});
+    continue;
+   }
    const f=family(t.index);
    if(f.remaining<Infinity)until(f.remaining);
-   if(t.children.length)until(t.children[0].born+maturity-state.time);
-   if(t.children.length||f.active.length)plans.push({t,...f});
+   if(t.children.length||f.active.length)plans.push({t,active:f.active});
   }
   return plans;
  }
@@ -53,8 +58,9 @@ export function createFamilies(state,towns,seed){
    }
    for(const house of active){
     const seconds=progress(house)+dt;
-    if(seconds+epsilon<birthSeconds){
-     elapsed.set(house,seconds);
+    // 若耗尽和出生恰在同一瞬间，保留已满的进度，补粮后立即恢复。
+    if(seconds+epsilon<birthSeconds||state.stores.food.shortage){
+     elapsed.set(house,Math.min(seconds,birthSeconds));
      continue;
     }
     const id=++t.births,sex=childSex(seed,t.index,id);

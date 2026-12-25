@@ -14,24 +14,29 @@ function established(){
 
 test('聚点建成后才生产，名声计算入籍人数，转任不重复计入',()=>{
  const g=createHomeland(land),s=g.state;
- const {stock,rates,ledger}=s.stores;
+ const {stock,rates,ledger,food}=s.stores;
  g.tick(120);
  assert.deepEqual(stock,{wood:60,stone:40,grain:80});
  assert.equal(ledger.influence,0);
+ assert.deepEqual([food.consumption,food.net,food.shortage],[0,0,false]);
  g.issue('found');g.tick(s.job.remaining);
  assert.deepEqual(ledger,{shell:10,craft:0,rites:1,influence:15});
  assert.equal(s.stores.limit,600);
  assert.deepEqual(rates,{wood:9,stone:6,grain:12});
+ assert.deepEqual([food.adults,food.children,food.consumption,food.net],[10,0,20,-8]);
  const before={...stock};
  g.tick(60);
- for(const key in rates)assert.equal(stock[key]-before[key],rates[key]);
+ for(const key in rates)assert.equal(stock[key]-before[key],key==='grain'?food.net:rates[key]);
  assert.equal(g.produce(6),'');g.tick(5);
  assert.equal(ledger.influence,15);
  assert.equal(rates.wood,12);
+ assert.equal(food.consumption,20);
  assert.equal(g.admit(),'');g.tick(5);
  assert.equal(ledger.influence,17);
+ assert.equal(food.consumption,24);
  g.tick(50000);
- assert.deepEqual(Object.values(stock),[600,600,600]);
+ assert.deepEqual(Object.values(stock),[600,600,0]);
+ assert.equal(food.shortage,true);
 });
 
 test('开田、疏沟提高产量，分段和长帧计入相同份额',()=>{
@@ -49,6 +54,7 @@ test('开田、疏沟提高产量，分段和长帧计入相同份额',()=>{
    if(g===a)g.tick(60);
    else for(let i=0;i<1200;i++)g.tick(.05);
    assert.equal(g.state.stores.rates.grain,expected);
+   assert.equal(g.state.stores.food.net,expected-20);
   }
  }
  assert.deepEqual(a.state.stores,b.state.stores);
@@ -66,6 +72,9 @@ test('新聚点扩仓和增加产量，主聚点库存得以保留',()=>{
  assert.equal(stores.ledger.influence,30);
  assert.deepEqual(stores.stock,before);
  assert.deepEqual(stores.rates,{wood:18,stone:12,grain:24});
+ assert.deepEqual([stores.food.adults,stores.food.consumption,stores.food.net],[20,40,-16]);
+ g.tick(60);
+ assert.equal(stores.stock.grain,before.grain-16);
 });
 
 test('海贝初始 10 枚，建聚点和经过时间不增加海贝，仓容不限制持有量',()=>{

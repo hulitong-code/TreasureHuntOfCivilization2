@@ -224,6 +224,103 @@ test('长帧跨过完工、出生、成年，结果与逐帧推进和同种子�
  assert.deepEqual(run(false),first);
 });
 
+function hungryHouse(){
+ const g=home();
+ g.tick(600);
+ build(g);
+ assert.equal(g.state.stores.food.shortage,true);
+ return g;
+}
+
+test('孩童从出生起领半份口粮，余粮不足一份仍可用，断粮时只暂停生育',()=>{
+ const g=hungryHouse(),s=g.state,{stock,food}=s.stores;
+ stock.grain=7;
+ g.tick(30);
+ assert.deepEqual([stock.grain,food.adults,food.children,food.consumption,food.net],[3,10,1,21,-9]);
+ g.tick(19.9);
+ assert.deepEqual([stock.grain,food.hasGrain,food.shortage],[0,true,false]);
+ g.tick(.1);
+ assert.deepEqual([stock.grain,food.hasGrain,food.shortage],[0,false,true]);
+ close(g.family().remaining,10);
+ g.tick(69.99);
+ assert.equal(food.consumption,21);
+ g.tick(.01);
+ assert.deepEqual([s.births,food.adults,food.children,food.consumption],[1,11,0,22]);
+ close(g.family().remaining,10);
+ // 开田耗时三秒。粮仓不追扣断粮时的口粮，下一胎只需再等十秒。
+ assert.equal(g.produce(5),'');
+ g.tick(5);
+ const farmer=s.units.at(-1);
+ assert.equal(g.cultivate(farmer,0,march),'');
+ march.tick(farmer,30);
+ g.tick(3);
+ assert.deepEqual([stock.grain,food.net,food.shortage],[0,2,false]);
+ g.tick(9.99);
+ assert.equal(s.births,1);
+ g.tick(.01);
+ assert.deepEqual([s.births,food.children,food.net],[2,1,1]);
+ g.tick(15);
+ assert.equal(food.hasGrain,true);
+});
+
+test('粮尽与出生同一刻先停育，补粮时立即接续，整段和逐帧结果一致',()=>{
+ for(const split of [false,true]){
+  const g=hungryHouse(),s=g.state;
+  s.stores.stock.grain=4;
+  if(split)for(let i=0;i<1600;i++)g.tick(.05);
+  else g.tick(80);
+  assert.equal(s.births,0);
+  close(g.family().remaining,0);
+  assert.equal(s.stores.food.shortage,true);
+  const now=s.time;
+  s.stores.stock.grain=1;
+  g.tick(1);
+  assert.equal(s.births,1);
+  close(s.children[0].born,now);
+  close(g.family().remaining,29);
+ }
+});
+
+test('空仓且产量刚好抵消口粮，没有余粮供养新生儿，保持停育',()=>{
+ const g=hungryHouse(),s=g.state;
+ assert.equal(g.admit(),'');
+ g.tick(5);
+ assert.equal(g.produce(5),'');
+ g.tick(5);
+ const farmer=s.units.at(-1);
+ assert.equal(g.cultivate(farmer,0,march),'');
+ march.tick(farmer,30);
+ g.tick(120);
+ assert.deepEqual([s.stores.rates.grain,s.stores.food.net,s.stores.food.shortage],[24,0,true]);
+ assert.equal(s.births,0);
+ s.stores.stock.grain=1;
+ g.tick(30);
+ assert.equal(s.births,1);
+ assert.equal(s.stores.food.net,-1);
+});
+
+test('各聚点共享余粮，同一时刻暂停，各自从原进度恢复',()=>{
+ const g=hungryHouse(),s=g.state;
+ assert.equal(g.produce(2),'');
+ g.tick(6);
+ const settler=s.units.at(-1);
+ const {x,z}=g.nearestVillage(settler);
+ Object.assign(settler,{x,z});
+ assert.equal(g.settle(settler),'');
+ g.tick(5);
+ build(g,1);
+ s.stores.stock.grain=2;
+ g.tick(90);
+ for(const origin of [0,1]){
+  assert.equal(g.town(origin).births,0);
+  close(g.family(origin).remaining,22.5);
+ }
+ s.stores.stock.grain=12;
+ g.tick(22.5);
+ assert.deepEqual([s.births,g.town(1).births,s.stores.food.net],[1,1,-18]);
+ assert.equal(s.stores.stock.grain,6);
+});
+
 test('不同种子的男女分布接近各半，允许连续同一性别，也能复现每个孩子的结果',()=>{
  function births(seed){
   const g=home(seed);

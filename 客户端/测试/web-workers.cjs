@@ -49,7 +49,7 @@ async function run(){
   assert.ok(await page.isVisible('#camp-yu')&&await page.isDisabled('#camp-yu'));
   assert.ok(await page.isHidden('#camp-switch'));
   assert.match(await fame.innerText(),/名声\s*15/);
-  assert.equal(await page.innerText('[data-resource=grain] em'),'+12/分');
+  assert.equal(await page.innerText('[data-resource=grain] em'),'-8/分');
 
   // 第一支劳作队由聚点提供，直接选中人物，点选营地南侧的空地作为道路终点。
   await click('[data-map="6"]');
@@ -76,7 +76,7 @@ async function run(){
   await click('#camp-special');
   await click('[data-plot="0"]');
   await wait({selected:5,job:'',marching:0,fields:1,localFields:1,capacity:16,roads:1});
-  assert.equal(await page.innerText('[data-resource=grain] em'),'+24/分');
+  assert.equal(await page.innerText('[data-resource=grain] em'),'+4/分');
 
   await click('#camp-census');
   await click('[data-recruit="2"]');
@@ -94,6 +94,7 @@ async function run(){
   assert.match(await fame.innerText(),/名声\s*30/);
   assert.match(await shell.innerText(),/🐚 海贝\s*10 枚/);
   assert.match(await page.innerText('[data-resource=grain] small'),/900/);
+  assert.equal(await page.innerText('[data-resource=grain] em'),'-4/分');
   const village=await page.innerText('#camp-town-name');
   assert.ok(village&&village!=='苇湾');
 

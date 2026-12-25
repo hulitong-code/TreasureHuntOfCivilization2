@@ -720,6 +720,7 @@ function play(root){
    const s=game.state,wasFounded=s.founded,t=localTown(),training=t.production;
    for(const unit of s.units)local.tick(unit,dt);
    const job=current()?.job,births=t.births,adults=t.births-t.children.length;
+   const wasShort=s.stores.food.shortage;
    game.tick(dt);
    if(!picking&&!paving.active&&!homes.active&&!deposits.active){
     const born=t.births-births,grown=t.births-t.children.length-adults;
@@ -743,6 +744,9 @@ function play(root){
    if(training&&!t.production&&!picking&&!paving.active&&!homes.active&&!deposits.active)inform(training.id===household.id?
     '新住户已安顿，'+t.name+'现有 '+game.used(origin)+' 人':
     productionName(training)+'已到任 · '+t.name+'转出一名'+sexName(residents[training.id].sex)+'居民');
+   if(wasShort!==s.stores.food.shortage&&!picking&&!paving.active&&!homes.active&&!deposits.active){
+    inform(wasShort?'口粮恢复供应，符合条件的家庭继续生育':'粮食耗尽，各聚点暂停生育。派农耕者开田增产',5);
+   }
    hud();camp.draw(s,selected);
   }
   frame=requestAnimationFrame(render);

@@ -23,6 +23,7 @@ export function bindDirectory(root,game,land,chart,locate){
  const coords=p=>Math.round(p.x-minX)+'，'+Math.round(p.z-minZ);
  const pins=land.features.map((site,i)=>({site,key:'feature-'+i}));
  const rows=new Map();
+ const offsets={units:0,sites:0};
  let category='units',closed=false,stamp='',sites=[],last;
  list.replaceChildren();
  function open(value){
@@ -31,14 +32,19 @@ export function bindDirectory(root,game,land,chart,locate){
   fold.setAttribute('aria-label',closed?'展开列表':'收起列表');
  }
  function tab(kind){
-  category=kind;open(true);list.scrollTop=0;
+  if(!closed)offsets[category]=list.scrollTop;
+  category=kind;open(true);
   army.setAttribute('aria-pressed',String(kind==='units'));
   places.setAttribute('aria-pressed',String(kind==='sites'));
   if(last)update(...last);
+  list.scrollTop=offsets[kind];
  }
  tab('units');
  army.onclick=()=>tab('units');places.onclick=()=>tab('sites');
- fold.onclick=()=>{open(closed);if(!closed&&last)update(...last)};
+ fold.onclick=()=>{
+  if(closed)tab(category);
+  else{offsets[category]=list.scrollTop;open(false)}
+ };
  function getSites(){
   const result=[],owned=new Set();
   if(state.founded)for(const town of [state,...state.outposts]){

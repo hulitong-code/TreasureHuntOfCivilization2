@@ -2,7 +2,7 @@
 #homeland{
  --camp-line:#e5be8270;--camp-panel:linear-gradient(135deg,#24382ff7,#0d2222f7);
  isolation:isolate;overflow:hidden;background:#1b2e29;
- font:clamp(14px,1.08vw,19px)/1.3 var(--sans);color:#f7ebce;
+ --camp-font:clamp(14px,1.08vw,19px);font:var(--camp-font)/1.3 var(--sans);color:#f7ebce;
 }
 #camp-map,.camp-light{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 .camp-light{
@@ -469,7 +469,7 @@
 #camp-person button#camp-special:enabled:hover{filter:brightness(1.18)}
 #camp-orders [data-order=road]{border-color:#dbb97094;background:#9d6d3536}
 
-/* 物资常驻顶栏。每列上行是每分钟产出，下行是库存与仓容。 */
+/* 物资常驻顶栏。上行按分钟计算，粮食已扣除口粮。 */
 #homeland .camp-head{
  display:grid;grid-template-columns:14.7vw 20.2vw minmax(0,1fr) auto;gap:1vw;
  padding-inline:1.7vw;background:linear-gradient(180deg,#172b29fc,#102321f2);
@@ -504,6 +504,27 @@
 #camp-resources b{font-weight:600;color:#fff2d7}
 #camp-resources small{font-size:.93em;color:#d1d7c5}
 #camp-resources .full :is(em,b){color:#ffb07f}
+#camp-resources [data-resource=grain]{position:relative}
+#camp-resources .deficit em,#camp-resources .deficit #camp-grain-net{color:#ffb489}
+#camp-resources .shortage{background:linear-gradient(90deg,transparent,#a941287a,transparent)}
+#camp-resources .shortage :is(em,b){color:#ff927c}
+#camp-grain-alert{
+ margin-left:.24em;padding:.11em .34em;font-size:.8em;line-height:1.18;
+ background:#883c27;color:#ffebc2;box-shadow:inset 0 0 0 1px #e78d6e99
+}
+#camp-grain-detail{
+ position:absolute;top:calc(100% + 1.1em);right:36%;visibility:hidden;pointer-events:none;
+ display:grid;grid-template-columns:1fr auto;gap:.48em 0;width:16em;padding:.85em 1em;
+ border:1px solid #e2bc79aa;background:var(--camp-panel);box-shadow:0 5px 17px #06140e8c;
+ color:#e8e0c5;line-height:1.35;font-size:.94em
+}
+#camp-resources [data-resource=grain]:is(:hover,:focus-visible) #camp-grain-detail{visibility:visible}
+#camp-grain-detail> :nth-child(even){text-align:right}
+#camp-grain-detail strong{color:#ffde9f}
+#camp-grain-detail>strong:not(:first-child){border-top:1px solid var(--camp-line);padding-top:.46em}
+#camp-grain-yield,#camp-grain-detail #camp-grain-net{color:#bfe6aa}
+#camp-grain-adults,#camp-grain-children{color:#ffbf95}
+#camp-grain-detail p{grid-column:1/-1;white-space:normal;color:#c4cdb7;font-size:.93em;line-height:1.6}
 #homeland .camp-head nav{gap:.34em}
 #homeland .camp-head nav button{padding:.53em .64em;letter-spacing:.04em;white-space:nowrap}
 .camp-info{
@@ -604,10 +625,10 @@
 #camp-housing button:disabled{opacity:.6;cursor:default}
 
 /* 右上随队名册，右下河谷舆图。中部宽屏操作条与地图留出间距。 */
-#homeland{--atlas:clamp(220px,17.7vw,346px)}
+#homeland{--atlas:clamp(220px,min(17.7vw,35vh),346px)}
 #camp-directory,#camp-compass{
  position:absolute;right:1.7vw;width:var(--atlas);z-index:5;
- font-size:clamp(13px,1vw,18px);font-variant-numeric:tabular-nums
+ font-size:clamp(13px,min(1vw,2vh),18px);font-variant-numeric:tabular-nums
 }
 #camp-compass{top:auto;bottom:max(1.8vh,var(--safe-b));gap:.35em}
 #camp-compass .camp-chart-frame{padding:.28em .36em 0;background:linear-gradient(135deg,#2c4037f5,#10201ff7)}
@@ -634,11 +655,24 @@
 #camp-directory nav button b{font:500 .82em var(--sans);color:#f2d193}
 #camp-directory nav button:hover,#camp-entries button:hover{background:#50391dee;color:#fff8df;border-color:#f5d384}
 #camp-entries{
- margin-top:.48em;overflow:auto;max-height:min(40vh,calc(88vh - var(--atlas) * .58 - 16em));
- scrollbar-width:thin;scrollbar-color:#a48356 #18261ce0;overscroll-behavior:contain;display:grid;gap:.43em
+ /* 两个名册共用同一个滚动区，五行之间只有四道间隙。 */
+ --entry-height:3.68em;--entry-gap:.43em;
+ margin-top:.48em;display:grid;gap:var(--entry-gap);
+ max-height:calc(5 * var(--entry-height) + 4 * var(--entry-gap));
+ overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scroll-snap-type:y mandatory;
+ scrollbar-width:thin;scrollbar-color:#a48356 #18261ce0
+}
+/* 系统自动隐藏滚动条时也能看到列表下方还有内容。 */
+@supports selector(::-webkit-scrollbar){
+ #camp-entries{scrollbar-width:auto;scrollbar-color:auto}
+ #camp-entries::-webkit-scrollbar{width:6px}
+ #camp-entries::-webkit-scrollbar-track{background:#132522db}
+ #camp-entries::-webkit-scrollbar-thumb{background:#b5965e;border:1px solid #493e27;border-radius:3px}
+ #camp-entries::-webkit-scrollbar-thumb:hover{background:#ffe1a4}
 }
 #camp-entries p{text-align:center;padding:.8em;font-size:.95em}
 #camp-entries button{
+ height:var(--entry-height);scroll-snap-align:start;
  display:grid;position:relative;grid-template-columns:2.55em 1fr auto;grid-template-rows:auto auto;
  align-items:center;gap:.12em .62em;text-align:left;padding:.44em .6em .52em .46em;min-width:0
 }
@@ -650,10 +684,14 @@
 }
 #camp-entries img{width:100%;height:100%;object-fit:cover;object-position:50% 24%}
 #camp-entries strong{font:600 1.05em var(--serif);text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
-#camp-entries small{font:.86em/1.32 var(--sans);grid-column:2/-1;color:#c0d8c4}
+#camp-entries small{font:.86em/1.32 var(--sans);grid-column:2/-1;color:#c0d8c4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #camp-entries em{grid-row:1;grid-column:3;font:500 .88em var(--sans);color:#f2d490}
 #camp-entries span{position:absolute;bottom:0;left:0;height:2px;width:0;background:#aadf99}
 #camp-entries button[aria-pressed=true] span{background:#ffe193}
+@media (min-width:1000px) and (max-height:639px){
+ #camp-entries{--entry-height:3.12em;--entry-gap:.22em}
+ #camp-entries button{padding-block:.16em}
+}
 
 /* 卷册显示成年人与孩童，阅览时钟照常推进。 */
 #camp-growth{width:min(100%,61em);gap:.72em}
@@ -664,9 +702,14 @@
 }
 #camp-family:hover,#camp-family[aria-expanded=true]{filter:brightness(1.2)}
 #camp-family-next{font-variant-numeric:tabular-nums}
+#camp-family.shortage #camp-family-next,#camp-roster.shortage .camp-pair{color:#ffad8d}
+#camp-roster.shortage .camp-birth i{background:#ee9a6e}
 #camp-roster{
- position:absolute;left:1.7vw;top:calc(var(--safe-t) + clamp(57px,7.9vh,94px) + 4.75em);
- width:23.4em;max-height:42vh;overflow:auto;overscroll-behavior:contain;z-index:6;
+ --book-top:calc(var(--safe-t) + clamp(57px,7.9vh,94px) + 4.75em);
+ position:absolute;left:1.7vw;top:var(--book-top);width:23.4em;
+ /* 窗口较矮时给下方的聚点操作区留出空间。 */
+ max-height:min(42vh,calc(97.2vh - var(--book-top) - 19.6 * var(--camp-font)));
+ overflow:auto;overscroll-behavior:contain;z-index:6;
  padding:.82em 1em .9em;border:1px solid #e2bc79aa;background:var(--camp-panel);
  box-shadow:0 5px 23px #06140e8c;font-size:clamp(13px,1vw,18px);
  font-variant-numeric:tabular-nums;scrollbar-color:#90784b #18261ce0;scrollbar-width:thin

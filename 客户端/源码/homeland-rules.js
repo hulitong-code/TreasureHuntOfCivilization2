@@ -284,9 +284,9 @@ export function createHomeland(land) {
 
   function tick(dt) {
     if (!Number.isFinite(dt) || dt <= 0) return;
-    // 同一帧内若有新聚点、新田或新人物，从实际完工时刻开始按新产量入库。
+    // 粮仓耗尽、开田、出生和成年都会改变本段收支或生育进度。
     while(dt>0){
-      let step=dt;
+      let step=Math.min(dt,warehouse.depletion());
       function until(seconds){
         if(seconds>1e-9&&seconds<step)step=seconds;
       }
@@ -301,7 +301,8 @@ export function createHomeland(land) {
         working(unit);
         if(unit.tilling&&!unit.target)until((1-unit.tilling.progress)*unit.tilling.seconds/(1+bonus(unit.origin)/100));
       }
-      const events=families.events(until);
+      // 恢复供粮时可能有恰好等到出生的家庭，先结算该时刻，再继续推进。
+      const events=families.events(seconds=>{step=Math.min(step,Math.max(0,seconds))});
       advanceTime(step,events);
       dt-=step;
     }
