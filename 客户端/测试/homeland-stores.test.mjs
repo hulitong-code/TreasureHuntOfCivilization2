@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createHomeland} from '../源码/homeland-rules.js';
 import {generateHomeland} from '../源码/homeland-terrain.js';
 import {createLocalMarch} from '../源码/homeland-march.js';
-import {dispatchBuilding} from '../源码/homeland-dispatch.js';
+import {suggestHouse} from '../源码/homeland-dispatch.js';
 
 const land=generateHomeland('大河向东流');
 function established(){
@@ -33,7 +33,9 @@ test('聚点建成后才生产，名声计算入籍人数，转任不重复计�
  assert.equal(rates.wood,12);
  assert.equal(food.consumption,20);
  const march=createLocalMarch(land,land.ground);
- assert.equal(dispatchBuilding(g,land,march,{explored:()=>true},0,'house'),'');
+ const plan=suggestHouse(g,march,{explored:()=>true},0);
+ assert.ok(!plan.error,plan.error);
+ assert.equal(g.issue('house',plan.site,march,plan.crew),'');
  g.tick(s.units.find(u=>u.job).job.remaining);
  assert.equal(ledger.influence,15);
  g.tick(60);

@@ -1,4 +1,4 @@
-import {dispatchBuilding} from './homeland-dispatch.js';
+import {dispatchFacility} from './homeland-dispatch.js';
 import {bindTownPanel} from './homeland-town-panel.js';
 import {facilities,facilityPanel,bindDeposits} from './homeland-deposits.js';
 import {pavingPanel,pavingButtons,createPaving} from './homeland-paving.js';
@@ -168,10 +168,17 @@ function play(root){
   close:()=>select(null),
   locate:unit=>{select(unit.key);focusUnit()},
   build:kind=>{
-   if(!playing()||selected!=='hub')return;
-   const error=dispatchBuilding(game,valley,local,chart,origin,kind);
-   const name=kind==='house'?'居民屋':facilities[kind].name;
-   inform(error||localTown().name+' · 劳作队已出发建造'+name);
+   if(!playing()||selected!=='hub'||homes.active)return;
+   if(kind==='house'){
+    noticeUntil=0;register.close();
+    const {x,z,zoom,revision}=camp.view;
+    townFrame.preview={x,z,zoom,framed:revision===townFrame.revision};
+    if(townFrame.preview.framed)viewTown();
+    homes.start(origin);
+   }else{
+    const error=dispatchFacility(game,local,origin,kind);
+    inform(error||localTown().name+' · 劳作队已出发建造'+facilities[kind].name);
+   }
    hud();
   }
  });
@@ -256,7 +263,7 @@ function play(root){
   const discovered=String(chart.draw(s,shrouded,routes));
   if(root.dataset.discovered!==discovered)root.dataset.discovered=discovered;
   directory.update(selected,origin,discovered);
-  if(selected==='hub'){
+  if(selected==='hub'&&!homes.active){
    const {x,y,scale}=camp.screen(localTown().site,.06);
    const r=scale*(origin?1.56:1.34);
    routes.save();
@@ -275,7 +282,7 @@ function play(root){
   text($('camp-size').querySelector('span'),'视野 ('+coordinates(valley.bounds,v).join('，')+')');
   deposits.update(shrouded);
   paving.update(routes,pointer,current());
-  homes.update(routes,pointer,shrouded);
+  homes.update(routes,pointer);
   for(const t of s.outposts){
    let tag=labels.get(t.index);
    if(!tag){
@@ -333,6 +340,7 @@ function play(root){
   button.querySelector('i').style.width=(t.building?t.foundation:item?.progress||0)*100+'%';
  }
  function menu(s,done){
+  const managing=selected==='hub'&&!homes.active;
   const t=localTown(),training=t.production,unit=current(),worker=unit?.id===6?unit:null;
   chief.hidden=s.founded;
   root.querySelector('.camp-name').hidden=s.founded;
@@ -341,8 +349,8 @@ function play(root){
   root.querySelector('.camp-tally').hidden=!s.founded;
   updateBar(s.stores);
   chief.setAttribute('aria-pressed',String(selected==='chief'));
-  $('camp-growth').hidden=selected!=='hub';
-  settlement.show(game,t,selected==='hub');
+  $('camp-growth').hidden=!managing;
+  settlement.show(game,t,managing);
   if(s.founded){
    const {men,women}=t.population;
    text($('camp-town-name'),t.name);
@@ -351,7 +359,7 @@ function play(root){
    $('camp-gender').title='在村成年平民与未成年孩童，点击人口查看户籍';
    $('camp-switch').hidden=!s.outposts.length;
    text($('camp-workers'),'劳作队 '+company(6).length);
-   if(selected==='hub'){
+   if(managing){
     register.show(game,t);
     text($('camp-capacity'),t.name+' · 在村 '+game.count(origin)+'　出队 '+game.deployed(origin)+'　上限 '+game.capacity(origin));
     $('camp-capacity').title='首支劳作队不占名额。在村居民和生产的单位合计占用 '+game.used(origin)+' 个名额';
@@ -364,10 +372,10 @@ function play(root){
   updateTag(hub,s);
   const planning=paving.active||homes.active||deposits.active||picking;
   $('camp-orders').hidden=planning||selected!=='chief'&&!worker;
-  $('camp-production').hidden=selected!=='hub';
+  $('camp-production').hidden=!managing;
   $('camp-production').setAttribute('aria-label',t.name+'聚点 · 人物生产');
   $('camp-close').hidden=selected===null;
-  $('camp-cancel-training').hidden=selected!=='hub'||!training;
+  $('camp-cancel-training').hidden=!managing||!training;
   text($('camp-cancel-training'),'取消生产');
   text($('camp-close'),paving.active?'取消铺路':homes.active?'取消建屋':deposits.active?'退出建场':picking?'取消选地':'收起');
   plots.forEach((el,i)=>el.hidden=!picking||!game.available(i,origin));
@@ -384,7 +392,7 @@ function play(root){
     commands[kind][1];
    text(button.querySelector('small'),note);
   }
-  if(selected==='hub')for(const [id,b] of recruits.entries()){
+  if(managing)for(const [id,b] of recruits.entries()){
    const r=residents[id],n=company(id).length,making=training?.id===id;
    cycles[id].hidden=!n;
    text(cycles[id],'×'+n);
@@ -521,6 +529,16 @@ function play(root){
   canvas.style.cursor=current()?'crosshair':'grab';
   hud();
  }
+ function cancelHousing(){
+  if(townFrame?.preview){
+   const {x,z,zoom,framed}=townFrame.preview;
+   camp.zoom(zoom/camp.view.zoom);
+   camp.place(x,z);
+   if(framed)townFrame.revision=camp.view.revision;
+   delete townFrame.preview;
+  }
+  homes.close();noticeUntil=0;hud();
+ }
  function viewTown(index=origin){
   camp.home();
   if(index){
@@ -552,7 +570,7 @@ function play(root){
   if(kind==='road'&&u){
    paving.start(u);picking=false;
   }else if(kind==='house'&&u){
-   homes.start(u);
+   homes.start(u.origin,u);
   }else if(kind==='build'&&u){
    deposits.show(u);
   }else if(kind==='farm'&&index===undefined){
@@ -587,12 +605,19 @@ function play(root){
  actions.forEach(button=>button.onclick=()=>order(button.dataset.order));
  plots.forEach((button,i)=>button.onclick=()=>order('farm',i));
  recruits.forEach((button,i)=>button.onclick=()=>recruit(i));
- $('camp-close').onclick=()=>{if(picking||paving.active||homes.active||deposits.active)select(selected);else select(null)};
+ $('camp-close').onclick=()=>{
+  if(homes.active)cancelHousing();
+  else select(picking||paving.active||deposits.active?selected:null);
+ };
  $('camp-undo').onclick=()=>{noticeUntil=0;paving.back();hud()};
  $('camp-commit').onclick=()=>{noticeUntil=0;paving.finish();hud()};
  for(const b of root.querySelectorAll('[data-find]'))b.onclick=()=>{noticeUntil=0;deposits.find(b.dataset.find);hud()};
  $('camp-suggest').onclick=()=>{noticeUntil=0;homes.suggest();hud()};
- $('camp-construct').onclick=()=>{noticeUntil=0;homes.build();hud()};
+ $('camp-construct').onclick=()=>{
+  noticeUntil=0;homes.build();
+  if(townFrame&&!homes.active)delete townFrame.preview;
+  hud();
+ };
  $('camp-build').onclick=()=>{noticeUntil=0;deposits.confirm();hud()};
  $('camp-census').onclick=()=>openTown(origin);
  $('camp-switch').onclick=()=>openTown((origin+1)%(game.state.outposts.length+1));
@@ -683,14 +708,15 @@ function play(root){
  function act(action,el,point){
   if(!playing()||!action)return false;
   if(action==='clear'&&selected!==null){
-   select(paving.active||homes.active||deposits.active?selected:null);return true;
+   if(homes.active)cancelHousing();
+   else select(paving.active||deposits.active?selected:null);
+   return true;
   }
   if(!mapPart(el))return false;
   if(homes.active&&point){
-   noticeUntil=0;
-   if(action==='march')homes.close();
-   else homes.pick(point);
-   hud();return true;
+   if(action==='march')cancelHousing();
+   else{noticeUntil=0;homes.pick(point);hud()}
+   return true;
   }
   if(paving.active&&current()&&point){
    noticeUntil=0;

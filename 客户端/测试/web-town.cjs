@@ -110,12 +110,65 @@ async function run(){
   assert.ok(await building('wood').isEnabled()&&await building('stone').isEnabled());
   const built={houses:0,lumber:0,quarries:0};
   const buttons=list.locator('button[data-town-build]');
+  const confirm=page.locator('#camp-construct');
+  async function preview(active,stock){
+   await check({selected:'hub',housing:+active,ap:5,marching:0,constructing:0,...built});
+   assert.equal(await panel.isHidden(),active);
+   assert.equal(await confirm.isVisible(),active);
+   assert.deepEqual(await balance(),stock,'选址、改选或取消时不能扣材料');
+  }
+  // 推荐只放置预览。按钮、鼠标和键盘取消都应回到原聚点，再次进入时不得沿用上次选点。
+  for(const cancel of [
+   ()=>click('#camp-close'),
+   ()=>page.mouse.click(viewport.width/2,viewport.height/2,{button:'right'}),
+   ()=>page.keyboard.press('Escape')
+  ]){
+   const stock=await balance();
+   await building('house').click();await preview(true,stock);
+   assert.ok(await confirm.isDisabled());
+   await click('#camp-suggest');await preview(true,stock);
+   assert.ok(await confirm.isEnabled());
+   await cancel();await preview(false,stock);
+  }
+  // 固定种子上两处不同坐标的平地，点中第二处后对照地标中实际工地的坐标。
+  const {generateHomeland}=await import('../源码/homeland-terrain.js');
+  const {coordinates}=await import('../源码/valley-size.js');
+  const land=generateHomeland(url.searchParams.get('seed'));
+  const first={x:-1.5,z:3.26},last={x:-6.08,z:.5};
+  const pick=async({x,z})=>{
+   const {camera,scale}=await page.locator('#homeland').evaluate(el=>({
+    camera:el.dataset.camera.split(',').map(Number),scale:parseFloat(el.style.getPropertyValue('--scale'))
+   }));
+   await page.mouse.click(viewport.width/2+(x-camera[0])*scale,
+    viewport.height/2+((z-camera[1])*Math.sin(.88)-land.ground(x,z)*Math.cos(.88))*scale);
+  };
   for(const [kind,count,name] of [['house','houses','居民屋'],['wood','lumber','伐木场'],['stone','quarries','采石厂']]){
    const button=list.locator('[data-town-build='+kind+']');
    await check({selected:'hub',workers:1,constructing:0,ap:5,...built});
-   const [wood,stone]=await balance();
    assert.ok(await button.isEnabled(),name);
-   await button.click();
+   if(kind==='house'){
+    const stock=await balance();
+    await button.click();await preview(true,stock);
+    assert.ok(await confirm.isDisabled());
+    await click('#camp-home');await click('#camp-out');await advance(.1);
+   }
+   const [wood,stone]=await balance();
+   if(kind==='house'){
+    await pick(land.hub);await preview(true,[wood,stone]);
+    assert.ok(await confirm.isDisabled(),'不能在主政厅上建居民屋');
+    for(const site of [first,last]){
+     await pick(site);await preview(true,[wood,stone]);
+     assert.ok(await confirm.isEnabled(),'有效地块应允许确认');
+    }
+    await shot('house-preview');
+    await confirm.click();
+    await click('[data-list=sites]');
+    const position=await page.innerText('[data-locate=house-0] em');
+    assert.equal(position,'('+coordinates(land.bounds,last).join('，')+')','工地必须位于最后一次点选的地块');
+    await click('[data-list=units]');
+   }else{
+    await button.click();
+   }
    await check({selected:'hub',constructing:1,housing:0,buildingSite:0,ap:2,...built});
    assert.ok(await panel.isVisible()&&await list.isVisible());
    assert.ok(await page.isHidden('#camp-construct')&&await page.isHidden('#camp-build'));
@@ -142,7 +195,7 @@ async function run(){
   assert.ok(await hub.isHidden());
   await shot('reset');
   assert.deepEqual(errors,[]);
-  console.log('已验证奠基前后、无招纳入口、聚点面板、七种人物、探索后解锁建场、三种建筑一键开工、扣款、劳作队占用、竣工增产、详情更新与重开。');
+  console.log('已验证奠基前后、无招纳入口、聚点面板、七种人物、建屋选址、取消、改选和工地坐标、探明后建场、扣款、劳作队占用、竣工增产、详情更新与重开。');
  }catch(e){
   await shot('error');
   if(await panel.count())console.error(await read(),await panel.innerText(),errors);

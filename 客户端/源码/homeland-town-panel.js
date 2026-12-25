@@ -20,7 +20,7 @@ function emblem(kind){
  return '<svg viewBox="0 0 64 64" aria-hidden="true" class="town-emblem"><circle cx="32" cy="32" r="30" fill="#24342f" stroke="#caab69" stroke-width="2"/><circle cx="32" cy="32" r="27" fill="#415148" stroke="#8d754b"/><g stroke="#392b21" stroke-linejoin="round" stroke-width="1.2">'+({house:hut,wood:forest,stone})[kind]+'</g></svg>';
 }
 const builds=[
- ['house','居民屋','人口上限 +'+housing.capacity,'木材 '+housing.wood+'　石料 '+housing.stone,housing.seconds],
+ ['house','居民屋','人口上限 +'+housing.capacity,'地图选址 · 木材 '+housing.wood+'　石料 '+housing.stone,housing.seconds],
  ...Object.entries(facilities).map(([key,v])=>[key,v.name,v.material+' +'+v.rate+'/分','自动选已探明的'+v.material+'产地',v.seconds])
 ];
 const fold=(key,title,n)=>'<button class="town-fold" data-town-group="'+key+'" aria-expanded="true" aria-controls="town-'+key+'"><span>'+title+'</span><small>'+n+'</small>'+icon('next')+'</button>';
@@ -135,7 +135,8 @@ export function bindTownPanel(root,{open,close,build,locate}){
    const [kind,name,,,seconds]=builds[j];
    b.disabled=!!available[j];
    const cost=game.cost(kind==='house'?'house':'build');
-   b.title=available[j]||'立即派本邑劳作队自动选址建造'+name+'，消耗 '+cost+' 点行动点';
+   const action=kind==='house'?'在地图上选择平地，确认后派本邑劳作队建屋':'立即派本邑劳作队前往已探明的产地建造'+name;
+   b.title=available[j]||action+'，消耗 '+cost+' 点行动点';
    write(b.querySelector('span b'),cost+' 点 · '+Math.ceil(seconds/(1+bonus/100))+' 秒');
    write(b.querySelector('small'),available[j]||builds[j][3]);
    b.setAttribute('aria-label',name+'，'+b.title);

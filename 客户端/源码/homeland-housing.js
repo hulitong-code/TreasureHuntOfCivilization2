@@ -1,3 +1,4 @@
+import {planHouse,suggestHouse,readyCrew} from './homeland-dispatch.js';
 import {housing} from './homeland-towns.js';
 import {houseDoor,houseRadius} from './homeland-march.js';
 
@@ -51,49 +52,45 @@ function outline(ctx,camp,site,blocked,fixed){
 export function bindHousing(root,camp,game,chart,march,inform){
  const state=game.state,box=root.querySelector('#camp-housing'),tip=root.querySelector('#camp-lot-tip');
  const confirm=box.querySelector('#camp-construct'),details=box.querySelector('small'),benefit=box.querySelector('span');
- let worker=null,selected=null,mist=true;
+ let origin=null,worker=null,selected=null;
  function close(){
-  worker=selected=null;box.hidden=tip.hidden=true;
+  origin=worker=selected=null;box.hidden=tip.hidden=true;
  }
  function check(site){
-  if(mist&&!chart.explored(site))return '请先派队伍探索此处';
-  return game.reason('house',site,worker);
+  if(!chart.explored(site))return '请先派队伍探索此处';
+  const crew=worker||state.units.find(u=>readyCrew(u,origin));
+  return crew?game.reason('house',site,crew):'本聚点暂无空闲劳作队';
  }
  function pick(point){
   const site=camp.unproject(point.x,point.y);
-  const error=check(site);
-  selected=error?null:site;
-  if(error)inform(error,1.25);
+  const plan=planHouse(game,march,chart,origin,site,worker);
+  selected=plan.site||null;
+  if(plan.error)inform(plan.error,1.5);
  }
  function suggest(){
-  if(!worker)return;
-  // 从队伍附近向外找，避开已选位置。仍由玩家确认，寻址不消耗库存。
-  for(let i=0;i<350;i++){
-   const a=i*2.4,r=1.12+Math.sqrt(i)*.34;
-   const site={x:worker.x+r*Math.sin(a),z:worker.z+r*Math.cos(a)};
-   if(selected&&Math.hypot(site.x-selected.x,site.z-selected.z)<1.55||check(site))continue;
-   const world={...state,houses:[...state.houses,{site}]};
-   if(march.query(worker,site.x,site.z+houseDoor,world).error)continue;
-   selected=site;camp.place(site.x,site.z-.9);return;
-  }
-  inform('附近没有合适的空地，请先向外探索');
+  if(origin===null)return;
+  const plan=suggestHouse(game,march,chart,origin,worker,selected);
+  if(plan.error)return inform(plan.error);
+  selected=plan.site;
+  camp.place(selected.x,selected.z-.9);
  }
  function build(){
-  if(!worker||!selected)return;
-  const error=check(selected)||game.issue('house',selected,march,worker);
+  if(origin===null||!selected)return;
+  // 确认时按当前路况和可用队伍复查，始终使用玩家最后选中的位置。
+  const plan=planHouse(game,march,chart,origin,selected,worker);
+  const error=plan.error||game.issue('house',selected,march,plan.crew);
   if(error)return inform(error);
-  // 底栏恢复时，把工地和门前的劳作队一起留在可见区域。
   const at=camp.screen(selected);
-  camp.pan(root.clientWidth*.5-at.x,root.clientHeight*.46-at.y);
+  camp.pan(root.clientWidth*(worker ? .5 : .57)-at.x,root.clientHeight*.46-at.y);
+  if(!worker)inform(game.town(origin).name+' · 劳作队已出发建造居民屋');
   close();
  }
- function update(ctx,pointer,shrouded){
-  mist=shrouded;
+ function update(ctx,pointer){
   for(const house of state.houses){
    const {site,progress}=house,p=camp.screen(site,1.15);
    if(progress===0)outline(ctx,camp,site,false,true);
    const hovered=pointer&&Math.hypot(pointer.x-p.x,pointer.y-p.y-.49*p.scale)<.56*p.scale;
-   if(progress===1&&(!hovered||worker))continue;
+   if(progress===1&&(!hovered||origin!==null))continue;
    const msg=progress===1?game.town(house.origin).name+' · 居民屋 +'+housing.capacity:
     progress?'居民屋 '+Math.floor(progress*100)+'%':'居民屋 · 待建';
    ctx.save();ctx.font='bold 13px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
@@ -102,9 +99,9 @@ export function bindHousing(root,camp,game,chart,march,inform){
    ctx.fillStyle='#ffdd98';ctx.fillText(msg,p.x,p.y);ctx.fillRect(p.x-w/2,p.y+11,w*progress,2);
    ctx.restore();
   }
-  if(!worker)return;
+  if(origin===null)return;
   box.hidden=false;
-  const origin=worker.origin,reason=selected&&check(selected);
+  const reason=selected&&check(selected);
   label(benefit,game.town(origin).name+' · 人口上限 +'+housing.capacity+' · 可成家');
   label(details,game.cost('house')+' 点 · 抵达后施工约 '+Math.ceil(housing.seconds/(1+game.bonus(origin)/100))+' 秒');
   confirm.disabled=!selected||!!reason;
@@ -126,7 +123,11 @@ export function bindHousing(root,camp,game,chart,march,inform){
  }
  function hint(){
   const error=selected&&check(selected);
-  return error||(selected?'已选定地块，可改选或确认建造':'选择已探明的平地，避开树木、田地和道路')+' · '+window.campBindings.text('march')+'取消';
+  const key=window.campBindings.text('select');
+  return error||key+(selected?'改选位置，确认建造后派工':'选择已探明的平地')+' · '+window.campBindings.text('march')+'取消';
  }
- return {close,update,hint,pick,suggest,build,start(u){close();worker=u},get active(){return !!worker}};
+ return {close,update,hint,pick,suggest,build,
+  start(index,unit=null){close();origin=index;worker=unit},
+  get active(){return origin!==null}
+ };
 }

@@ -601,7 +601,7 @@
 #homeland[data-paving="1"] .camp-status{gap:.65em;font-size:.96em}
 
 /* 居民屋选址 */
-#homeland[data-housing="1"] [data-map]{cursor:crosshair}
+#homeland[data-housing="1"]:not(.camp-drag) :is(#camp-map,[data-map]){cursor:crosshair!important}
 #camp-orders [data-order=house]{background:#b38a4530;border-color:#ccab76a6}
 #camp-housing{
  display:flex;align-items:center;gap:1em;pointer-events:auto;background:var(--camp-panel);

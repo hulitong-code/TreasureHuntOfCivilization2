@@ -84,10 +84,10 @@
 #town-panel #camp-growth #camp-family{display:flex;align-items:center;justify-content:space-between;gap:.6em;padding:.58em .9em;min-width:0}
 #town-panel #camp-growth #camp-family b{font-size:1em}
 #town-panel #camp-family-next::after{content:" ›";padding-left:.6em;color:#f5d293}
-#homeland[data-selected="hub"] .camp-info{left:calc(2.5vw + var(--town-w))}
-#homeland[data-selected="hub"] .camp-info .camp-tally{display:none}
-#homeland[data-selected="hub"] .camp-bottom{width:calc(95vw - var(--atlas) - var(--town-w));left:calc(50% + (var(--town-w) - var(--atlas)) / 2)}
-#homeland[data-selected="hub"] #camp-roster{top:calc(var(--town-top) + 4.2em);left:calc(2.3vw + var(--town-w));max-height:calc(94vh - var(--town-top) - 5em);z-index:8}
+#homeland[data-selected="hub"][data-housing="0"] .camp-info{left:calc(2.5vw + var(--town-w))}
+#homeland[data-selected="hub"][data-housing="0"] .camp-info .camp-tally{display:none}
+#homeland[data-selected="hub"][data-housing="0"] .camp-bottom{width:calc(95vw - var(--atlas) - var(--town-w));left:calc(50% + (var(--town-w) - var(--atlas)) / 2)}
+#homeland[data-selected="hub"][data-housing="0"] #camp-roster{top:calc(var(--town-top) + 4.2em);left:calc(2.3vw + var(--town-w));max-height:calc(94vh - var(--town-top) - 5em);z-index:8}
 #town-work{max-height:12vh;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
 #town-work button{display:flex;position:relative;align-items:center;justify-content:space-between;width:100%;margin-bottom:.52em;padding:.45em .8em .56em;color:#ffe6ae;background:#6146318c;border:1px solid #be985b95}
 #town-work button:hover{background:#734b32b0;border-color:#ffe4a1}

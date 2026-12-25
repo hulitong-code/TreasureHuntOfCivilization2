@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {generateHomeland} from '../源码/homeland-terrain.js';
 import {createHomeland,residents} from '../源码/homeland-rules.js';
-import {dispatchBuilding} from '../源码/homeland-dispatch.js';
+import {suggestHouse} from '../源码/homeland-dispatch.js';
 import {createLocalMarch} from '../源码/homeland-march.js';
 
 const land=generateHomeland('渭水');
@@ -40,7 +40,9 @@ function checkPopulation(g){
  assert.equal(adults+children,total);
 }
 function newHouse(g,march,origin){
- assert.equal(dispatchBuilding(g,land,march,{explored:()=>true},origin,'house'),'');
+ const plan=suggestHouse(g,march,{explored:()=>true},origin);
+ assert.ok(!plan.error,plan.error);
+ assert.equal(g.issue('house',plan.site,march,plan.crew),'');
  const builder=crews(g,origin).find(u=>u.job?.kind==='house');
  g.tick(builder.job.remaining);
  assert.equal(g.family(origin).houses.length,1);
