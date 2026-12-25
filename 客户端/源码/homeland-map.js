@@ -10,6 +10,7 @@ import {valleyLight} from './lighting.js';
 import {createFarm} from './homeland-farm.js';
 import {createActors} from './homeland-actors.js';
 import {createHall} from './homeland-hall.js';
+import {createHamlet} from './homeland-hamlet.js';
 import {createResidents} from './homeland-residents.js';
 import {createVillagers,createOutpostVillagers} from './homeland-villagers.js';
 import {buildCountryside} from './homeland-landscape.js';
@@ -74,7 +75,7 @@ function buildRegion(scene,land,wet,nature){
  const farm=createFarm(region,ground,plots,ditch);
  scene.add(region);
  nature.invalidate();
- let moved=0;
+ let moved=0,hamlet;
  return {
   patches,
   update(state,view,config){
@@ -88,16 +89,22 @@ function buildRegion(scene,land,wet,nature){
     nature.invalidate();
    }
    if(hall.sync(region.userData.objects,state.founded))nature.invalidate();
+   if(state.founded){
+    hamlet??=createHamlet(region,land,state,lots);
+    hamlet(state);
+   }
    country.update(view);roads(state.roads);
    animateFelling(patches,state.felled,state.time,nature);
    const {x,z,w,h}=view;
    for(const town of state.outposts){
     if(Math.abs(town.site.x-x)>w/2+4||Math.abs(town.site.z-z)>h/2+6)continue;
     if(!villages.has(town))villages.set(town,{
+     hamlet:createHamlet(region,land,town),
      crowd:createOutpostVillagers(region,land,town.site),
      fields:createFarm(region,ground,town.plots)
     });
     const outpost=villages.get(town);
+    outpost.hamlet(state);
     outpost.crowd(town.population,state.time,state.units);
     outpost.fields.update(town.fields,0,state.time);
    }

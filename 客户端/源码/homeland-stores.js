@@ -2,6 +2,29 @@ import {facilities} from './homeland-deposits.js';
 
 export const adultRation=2,childRation=adultRation/2;
 
+// 各邑的详情与全局结算使用同一套产量公式，已竣工的工场归建造队所属聚点。
+const woodRate=(n,crew)=>6*n+3*crew;
+const stoneRate=(n,artisans)=>6*n+6*artisans;
+const grainRate=(n,fields,watered)=>12*n+12*fields+6*watered;
+export function townYield(s,t){
+ const {men,women}=t.population,children=t.children.length;
+ const fields=t.fields.filter(v=>v===1).length;
+ let crew=0,artisans=0,adults=men+women,woodSites=0,stoneSites=0;
+ for(const u of s.units)if(u.origin===t.index){
+  if(!u.initial)adults++;
+  if(u.id===6)crew++;
+  if(u.id===4)artisans++;
+ }
+ for(const f of s.facilities)if(f.origin===t.index&&f.progress===1){
+  if(f.site.kind==='wood')woodSites++;
+  if(f.site.kind==='stone')stoneSites++;
+ }
+ const grain=grainRate(1,fields,!t.index&&s.drain===1?fields:0);
+ return {fields,adults,woodSites,stoneSites,grain,net:grain-adults*adultRation-children*childRation,
+  wood:woodRate(1,crew)+woodSites*facilities.wood.rate,
+  stone:stoneRate(1,artisans)+stoneSites*facilities.stone.rate};
+}
+
 // 所有聚点共用物资。整份入仓，未满一份的余量也可以抵扣口粮。
 export function createStores(){
  const stock={wood:60,stone:40,grain:80};
@@ -49,9 +72,9 @@ export function createStores(){
   const watered=s.drain===1?s.fields.filter(p=>p===1).length:0;
   const roads=s.roads.filter(r=>r.progress===1).length;
   stores.limit=300*(1+n);
-  rates.wood=6*n+3*crew;
-  rates.stone=6*n+6*artisans;
-  rates.grain=12*n+12*fields+6*watered;
+  rates.wood=woodRate(n,crew);
+  rates.stone=stoneRate(n,artisans);
+  rates.grain=grainRate(n,fields,watered);
   food.adults=adults;
   food.children=children;
   for(const {site,progress} of s.facilities){

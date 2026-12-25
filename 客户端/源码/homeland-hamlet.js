@@ -1,0 +1,211 @@
+import * as T from 'three';
+import {gravelMap} from './earth.js';
+import {courtyards} from './homesteads.js';
+
+const {sin,cos,PI}=Math;
+const timber=0x754126,dark=0x482814,reed=0xe2b16b,red=0xac391e;
+const up=new T.Vector3(0,1,0);
+function meshData(positions,colors,uv){
+ const geo=new T.BufferGeometry();
+ geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+ geo.setAttribute('color',new T.Float32BufferAttribute(colors,uv?4:3));
+ if(uv)geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+ geo.computeVertexNormals();
+ geo.computeBoundingSphere();
+ return geo;
+}
+
+// 村民踏出的土径只覆盖草皮，不改变道路速度、田地或建筑占用。泥边随实测高程贴地。
+function lanes({ground,homes,shelters,trail},town,moved,angle){
+ const pos=[],uv=[],colors=[];
+ const {x,z}=town.site,origin=town.index;
+ function path(points,width){
+  const curve=new T.CatmullRomCurve3(points.map(([x,z])=>new T.Vector3(x,0,z)));
+  const steps=Math.ceil(curve.getLength()*14);
+  let last;
+  for(let i=0;i<=steps;i++){
+   const t=i/steps,p=curve.getPoint(t),d=curve.getTangent(t);
+   const edge=T.MathUtils.smoothstep(Math.min(i,steps-i),0,3);
+   const row=[-1,-.68,-.33,0,.33,.68,1].map((k,j)=>{
+    const r=width*(k*(1+.12*sin(21*t+j))+.06*sin(44*t));
+    const u=p.x+r*d.z,v=p.z-r*d.x,y=ground(u,v);
+    return [u,y+.008,v,(j===0||j===6?0:j===1||j===5?.5:.87)*edge*T.MathUtils.smoothstep(y,.075,.14)];
+   });
+   if(last)for(let j=1;j<row.length;j++){
+    for(const [u,y,v,a] of [last[j-1],row[j-1],last[j],last[j],row[j-1],row[j]]){
+     const k=.95+.1*sin(u*19+v*8);
+     pos.push(u,y,v);uv.push(1.31*u,-1.31*v);colors.push(1.32*k,1.09*k,.78*k,a);
+    }
+   }
+   last=row;
+  }
+ }
+ if(!origin){
+  const lane=z+1.32;
+  path([[x,.44+z],[x+.06,z+.94],[x,lane],[x-.19,.24]],.32);
+  path([[homes[2].x-.51,lane+.06],[homes[2].x,lane-.08],[x,lane],[homes[0].x,lane+.08],[.47,lane-.13]],.225);
+  for(const i of [0,2]){
+   const p=homes[i];
+   if(i>=moved)path([[p.x,p.z+.18],[p.x+(i? .17:-.16),p.z+.74],[p.x,lane+.13]],.142);
+  }
+  if(moved<2){
+   const p=homes[1],u=x+Math.sign(p.x-x)*1.084;
+   path([[p.x,p.z+.24],[u,p.z+.76],[u,z],[u,lane+.1]],.116);
+  }
+  for(const p of shelters.slice(0,moved)){
+   const end=trail.at(-1);
+   path([[p.x,p.z+.25],[p.x+.39,p.z+.75],[end.x,end.z]],.139);
+  }
+ }else{
+  const at=(u,v)=>[x+u*cos(angle)+v*sin(angle),z+v*cos(angle)-u*sin(angle)];
+  path([at(-.25,-.23),at(-.06,.26),at(0,1.19),at(.1,1.73)],.212);
+  path([at(.59,.61),at(.32,.86),at(0,1.05)],.134);
+ }
+ return meshData(pos,colors,uv);
+}
+
+// 用旋转截面做出木桩、陶器和高脚粟囷。每个聚点的器物只提交一个网格。
+function furnishings({ground},town,angle,harvest,crew,houses){
+ const pos=[],colors=[],shade=new T.Color();
+ const {x,z}=town.site,side=town.index!==0;
+ const at=(u,v,h=0)=>{
+  const a=x+u*cos(angle)+v*sin(angle),b=z+v*cos(angle)-u*sin(angle);
+  return new T.Vector3(a,ground(a,b)+h,b);
+ };
+ function panel(a,b,c,d,color,k=1){
+  shade.set(color).multiplyScalar(k);
+  for(const p of [a,b,c,a,c,d]){
+   pos.push(p.x,p.y,p.z);colors.push(shade.r,shade.g,shade.b);
+  }
+ }
+ function turned(center,profile,n=10,q){
+  const ring=(r,h)=>Array.from({length:n},(_,i)=>{
+   const p=new T.Vector3(r*cos(i*2*PI/n),h,r*sin(i*2*PI/n));
+   if(q)p.applyQuaternion(q);
+   return p.add(center);
+  });
+  let last;
+  for(const [height,r,color] of profile){
+   const row=ring(r,height);
+   if(last)for(let i=0;i<n;i++){
+    const j=(i+1)%n;
+    panel(last[i],row[i],row[j],last[j],color,.93+.13*sin(i*13));
+   }
+   last=row;
+  }
+ }
+ function pole(a,b,r,tone){
+  const axis=b.clone().sub(a),d=axis.length();
+  turned(a,[[0,r],[d,r*.92,tone],[d+.002,.001,reed]],6,new T.Quaternion().setFromUnitVectors(up,axis.normalize()));
+ }
+ function jar(u,v,r){
+  turned(at(u,v,-.009),[[0,r*.57],[r*1.21,r,0xa95730],[r*1.32,r,0x77341d],[r*1.69,.58*r,0xd17d45],
+   [r*1.81,.62*r,dark],[r*1.86,.46*r,reed],[r*1.57,.01,dark]]);
+ }
+ function bin(u,v){
+  for(const i of [-1,1])for(const j of [-1,1]){
+   const a=u+i*.093,b=v+j*.093;
+   pole(at(a,b,-.029),at(a,b,.178),.026,dark);
+  }
+  const center=at(u,v);
+  turned(center,[[.087,.178],[.116,.178,timber],[.12,.15,reed],[.16,.153,0xd29951],[.174,.154,dark],
+   [.317,.148,0xc18748],[.33,.15,timber],[.347,.219,0x7d4423],[.376,.219,0xb7863d],
+   [.407,.168,0xd49c44],[.42,.171,0x926230],[.527,.018,0xedbe66],[.54,.001,reed]],16);
+  for(let i=0;i<14;i++){
+   const a=i*PI/7;
+   pole(center.clone().add(new T.Vector3(.151*cos(a),.125,.151*sin(a))),
+    center.clone().add(new T.Vector3(.151*cos(a),.341,.151*sin(a))),.008,timber);
+  }
+ }
+ // 门楣侧立，中央留足台阶与通道，分邑挂上苇湾的朱色旌旗。
+ const width=side?.47:.498,v=side?.941:.868,h=side?.84:.807;
+ for(const j of [-1,1]){
+  const u=j*width;
+  const base=at(u,v);
+  const pt=(x,y,z=0)=>base.clone().add(new T.Vector3(x*cos(angle)+z*sin(angle),y,z*cos(angle)-x*sin(angle)));
+  pole(pt(0,-.04),pt(0,h+.063),.024,timber);
+  for(const y of [.088,h-.046,h+.032])pole(pt(0,y),pt(0,y+.023),.029,reed);
+  pole(pt(0,h-.138),pt(.18*j,h),.014,dark);
+  if(side){
+   for(const [a,b,col] of [[.386,.416,reed],[.416,.717,red],[.717,.748,reed]]){
+    panel(pt(-.095,a,.041),pt(.095,a,.041),pt(.095,b,.041),pt(-.095,b,.041),col);
+   }
+   for(const s of [-1,1])panel(pt(0,.486,.043),pt(.08*s,.555,.043),pt(.08*s,.589,.043),pt(0,.52,.043),reed);
+  }
+ }
+ pole(at(-width-.225,v,h),at(width+.225,v,h),.03,dark);
+ pole(at(-width-.159,v,h+.038),at(width+.159,v,h+.038),.017,reed);
+ for(let i=-3;i<=3;i++){
+  const u=i*.052;
+  panel(at(u-.026,v+.031,h),at(u+.026,v+.031,h),at(u+.026,v+.031,h-.115),at(u-.026,v+.031,h-.115),i%2?red:0x8f281a);
+  panel(at(u-.026,v+.036,h-.04),at(u,v+.036,h-.078),at(u+.026,v+.036,h-.04),at(u,v+.036,h-.021),reed);
+ }
+ const edge=side?1.044:.864;
+ jar(-edge,.25,.088);jar(-edge+.035,.421,.067);
+ if(harvest)bin(side?-.88:-.866,side?-.475:.656);
+ if(harvest>1)jar(-edge+.132,.393,.074);
+ if(harvest>2)jar(-edge+.147,.221,.057);
+ // 生产后院角码起柴料，住宅落成后撑起染布棚。
+ if(crew)for(let i=0;i<6;i++){
+  const a=i<3?i-1:i<5?i-3.5:0,b=i<3?0:i<5?1:2;
+  const p=edge+a*.067;
+  pole(at(p,-.24,.039+b*.058),at(p,.114,.039+b*.058),.035,timber);
+ }
+ if(houses){
+  const u=side?.44:.817,b=side?-.882:.633;
+  for(const i of [-1,1])for(const j of [-1,1]){
+   const a=u+i*.208,c=b+j*.118;
+   pole(at(a,c,-.048),at(a,c,.31),.015,dark);
+  }
+  for(let i=-4;i<4;i++){
+   const cloth=(k,t)=>at(u+.064*k,b+.165*t,.44-.142*Math.abs(t)-.033*cos(k*.37));
+   for(const j of [-1,1])panel(cloth(i,0),cloth(i+1,0),cloth(i+1,j),cloth(i,j),i%2?0xb94626:0xebc67e);
+  }
+  jar(u,b,.086);
+ }
+ return meshData(pos,colors);
+}
+
+// 只在建成、迁居和本邑生产进度跨过里程碑时重建。离开地图由 region 统一回收。
+export function createHamlet(region,land,town,lots){
+ const group=new T.Group();
+ group.name=town.name+' · 村巷';
+ region.add(group);
+ const village=town.index?region.getObjectByName(town.name):null;
+ const angle=village?.rotation.y??.045;
+ const track=new T.Mesh(new T.BufferGeometry(),new T.MeshStandardMaterial({
+  vertexColors:true,map:typeof document==='undefined'?null:gravelMap(),side:T.DoubleSide,
+  roughness:.97,transparent:true,depthWrite:false
+ }));
+ const objects=new T.Mesh(new T.BufferGeometry(),new T.MeshStandardMaterial({
+  vertexColors:true,roughness:.93,side:T.DoubleSide
+ }));
+ track.name='村巷 · 夯土';objects.name='村巷 · 门楼与粮囷';
+ track.receiveShadow=objects.castShadow=objects.receiveShadow=true;
+ group.add(track,objects);
+ let yards,moved=-1,stage=-1;
+ function replace(mesh,geo){
+  mesh.geometry.dispose();
+  mesh.geometry=geo;
+ }
+ return state=>{
+  if(!town.index&&moved!==state.moved){
+   yards?.dispose();
+   yards=courtyards(lots.map(p=>({...p,r:p.variant==='farmstead'?1.095:.925,
+    y:land.ground(p.x,p.z)-.009})),land.ground,group);
+  }
+  const count=town.index?0:state.moved;
+  if(moved!==count){
+   moved=count;
+   replace(track,lanes(land,town,moved,angle));
+  }
+  const harvest=town.fields.reduce((n,p)=>n+Number(p===1),0);
+  const crew=state.units.some(u=>!u.initial&&u.origin===town.index);
+  const houses=state.houses.some(p=>p.progress===1&&p.origin===town.index);
+  const next=harvest*4+2*crew+Number(houses);
+  if(stage!==next){
+   stage=next;
+   replace(objects,furnishings(land,town,angle,harvest,crew,houses));
+  }
+ };
+}

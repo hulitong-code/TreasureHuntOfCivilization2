@@ -1,3 +1,5 @@
+import {dispatchBuilding} from './homeland-dispatch.js';
+import {bindTownPanel} from './homeland-town-panel.js';
 import {facilities,facilityPanel,bindDeposits} from './homeland-deposits.js';
 import {pavingPanel,pavingButtons,createPaving} from './homeland-paving.js';
 import {resourceBar,bindResourceBar} from './homeland-bar.js';
@@ -159,6 +161,21 @@ function play(root){
  let valley=generateHomeland(initial||newSeed());
  const canvas=$('camp-map'),camp=createCamp(canvas,valley);
  const register=bindRegister(root,camp);
+ const settlement=bindTownPanel(root,{
+  open:step=>{
+   const total=game.state.outposts.length+1;
+   openTown((origin+step+total)%total);
+  },
+  close:()=>select(null),
+  locate:unit=>{select(unit.key);focusUnit()},
+  build:kind=>{
+   if(!playing()||selected!=='hub')return;
+   const error=dispatchBuilding(game,valley,local,chart,origin,kind);
+   const name=kind==='house'?'居民屋':facilities[kind].name;
+   inform(error||localTown().name+' · 劳作队已出发建造'+name);
+   hud();
+  }
+ });
  const seedPanel=$('camp-seed-panel'),seedInput=$('camp-seed');
  let revision=-1;
  function setup(){
@@ -185,7 +202,7 @@ function play(root){
  const recruits=[...root.querySelectorAll('[data-recruit]')],figures=[...root.querySelectorAll('.camp-resident')];
  figures.forEach(el=>el.remove());
  const labels=new Map(),buttons=new Map();
- let selected=null,origin=0,picking=false,shrouded=true;
+ let selected=null,origin=0,picking=false,shrouded=true,townFrame=null;
  let active=false,suspended=false,config,frame,prev=0,lastFrame=0,resetUntil=0;
  let notice='',noticeUntil=0,pointer,touch=false;
  const atlas=bindAtlas(root,{
@@ -240,6 +257,21 @@ function play(root){
   const discovered=String(chart.draw(s,shrouded,routes));
   if(root.dataset.discovered!==discovered)root.dataset.discovered=discovered;
   directory.update(selected,origin,discovered);
+  if(selected==='hub'){
+   const {x,y,scale}=camp.screen(localTown().site,.06);
+   const r=scale*(origin?1.56:1.34);
+   routes.save();
+   routes.translate(x,y);routes.scale(1,camp.view.depth);
+   routes.lineWidth=1.6;routes.shadowBlur=6;routes.shadowColor='#ffba4b';
+   routes.strokeStyle='#ffe2a0df';
+   for(let i=0;i<4;i++){
+    routes.beginPath();routes.arc(0,0,r,.08,Math.PI/2-.08);routes.stroke();
+    routes.fillStyle='#ffdc87';routes.beginPath();
+    routes.moveTo(r+4,0);routes.lineTo(r,4);routes.lineTo(r-4,0);routes.lineTo(r,-4);routes.fill();
+    routes.rotate(Math.PI/2);
+   }
+   routes.restore();
+  }
   const v=camp.view;
   text($('camp-size').querySelector('span'),'视野 ('+coordinates(valley.bounds,v).join('，')+')');
   deposits.update(shrouded);
@@ -311,6 +343,7 @@ function play(root){
   updateBar(s.stores);
   chief.setAttribute('aria-pressed',String(selected==='chief'));
   $('camp-growth').hidden=selected!=='hub';
+  settlement.show(game,t,selected==='hub');
   if(s.founded){
    const {men,women}=t.population;
    text($('camp-town-name'),t.name);
@@ -418,7 +451,7 @@ function play(root){
     msg=id===household.id?'招纳住户 · '+(people.men&&people.women?'一男一女':people.men?'一名男居民':'一名女居民'):
      '生产中 · '+productionName(production)+' · '+sexName(residents[id].sex)+'居民 −1';
     seconds=Math.ceil(production.remaining)+' 秒';progress=production.progress;
-   }else msg=t.name+' · 点头像生产，点角标切换同类单位';
+   }else msg=t.name+' · 选择建筑或单位';
   }else if(job){
    const phase=({out:'出发',work:job.kind==='move'?'护送':job.kind==='found'?'营建':'劳作',back:'返程'})[job.phase];
    msg=(unit?residents[unit.id].name:'奠基者')+' · '+commands[job.kind][0]+' · '+phase;
@@ -447,6 +480,7 @@ function play(root){
    moved:s.moved,trail:+done.survey,drain:+done.drain,founded:+s.founded,population:game.count(origin),
    children:t.children.length,births:t.births,capacity:game.capacity(origin),production:t.production?.id??'',units:s.units.length,selected:selected??'',
    ...t.population,origin,used:game.used(origin),deployed:game.deployed(origin),towns:+s.founded+s.outposts.length,workers:company(6).length,
+   constructing:s.units.filter(u=>u.origin===origin&&(u.job?.kind==='house'||u.job?.kind==='build')).length,
    housing:+homes.active,houses:s.houses.filter(h=>h.progress===1).length,
    paving:+paving.active,waypoints:paving.count,buildingSite:+deposits.active,
    lumber:s.facilities.filter(f=>f.site.kind==='wood'&&f.progress===1).length,
@@ -475,6 +509,17 @@ function play(root){
  }
  function select(id,index=origin){
   if(id==='chief'&&game.state.founded)return;
+  // 将院落移到面板和舆图之间。若玩家自行移动过镜头，则保留玩家的视角。
+  const v=camp.view;
+  if(id==='hub'){
+   const site=game.town(index).site;
+   townFrame={x:v.x,z:v.z};
+   camp.place(site.x-canvas.clientWidth*.065/v.scale,site.z+.34-valley.ground(site.x,site.z)*.86);
+   townFrame.revision=v.revision;
+  }else if(townFrame){
+   if(townFrame.revision===v.revision)camp.place(townFrame.x,townFrame.z);
+   townFrame=null;
+  }
   selected=id;picking=false;paving.close();deposits.close();homes.close();register.close();noticeUntil=0;
   origin=current()?.origin??(id==='chief'?0:index);
   revision=-1;
@@ -618,7 +663,7 @@ function play(root){
    for(const el of pool.values())el.remove();
    pool.clear();
   }
-  shrouded=true;selected=null;origin=0;picking=false;noticeUntil=0;revision=-1;
+  shrouded=true;selected=null;townFrame=null;origin=0;picking=false;noticeUntil=0;revision=-1;
   canvas.style.cursor='grab';
   resize();prev=performance.now();
  }
