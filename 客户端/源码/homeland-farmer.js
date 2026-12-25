@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {companyModels} from './company-models.js';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const {sin,cos,sqrt,PI}=Math;
@@ -215,6 +216,10 @@ let template;
 export function createFarmer(){
  template??=buildTemplate();
  const model=template.clone(true);
+ // 网页近景按需加载带贴图的整身人物。加载中、远景和离线客户端沿用原有动作。
+ const fallback=model.children.slice();
+ const web=typeof document!=='undefined'&&!!document.documentElement.dataset.models;
+ const detailed=web?companyModels(model,5,[[0,0,1.42]]):null;
  const chest=model.getObjectByName('农耕者 · 上身');
  const head=chest.getObjectByName('农耕者 · 头部');
  const low=head.getObjectByName('农耕者 · 远景头饰');
@@ -223,6 +228,11 @@ export function createFarmer(){
  const skirt=model.getObjectByName('农耕者 · 靛青下裳');
  const hoe=chest.getObjectByName('农耕者 · 木柄石锄');
  model.userData.walk=(time,moving,working=false,span=0,selected=false)=>{
+  if(detailed&&span>0){
+   const near=detailed(time,moving,span,undefined,selected,working&&!moving);
+   for(const child of fallback)child.visible=!near;
+   if(near)return;
+  }
   // 两个切换距离可避免临界位置滚轮缩放时来回闪动。
   const far=!selected&&span>(low.visible?17:20);
   if(low.visible!==far)for(const child of head.children)child.visible=child===low?far:!far;

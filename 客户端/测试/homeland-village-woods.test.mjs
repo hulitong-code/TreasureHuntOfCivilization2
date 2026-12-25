@@ -13,13 +13,13 @@ function settle(land,site){
  assert.equal(g.produce(2),'');g.tick(10);
  const u=g.state.units.find(u=>u.id===2);
  u.x=site.x;u.z=site.z;
- const wood=g.state.stores.stock.wood;
+ const wood=g.state.stores.stock.wood,before=new Map(g.state.felled);
  assert.equal(g.settle(u),'');
- assert.equal(g.state.stores.stock.wood,wood,'分邑不额外获得木材');
+ assert.equal(g.state.stores.stock.wood,wood,'入驻旧村不额外获得木材');
  assert.equal(g.town(1).site,site);
  assert.deepEqual(g.town(1).fields,[]);
  assert.deepEqual(g.town(1).plots,[]);
- assert.equal(g.state.felled.size,0);
+ assert.deepEqual(g.state.felled,before);
  return g;
 }
 
@@ -48,7 +48,10 @@ test('密林分邑不再搜索候选田地，重开不继承伐木记录',()=>{
  g.state.felled.set('林谷旧树',1);
  const other=settle(land,site);
  assert.deepEqual(other.town(1).plots,g.town(1).plots);
- assert.equal(calls.size,0);
+ assert.equal(other.state.felled.has('林谷旧树'),false);
+ // 仅苇湾营建需要查询林地，不应触发远处旧村的地块生成。
+ assert.ok(calls.size>0);
+ assert.ok([...calls].every(k=>k.split('_').every(n=>Math.abs(+n)<=16)));
 });
 
 test('分邑只在玩家指定的河岸空地开田，跨区块田角不压树，不为开田清场',()=>{

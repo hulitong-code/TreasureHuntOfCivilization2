@@ -3,13 +3,14 @@ import {crosses} from './homeland-lots.js';
 import {houseRadius} from './homeland-march.js';
 import {onPlot} from './homeland-meadow.js';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import {civilianModels} from './homeland-civilian-models.js';
 
 const skin=0xc28456,hair=0x291f1a,flax=0xfcdfa5,leather=0x5f3827;
 const {sin,cos,abs}=Math;
 const distance=(p,x,z)=>Math.hypot(p.x-x,p.z-z);
 
 // 身体、手臂和腿各自合并网格，动作绕髋关节和肩关节摆动。
-function figures(group,capacity){
+export function figures(group,capacity){
  const material=new T.MeshStandardMaterial({vertexColors:true,roughness:.91});
  const parts=[],batches=[];
  function part(shape,tint,x,y,z,tilt=0){
@@ -160,6 +161,7 @@ function createFigures(group,land,name,capacity,scaleFactor){
  const crowd=new T.Group();
  crowd.name=name;crowd.visible=false;group.add(crowd);
  const {men,women,leg,basket,batches}=figures(crowd,capacity);
+ const closeUp=civilianModels(crowd,land,capacity);
  const pivot=new T.Object3D(),joint=new T.Object3D(),part=new T.Object3D();
  const world=new T.Matrix4(),base=new T.Matrix4(),color=new T.Color();
  const tones=[0xfff6e1,0xf7ecff,0xffdfbe,0xddd7ed];
@@ -167,7 +169,7 @@ function createFigures(group,land,name,capacity,scaleFactor){
   part.position.set(x,y,z);part.rotation.set(pitch,0,roll);part.updateMatrix();
   mesh.setMatrixAt(mesh.count++,world.multiplyMatrices(base,part.matrix));
  }
- function draw(i,woman,p,time){
+ function draw(i,woman,p,time,view){
   const {body,arm}=woman?women:men;
   const phase=1.97*i,cycle=(.75+.037*(i%5))*time+phase;
   const x=p.x+(p.r||0)*sin(cycle),z=p.z;
@@ -177,13 +179,16 @@ function createFigures(group,land,name,capacity,scaleFactor){
   const work=convoy?0:(1-speed)*(.5+.5*sin(2.46*cycle));
   const yaw=convoy?p.yaw:walking?1.54*Math.tanh(5*cos(cycle)):p.yaw+.15*sin(cycle);
   const scale=scaleFactor*((woman?.43:.453)+.017*cos(i*4));
+  const tone=tones[(i>>1)%tones.length];
+  if(closeUp.draw(view,{x,z,yaw,woman,tone,height:scale*1.054,phase:time*9.1+phase,
+   gait:p.moving?1:.66*speed,lean:.045*sin(cycle)+work}))return;
   pivot.position.set(x,land.ground(x,z)+scale*(.425-.043*abs(stride)),z);
   pivot.rotation.y=yaw;pivot.scale.setScalar(scale);pivot.updateMatrix();
   base.copy(pivot.matrix);
   for(const side of [-1,1])limb(leg,side*.065,0,0,side*stride,0);
   joint.rotation.set(.063+.352*work,.042*sin(cycle),.022*sin(3*cycle));
   joint.updateMatrix();base.multiply(joint.matrix);
-  body.setColorAt(body.count,color.set(tones[(i>>1)%tones.length]));
+  body.setColorAt(body.count,color.set(tone));
   body.setMatrixAt(body.count++,base);
   for(const side of [-1,1]){
    arm.setColorAt(arm.count,color);
@@ -192,11 +197,12 @@ function createFigures(group,land,name,capacity,scaleFactor){
   if(i%3!==1)limb(basket,0,.151,-.185,-.081,0);
  }
  function clear(){
+  closeUp.clear();
   for(const m of batches)m.count=0;
   crowd.visible=false;
  }
  function finish(){
-  crowd.visible=leg.count>0;
+  crowd.visible=closeUp.finish()||leg.count>0;
   for(const m of batches){
    m.instanceMatrix.needsUpdate=true;
    if(m.instanceColor)m.instanceColor.needsUpdate=true;
@@ -213,7 +219,7 @@ function createCrowd(group,land,name,capacity,scaleFactor){
  const occupied=new Array(capacity*2);
  const reserved=new Map();
  let previous,sites=[];
- return function update(options,population,time,units=[],party,state={}){
+ return function update(options,population,time,units=[],party,state={},view){
   clear();
   if(!population||!(population.men+population.women))return;
   if(options!==previous){previous=options;occupied.fill(null)}
@@ -240,8 +246,10 @@ function createCrowd(group,land,name,capacity,scaleFactor){
    if(!occupied[i]||blocked(occupied[i])){
     occupied[i]=options.find(p=>free(p,.516*scaleFactor))||options.find(p=>free(p,.335*scaleFactor));
    }
-   if(occupied[i])draw(i,woman,occupied[i],time);
+   if(occupied[i])draw(i,woman,occupied[i],time,view);
   }
+  // 只写当帧的避让表，不把常住百姓塞进行军单位名册。
+  if(view&&units!==state.units)for(const p of occupied)if(p)units.push(p);
   finish();
  };
 }
@@ -284,11 +292,11 @@ export function createConvoys(group,land){
  const batches=[],capacity=24;
  return function update(state,view){
   for(const batch of batches)batch.clear();
-  let occupied=state.units,total=0;
+  const occupied=state.units.slice();
+  let total=0;
   for(const u of state.units){
    if(u.id!==2||!u.passengers)continue;
    if(abs(u.x-view.x)>view.w/2+1||abs(u.z-view.z)>view.h/2+4)continue;
-   if(occupied===state.units)occupied=state.units.slice();
    const places=formation(group,land,state,u,occupied);
    let {men,women}=u.passengers;
    for(let i=0;i<places.length;i++){
@@ -296,7 +304,7 @@ export function createConvoys(group,land){
     batches[index]??=createFigures(group,land,'开拓者 · 随行平民',capacity,1.03);
     const woman=!men||!!women&&i%2===1;
     if(woman)women--;else men--;
-    batches[index].draw(i,woman,places[i],state.time);
+    batches[index].draw(i,woman,places[i],state.time,view);
     total++;
    }
   }
@@ -308,15 +316,15 @@ export function createConvoys(group,land){
 export function createVillagers(group,land){
  const update=createCrowd(group,land,'苇湾',36,.94);
  let previous=-1,options;
- return (state,occupied=state.units)=>{
+ return (state,occupied=state.units,view)=>{
   const {time,population,founded,moved=0,party}=state;
   if(founded&&moved!==previous){options=places(land,moved);previous=moved}
-  update(options,founded?population:null,time,occupied,party,state);
+  update(options,founded?population:null,time,occupied,party,state,view);
  };
 }
 
 export function createOutpostVillagers(group,land,site){
  const options=outpostPlaces(group,land,site);
  const update=createCrowd(group,land,site.name,24,.81);
- return (population,time,units,state)=>update(options,population,time,units,null,state);
+ return (population,time,units,state,view)=>update(options,population,time,units,null,state,view);
 }

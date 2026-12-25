@@ -6,7 +6,7 @@ const shale=[0x81796c,0xac967b,0xa29d8f,0x665f57];
 
 // 工序按顶点写入次序排列。绘制范围只推进到完整构件，施工时不重建几何体。
 // 入口留在近侧，劳作队可在场心以南 0.85 的位置施工。
-export function buildWorkshop(kind,{positions,at,beam,boulder,block,triangle,court,random}){
+export function buildWorkshop(kind,{positions,at,beam,boulder,block,triangle,court,random,shell}){
  const timber=kind==='wood',steps=[],phase=random()*6.28;
  const step=progress=>steps.push([progress,positions.length/3]);
  const post=(u,w,h,r,tone=beamWood)=>beam(at(u,w,-.018),at(u,w,h),r,tone);
@@ -29,6 +29,7 @@ export function buildWorkshop(kind,{positions,at,beam,boulder,block,triangle,cou
   }
   step(side<0?.033:.067);
  }
+ shell.start=positions.length/3;
  const cx=timber?-.262:-.411,cz=-.455,half=timber?.59:.433;
  const left=cx-half+.094,right=cx+half-.094;
  const eaves=timber?.56:.482,ridge=eaves+.293;
@@ -78,6 +79,7 @@ export function buildWorkshop(kind,{positions,at,beam,boulder,block,triangle,cou
  rail(cx-half-.024,ridge+.093,cz,cx+half+.024,ridge+.093,cz,.028,beamWood);
  for(const u of [left,cx,right])rail(u-.016,ridge+.093,cz,u+.016,ridge+.093,cz,.031,flax);
  step(.576);
+ shell.end=positions.length/3;
 
  // 棚外搁放石斧和鹤嘴石镐，榫头用两圈麻绳缚紧。
  function tool(u,w,h){

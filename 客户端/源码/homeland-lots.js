@@ -2,7 +2,7 @@ import {houseDoor as door,houseRadius as radius,roadHalfWidth} from './homeland-
 import {campProps,edge,treeTrunks,treeKey} from './homeland-trees.js';
 import {worldPerUnit} from './valley-size.js';
 
-const doorstep=.14,trunk=.08;
+const doorstep=.14;
 const samples=[[0,0],[0,door],[-doorstep,door],[doorstep,door]];
 for(const count of [12,24]){
  const r=radius*count/24;
@@ -57,6 +57,34 @@ export function touchesTrees(land,{felled},x,z,span,intersects,visit){
 
 // 新邑覆盖与旧村同大的院落，校验整个屋基，避免中心在陆地而屋檐落在河上。
 export const villageRadius=1.35;
+
+// 只收集实际压住工地、门口或从南侧遮挡屋面的树。按树高估计树冠和固定俯视角下
+// 的投影，矮树后方不必大片清林。长屋与附房共用的树位只记一次。
+export function constructionTrees(land,state,kind,site){
+ if(!land.scatter)return [];
+ const trees=new Map();
+ function court({x,z},r){
+  // 最高的树为 2.23，树冠半径与南侧投影之和小于 2.6。
+  touchesTrees(land,state,x,z,r+2.6,p=>{
+   const dx=p.x-x,dz=p.z-z;
+   const v=dz-Math.min(Math.max(dz,0),.72*p.r);
+   return dx*dx+v*v<(r+.43*p.r)**2||
+    (kind==='house'&&dx*dx+(dz-door)**2<(doorstep+.08)**2);
+  },p=>{
+   trees.set(treeKey(p),p);
+   return false;
+  });
+ }
+ if(kind==='found'){
+  court(land.hub,1.2);
+  land.homes.forEach((p,i)=>court(p,i===1?.82:.71));
+ }else if(kind==='house')court(site,radius);
+ else if(kind==='build')court(site,1.286);
+ else if(kind==='village')court(site,villageRadius);
+ else if(kind==='move')court(site,.82);
+ return [...trees.values()];
+}
+
 const villageGap=5*worldPerUnit;
 const villageSamples=[];
 for(const [n,count] of [[0,1],[3,36],[1,12],[2,24]]){
@@ -65,7 +93,7 @@ for(const [n,count] of [[0,1],[3,36],[1,12],[2,24]]){
   villageSamples.push([villageRadius*n/3*Math.cos(a),villageRadius*n/3*Math.sin(a)]);
  }
 }
-export function settlementLotReason(land,state,site,trees=[],features=land.features){
+export function settlementLotReason(land,state,site,trees,features=land.features){
  const {x,z}=site,{bounds}=land,r=villageRadius;
  const distance=p=>Math.hypot(x-p.x,z-p.z);
  if(bounds&&(x-r<bounds.minX||x+r>bounds.maxX||z-r<bounds.minZ||z+r>bounds.maxZ))return '新址超出地图边界';
@@ -94,8 +122,7 @@ export function settlementLotReason(land,state,site,trees=[],features=land.featu
  }
  if(crosses(x,z,land.trail,r+.14)||state.roads.some(p=>crosses(x,z,p.path,r+roadHalfWidth)))return '请避开道路和施工路线';
  if(state.canals.some(c=>crosses(x,z,c.path,r+.12)))return '请避开沟渠';
- // 预览时只记屋基内的零星树木。真正落成才清理屋基，不发放木材。
- if(touchesTrees(land,state,x,z,r+trunk,p=>distance(p)<r+trunk,p=>trees.push(p)>2))return '林木过密，请另选空地';
+ if(trees)trees.push(...constructionTrees(land,state,'village',site));
  return '';
 }
 
@@ -106,7 +133,7 @@ export function suggestLot(land,state,unit,known,march){
  for(let i=0;i<640;i++){
   const a=i*2.39996323,r=radius*Math.sqrt((i+1)/640);
   const site={x:unit.x+Math.cos(a)*r,z:unit.z+Math.sin(a)*r};
-  if(settlementLotReason(land,state,site,[],features)||!known(site))continue;
+  if(settlementLotReason(land,state,site,undefined,features)||!known(site))continue;
   if(!march.query(unit,site.x,site.z,state).error)return site;
   if(++routes===4)break;
  }
@@ -156,6 +183,5 @@ export function lotReason(land,state,site){
  for(const road of state.roads||[]){
   if(crosses(x,z,road.path,radius+roadHalfWidth))return '请避开道路及施工路线';
  }
- if(touchesTrees(land,state,x,z,door+doorstep+trunk,p=>blocked(x-p.x,z-p.z,trunk)))return '此处有树，请另选空地';
  return '';
 }

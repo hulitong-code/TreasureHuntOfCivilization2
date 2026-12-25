@@ -5,6 +5,25 @@ const valid=p=>Number.isFinite(p?.x)&&Number.isFinite(p?.z);
 const width=1.1,depth=.8,reach=2,lip=.12;
 export const newField=({x,z})=>({x,z,w:width,d:depth,angle:0,custom:true});
 
+// 仅以按下处为第一块田的中心，地图本身不吸附。田间留 .06，略宽于占地检查的 .04。
+const strideX=width+.06,strideZ=depth+.06,maxSide=12;
+export function fieldArea(start,end=start){
+ if(!valid(start)||!valid(end))return {cols:0,rows:0,sites:[],clipped:false};
+ const dx=end.x-start.x,dz=end.z-start.z;
+ const count=(delta,stride)=>1+Math.round(Math.abs(delta)/stride+1e-9);
+ const across=count(dx,strideX),down=count(dz,strideZ);
+ const cols=Math.min(across,maxSide),rows=Math.min(down,maxSide);
+ const horizontal=cols>=rows,run=horizontal?cols:rows,sites=[];
+ // 沿长边往返，换行时从相邻田块继续，避免每行都走回起点。
+ for(let i=0;i<cols*rows;i++){
+  const lane=Math.floor(i/run),step=i%run;
+  const offset=lane%2?run-1-step:step;
+  const col=horizontal?offset:lane,row=horizontal?lane:offset;
+  sites.push({x:start.x+Math.sign(dx)*col*strideX,z:start.z+Math.sign(dz)*row*strideZ});
+ }
+ return {cols,rows,sites,clipped:across>cols||down>rows};
+}
+
 // 各邑逐块判断到已通水沟渠的距离，邻接多条沟只计一次。
 export function irrigated(state,town,plot){
  const near=path=>crosses(plot.x,plot.z,path,reach+1e-9);

@@ -86,11 +86,12 @@ async function run(){
   assert.match(await page.innerText('#camp-special'),/开田/);
   await click('#camp-special');
   await wait({waterMode:'field',fields:0});
-  assert.ok(await page.isDisabled('#water-confirm'));
+  assert.equal(await page.locator('#water-confirm,#water-reset').count(),0);
   await pick(-.5,.5);
-  await click('#water-confirm');
-  await wait({selected:5,job:'',marching:0,fields:1,localFields:1,capacity:16,roads:1});
+  await wait({selected:5,waterMode:'field',fieldQueue:0,job:'',marching:0,fields:1,localFields:1,capacity:16,roads:1});
   assert.equal(await page.innerText('[data-resource=grain] em'),'+4/分');
+  await click('#camp-close');
+  await wait({waterMode:''});
 
   await click('#camp-census');
   await click('[data-recruit="2"]');

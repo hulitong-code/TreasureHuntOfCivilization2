@@ -52,7 +52,6 @@ async function run(){
   const camp=page.locator('#homeland');
   const founder=camp.locator('#founder');
   const order=kind=>camp.locator('[data-order="'+kind+'"]');
-  const confirm=camp.locator('#water-confirm');
   const cancel=()=>camp.locator('#camp-map').click({button:'middle',position:{x:240,y:300}});
   const read=()=>camp.evaluate(el=>({...el.dataset}));
   async function waitFor(expected){
@@ -111,24 +110,24 @@ async function run(){
   await waitFor({founded:'1',job:'',workers:'1',population:'10',ap:'5'});
   assert.ok(await founder.isHidden());
 
-  // 农耕者选地时可以取消。只有点中田地才扣点，收起指令后作业继续。
+  // 悬停和取消不扣行动点。松开鼠标就派工，退出选地后已下达的命令继续执行。
   await train(5);
   await click('#camp-special');
-  await confirm.waitFor();
-  assert.ok(await confirm.isDisabled());
-  assert.equal(await camp.locator('[data-plot],#water-suggest').count(),0);
-  await waitFor({fields:'0',ap:'5'});
+  await waitFor({waterMode:'field',fields:'0',ap:'5'});
+  assert.equal(await camp.locator('[data-plot],#water-suggest,#water-confirm,#water-reset').count(),0);
   await page.keyboard.press('Escape');
-  await confirm.waitFor({state:'hidden'});
-  await waitFor({selected:'',fields:'0',ap:'5'});
-  await unit(5);
+  await waitFor({waterMode:'',selected:'5',fieldQueue:'0',fields:'0',ap:'5'});
   await click('#camp-special');
   await click('#camp-home');
-  await page.mouse.click(972,529); // 河畔空地，约 (-0.3, 1)
-  await waitFor({waterMode:'field',fields:'0',ap:'5'});
-  await confirm.click();
+  await page.mouse.move(972,529); // 河畔空地，约 (-0.3, 1)
+  await page.mouse.down();
+  await waitFor({waterMode:'field',fieldQueue:'0',fields:'0',ap:'5'});
+  await page.mouse.up();
   assert.ok(Number((await read()).ap)<5);
-  assert.ok(await camp.locator('#camp-special').isDisabled());
+  await waitFor({waterMode:'field',selected:'5',fieldQueue:'1',fields:'0'});
+  await page.mouse.click(972,529,{button:'right'});
+  await waitFor({waterMode:'',selected:'5',fieldQueue:'1'});
+  assert.ok(await camp.locator('#camp-special').isEnabled());
   await cancel();
   await waitFor({selected:'',fields:'1',ap:'5'});
 

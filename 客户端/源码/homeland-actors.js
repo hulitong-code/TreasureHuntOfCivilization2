@@ -150,7 +150,7 @@ export function createActors(scene,ground,founder){
     crew.visible=!!party;
     if(!party)return;
     const {x,z,yaw,moving,kind,phase}=party;
-    const work=phase==='work',dig=work&&(kind==='farm'||kind==='drain'||kind==='road');
+    const work=phase==='work',dig=work&&kind==='found';
     crew.position.set(x,ground(x,z),z);
     crew.rotation.y=yaw;
     crew.userData.walk(time,moving,18,ground,false);

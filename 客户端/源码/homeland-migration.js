@@ -62,12 +62,14 @@ export function bindMigration(root,read,refresh,inform){
   const {openTown,chart,removeUnitTag}=read();
   const site=game.settlementSite(u);
   if(!site||!chart.explored(site))return '请先探索这片土地';
+  const before=game.state.felled.size;
   const error=game.settle(u);
   if(error)return error;
   const i=game.state.outposts.length;
+  const trees=game.state.felled.size-before;
   removeUnitTag(u.key);
   openTown(i);
-  inform('开拓者已转为平民 · '+game.town(i).name+' 共 '+game.count(i)+' 人');
+  inform('开拓者已转为平民 · '+game.town(i).name+' 共 '+game.count(i)+' 人'+(trees?' · 伐木 '+trees+' 棵':''));
  }
  on(found,settle);
  on(suggest,(game,u,march)=>{

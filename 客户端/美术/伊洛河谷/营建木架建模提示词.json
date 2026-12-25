@@ -1,0 +1,16 @@
+{
+  "provider": "Tripo",
+  "options": {
+    "type": "text_to_model",
+    "texture": true,
+    "pbr": true,
+    "geometry_quality": "detailed",
+    "texture_quality": "detailed",
+    "delight": true,
+    "face_limit": 20000,
+    "negative_prompt": "modern, metal, nails, pagoda, ornate palace, Chinese roof tiles, finished house, solid filled walls, solid roof, fabric, people, figures, trees, cart, background, diorama base, typography"
+  },
+  "prompts": {
+    "hallframe": "One realistic ancient Chinese Bronze Age timber hall frame under construction. Entire freestanding wooden skeleton only. Broad rectangular front, three bays wide, two deep. Front width 9 meters, depth 6 meters, height 5 meters. Four heavy dark chestnut round log pillars in the front row standing on small stone footings. Cross beams, brown raw hemp rope bindings at their joints. Parallel ridge beam across the long facade, clearly spaced exposed rafters forming two sloping sides of a simple gable roof. No roof covering. No walls. Daylight through all the open bays. Rough hand hewn honey brown timbers with chipped adze marks, cut ends, distinct grain, light tan lashings. One small wooden ladder leaning on one side. Rustic and practical. Full object, isolated architectural asset, natural PBR, no base, no ground plane."
+  }
+}

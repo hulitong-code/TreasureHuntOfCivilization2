@@ -3,7 +3,8 @@ const path=require('node:path');
 const fs=require('node:fs');
 const grove=['farmstead','weavery','watchhut','waterwillow','elm','ridgepine'];
 const meadow=['vitex','wildaster','foxtail'];
-const extras=['guard','scout','settler','trader','artisan','council',...grove,...meadow];
+const valley=['hallframe',...Object.keys(require('../../美术/伊洛河谷/河谷细节建模提示词.json').prompts)];
+const extras=['guard','scout','settler','trader','artisan','council',...grove,...meadow,...valley];
 function models(){
   const desktop=path.resolve(__dirname,'../../app/assets');
   const common=fs.readdirSync(desktop).filter(f=>f.endsWith('.glb'));
@@ -12,4 +13,4 @@ function models(){
   for(const file of files)if(!fs.lstatSync(file).isFile())throw Error('缺少模型 '+file);
   return files;
 }
-module.exports={extras,grove,meadow,models};
+module.exports={extras,grove,meadow,valley,models};

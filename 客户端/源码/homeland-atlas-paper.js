@@ -1,3 +1,5 @@
+import {paintRidges} from './homeland-atlas-relief.js';
+
 // 大舆图与行军共用高程。近邻坡面决定明暗，较远的山势决定底色。
 // 纸纹不使用地标的随机序列，打开舆图不会改变当局的布局。
 const {abs,min,max,round,floor}=Math;
@@ -132,14 +134,16 @@ function topography(ctx,land,w,h){
    const foothill=smooth((altitude-.28)*1.39);
    const high=smooth((altitude-.68)*.78)*(.42+.58*east);
    const damp=clamp((relief-height)*.75);
-   const shade=light*(.34+.66*smooth((mountain-.18)*1.78));
+   const shade=light*(.27+.57*smooth((mountain-.18)*1.78))*(1-.39*smooth((height-.56)*.92));
    const shine=max(0,shade),shadow=min(0,shade);
    pixels[p]=248-73*foothill-89*high+shine*93+shadow*104+texture-damp*12;
    pixels[p+1]=227-43*foothill-60*high+shine*80+shadow*104+texture-damp*9;
    pixels[p+2]=171-47*foothill-31*high+shine*59+shadow*57+texture-damp*5;
    pixels[p+3]=255;
+   surface[k]+=(scratch[k]-.57*height)*.67;
   }
  }
+ paintRidges(image,surface,scale);
  ctx.putImageData(image,0,0);
 }
 

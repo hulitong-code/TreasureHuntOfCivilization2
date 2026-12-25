@@ -1,6 +1,6 @@
 'use strict';
 // 只在换人物模型时运行。安装客户端/源码依赖和 Playwright，按需用 CHROME_PATH 指定 Chrome。
-// 用 Playwright 拦截所有请求，浏览器只能读取许可列表中的 Three.js 文件和五个本地模型。
+// 用 Playwright 拦截所有请求，浏览器只能读取许可列表中的 Three.js 文件和本地人物模型。
 const fs=require('node:fs');
 const path=require('node:path');
 const {createRequire}=require('node:module');
@@ -16,7 +16,8 @@ const poses={
  scout:[.29,.867,.32,-.042],
  settler:[.283,.861,-.35,.066],
  trader:[.283,.87,.37,-.051],
- artisan:[.283,.872,-.36,.046]
+ artisan:[.283,.872,-.36,.046],
+ farmer:[.306,.855,.89,-.112]
 };
 
 async function render({name,pose}){
@@ -29,12 +30,19 @@ async function render({name,pose}){
  renderer.shadowMap.enabled=true;
  renderer.shadowMap.type=T.PCFSoftShadowMap;
  const {scene:model}=await new GLTFLoader().loadAsync('/'+name+'.glb');
+ if(name==='farmer')model.rotateY(-Math.PI/2);
+ model.updateMatrixWorld(true);
  const bounds=new T.Box3().setFromObject(model,true);
  const h=bounds.max.y-bounds.min.y;
  const p=new T.Vector3(),xs=[],zs=[];
  model.traverse(mesh=>{
   if(!mesh.isMesh)return;
   mesh.castShadow=mesh.receiveShadow=true;
+  if(name==='farmer'){
+   mesh.material.roughnessMap=null;
+   mesh.material.roughness=.82;
+   mesh.material.metalness=0;
+  }
   const pos=mesh.geometry.attributes.position;
   for(let j=0;j<pos.count;j++){
    p.fromBufferAttribute(pos,j).applyMatrix4(mesh.matrixWorld);
@@ -62,8 +70,9 @@ async function render({name,pose}){
   return light;
  }
  scene.add(new T.HemisphereLight(0xeaf2ff,0xffdbc2,1.04));
- const key=sun(-1.4,1.78,2.8,0xffe0bd,3.65);
- key.castShadow=true;
+ // 农耕者的斗笠很宽，侧面补光保留笠沿下的面部细节。
+ const key=name==='farmer'?sun(1.8,.98,2.8,0xffe0bd,3.65):sun(-1.4,1.78,2.8,0xffe0bd,3.65);
+ key.castShadow=name!=='farmer';
  key.shadow.mapSize.set(2048,2048);
  Object.assign(key.shadow.camera,{left:-.39,right:.39,bottom:-.39,top:.39,near:2.1,far:5});
  key.shadow.camera.updateProjectionMatrix();
@@ -93,7 +102,9 @@ async function run(){
    return route.fulfill({path:assets.get(url)});
   });
   fs.mkdirSync(output,{recursive:true});
+  const only=process.argv.slice(2);
   for(const [name,pose] of Object.entries(poses)){
+   if(only.length&&!only.includes(name))continue;
    const page=await context.newPage();
    await page.goto(origin);
    const data=await page.evaluate(render,{name,pose});

@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {ageSeconds,adultAge} from './homeland-family.js';
+import {civilianModels} from './homeland-civilian-models.js';
 
 const {sin,cos,abs}=Math,limit=96;
 const skin=0xd18d5d,hair=0x2b211d,flax=0xf6d89a,bark=0x603821,reed=0xbc803c;
@@ -104,10 +105,11 @@ const offsets=[[.859,.106,.035],[-.859,.106,.035],[-.844,-.276,.034],[.844,-.276
 export function createChildren(group,land){
  const crowd=new T.Group();
  crowd.name='院前孩童';crowd.visible=false;group.add(crowd);
+ const closeUp=civilianModels(crowd,land,limit);
  const yards=new WeakMap(),places=new WeakMap(),occupied=[];
  const pivot=new T.Object3D(),part=new T.Object3D(),base=new T.Matrix4(),pose=new T.Matrix4();
  let figures;
- function choose(child,state){
+ function choose(child,state,neighbors){
   const {house}=child,{site}=house;
   let spots=yards.get(house);
   if(!spots){
@@ -117,10 +119,10 @@ export function createChildren(group,land){
   }
   function free(p){
    for(const q of occupied)if((q.x-p.x)**2+(q.z-p.z)**2<.32**2)return false;
-   for(const u of state.units){
+   for(const u of neighbors){
     const x=u.x-p.x,z=u.z-p.z;
     // 门口的劳作队有三个人，正后方也容易被队旗和人物遮住。
-    if(x*x+z*z<(u.id===6?.5:.33)**2||abs(x)<.26&&z>0&&z<.84)return false;
+    if(x*x+z*z<(u.id===6?.5:.33+(u.r||0))**2||abs(x)<.26&&z>0&&z<.84)return false;
    }
    for(const h of state.houses)if(h!==house&&(h.site.x-p.x)**2+(h.site.z-p.z)**2<.85**2)return false;
    return true;
@@ -135,7 +137,7 @@ export function createChildren(group,land){
   part.position.set(x,y,z);part.rotation.set(pitch,0,roll);part.updateMatrix();
   batch.setMatrixAt(batch.count++,pose.multiplyMatrices(base,part.matrix));
  }
- function draw(child,p,age,time){
+ function draw(child,p,age,time,view){
   const {cradle,young,youth,arm,leg,toy}=figures;
   const phase=child.id*2.31+child.house.site.x,cycle=time*1.82+phase;
   const x=p.x+(age<2?0:p.r*sin(cycle)),z=p.z;
@@ -149,11 +151,24 @@ export function createChildren(group,land){
   }
   const teen=age>=12,body=(teen?youth:young)[child.sex];
   const scale=.192+.239*(age-2)/(adultAge-2);
+  const yaw=-.7*p.dx+.32*cos(cycle);
+  const t=(time*.87+.5+.5*sin(phase))%1,flight=4*t*(1-t);
+  const tone=child.sex==='women'?(teen?0xde7054:0xffb184):(teen?0x92c5cc:0x9ddbdd);
+  if(closeUp.draw(view,{x,z,yaw,age,tone,flight,height:scale,phase:5*cycle,
+   gait:p.r?.56*abs(cos(cycle)):0,lean:.2+.25*sin(cycle)})){
+   if(!teen){
+    pivot.position.set(x,ground,z);
+    pivot.scale.setScalar(scale);pivot.rotation.set(0,yaw,0);pivot.updateMatrix();
+    base.copy(pivot.matrix);
+    limb(toy,.13*flight,.59+.86*flight,.225,2*t,3*t);
+   }
+   return;
+  }
   const stride=p.r?.25*sin(5*cycle)*abs(cos(cycle)):0;
   const bounce=teen?0:.036*abs(sin(cycle*2));
   pivot.scale.setScalar(scale);
   pivot.position.set(x,ground+scale*(.386+bounce-.16*stride*stride),z);
-  pivot.rotation.set(0,-.7*p.dx+.32*cos(cycle),0);pivot.updateMatrix();
+  pivot.rotation.set(0,yaw,0);pivot.updateMatrix();
   base.copy(pivot.matrix);
   for(const side of [-1,1])limb(leg,.067*side,0,0,side*stride,0);
   part.position.set(0,0,0);
@@ -161,15 +176,15 @@ export function createChildren(group,land){
   part.updateMatrix();base.multiply(part.matrix);
   body.setMatrixAt(body.count++,base);
   // 小孩双手抛接布球，弧顶速度最低。少年改为挎篓散步。
-  const t=(time*.87+.5+.5*sin(phase))%1,flight=4*t*(1-t);
   for(const side of [-1,1]){
    const pitch=teen?-.31-side*stride:-1.12-.56*sin(flight*3);
    limb(arm,.139*side,.242,0,pitch,side*(teen?.2:-.34));
   }
   if(!teen)limb(toy,.13*flight,.163+.86*flight,.226,2*t,3*t);
  }
- return (state,view)=>{
+ return (state,view,neighbors=state.units)=>{
   crowd.visible=false;
+  closeUp.clear();
   for(const mesh of crowd.children)mesh.count=0;
   if(!state.founded||view.w>26)return;
   occupied.length=0;
@@ -181,17 +196,19 @@ export function createChildren(group,land){
     // 与家庭计时使用相同的容差，避免刚到生日的一帧仍显示上个阶段。
     const age=(state.time-child.born+1e-8)/ageSeconds;
     if(age<0||age>=adultAge)continue;
-    const spot=choose(child,state);
+    const spot=choose(child,state,neighbors);
     if(!spot)continue;
     occupied.push(spot);
     figures??=models(crowd);
-    draw(child,spot,age,state.time);
+    draw(child,spot,age,state.time,view);
    }
   }
   town(state);
   for(const t of state.outposts)town(t);
   crowd.visible=occupied.length>0;
+  closeUp.finish();
   for(const mesh of crowd.children){
+   if(mesh.morphTexture)continue;
    mesh.visible=mesh.count>0;
    if(!mesh.visible)continue;
    mesh.instanceMatrix.clearUpdateRanges();

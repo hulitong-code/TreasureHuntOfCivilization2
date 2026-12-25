@@ -6,10 +6,11 @@ import {buildCottage} from './homeland-cottage.js';
 const tau=Math.PI*2,wood=0x724022,bark=0x482c20,cut=0xcd9656,rope=0xe4be7b;
 
 // 一处地标的器物合成一张网格，镜头移开后由 Three.js 按各自包围球剔除。
-export function buildSites(group,land){
+export function buildSites(group,land,placed){
  const {ground,features,fords}=land;
  const objects=group.userData.objects??=[],lots=[];
  const mat=new T.MeshStandardMaterial({vertexColors:true,roughness:.93,side:T.DoubleSide});
+ const yard=[mat];
  const minerals=new Map();
  const rod=new T.CylinderGeometry(1,1,1,6).toNonIndexed().attributes.position;
  const stem=new T.CylinderGeometry(.72,1,1,4,1,true).toNonIndexed().attributes.position;
@@ -83,8 +84,9 @@ export function buildSites(group,land){
   }
 
   let finish;
+  const shell={};
   if(building){
-   const parts={positions,at,beam,boulder,block,triangle,court,random};
+   const parts={positions,at,beam,boulder,block,triangle,court,random,shell};
    finish=cottage?buildCottage(parts):buildWorkshop(kind,parts);
   }else if(kind==='grain'){
    // 野粟扎根在草皮上，簇间留空，整片穗头随坡向同一侧低垂。
@@ -93,6 +95,7 @@ export function buildSites(group,land){
    for(let i=0;i<8;i++){
     const a=i*2.4+.6*random(),d=(spread+.04*random())*Math.sqrt(i/7);
     const cx=d*Math.cos(a),cz=d*Math.sin(a),r=.085+.079*random();
+    if(i%3===0)objects.push({id:'fieldgrain',webOnly:true,x:px(cx,cz),z:pz(cx,cz),y:floor(cx,cz)-.008,r:.33,angle:angle+a,value:1});
     const height=.19+.084*random(),leaf=random()<.4?0x8a942f:0xadb13d;
     for(let j=0;j<6;j++){
      const turn=(j+random())*tau/6,t=r*Math.sqrt(random());
@@ -207,8 +210,9 @@ export function buildSites(group,land){
     const lot={id,variant,x:px(u,w),z:pz(u,w),y:floor(u,w)-.016,angle:angle+turn,r,value:1};
     lots.push(lot);objects.push(lot);
    }
-   house('cottage',-.29,-.355,1.035,.04,'farmstead');
-   house(tribe?'tower':'cottage',.573,.298,.762,-.32);
+   house('cottage',-.29,-.355,1.035,.04,tribe?'farmstead':'lodge');
+   objects.push({id:'jarstack',webOnly:true,x:px(-.756,.136),z:pz(-.756,.136),y:floor(-.756,.136)-.003,r:.269,angle,value:.86});
+   house(tribe?'tower':'cottage',.573,.298,.762,-.32,tribe?undefined:'granaryhut');
    // 门边陶罐和柴垛，给围栏中的院舍留下空地。
    for(const [u,w] of [[-.667,.298],[-.482,.334],[-.594,.462]]){
     boulder(at(u,w,.069),.088,.106,0xa85a2f);
@@ -249,6 +253,11 @@ export function buildSites(group,land){
   const mesh=new T.Mesh(geometry,minerals.get(kind)||mat);
   mesh.name=kind==='ford'?'浅滩':name;mesh.position.set(x,0,z);mesh.rotation.y=angle;
   mesh.castShadow=mesh.receiveShadow=true;group.add(mesh);
+  // 单材质绘制完整施工网格。近景模型就绪后只绘制台基、院墙和仍会动的器具。
+  if(building){
+   geometry.addGroup(0,shell.start,0);
+   geometry.addGroup(shell.end,positions.length/3-shell.end,0);
+  }
   if(cottage){
    mesh.name='居民屋';
    cottages.set(feature,{mesh,update:finish(geometry)});
@@ -279,6 +288,7 @@ export function buildSites(group,land){
    if(!workshops.has(feature))site(feature,'workshop');
    const {mesh,update}=workshops.get(feature);
    resources.get(feature).visible=false;mesh.visible=true;
+   mesh.material=placed?.get(feature)?.modelReady?yard:mat;
    update(time,progress);
   }
   // 自选宅地可撤销重选，清理废弃地基，仅保留仍在施工和已经入住的院舍。
@@ -288,6 +298,7 @@ export function buildSites(group,land){
    if(!cottages.has(plot))site(plot,'cottage');
    const {mesh,update}=cottages.get(plot);
    mesh.visible=true;
+   mesh.material=placed?.get(plot)?.modelReady?yard:mat;
    update(progress);
   }
   for(const [plot,{mesh}] of cottages)if(!mesh.visible){

@@ -395,7 +395,7 @@ function play(root){
   $('camp-close').hidden=selected===null;
   $('camp-cancel-training').hidden=!managing||!training;
   text($('camp-cancel-training'),'取消生产');
-  text($('camp-close'),paving.active?'取消铺路':homes.active?'取消建屋':deposits.active?'退出建场':water.mode==='canal'?'取消疏沟':water.mode?'取消选地':'收起');
+  text($('camp-close'),paving.active?'取消铺路':homes.active?'取消建屋':deposits.active?'退出建场':water.mode==='canal'?'取消疏沟':water.mode?'退出选地':'收起');
   if(!$('camp-orders').hidden)for(const button of actions){
    const kind=button.dataset.order;
    button.hidden=worker?orders[kind].role!==worker.id:kind!=='found';
@@ -455,9 +455,9 @@ function play(root){
    }
    special.hidden=unit.id!==5&&(unit.id!==2||!!unit.job);
    if(unit.id===5){
-    special.title='在已探明的河岸或通水沟旁手动选地';
-    text(special,'开田 · 2 点');
-    special.disabled=!!unit.tilling||s.ap<2;
+    special.title='拖选田地，松开后逐块开垦，行动点不足时自动等待';
+    text(special,unit.tilling?'追加田地':'开田 · 2 点/块');
+    special.disabled=false;
    }
   }
  }
@@ -467,7 +467,7 @@ function play(root){
   if(paving.active)msg=paving.hint();
   else if(homes.active)msg=homes.hint();
   else if(deposits.active)msg=deposits.describe();
-  else if(water.mode)msg=water.hint();
+  else if(water.mode){msg=water.hint();progress=unit?.tilling?.progress||0}
   else if(selected==='hub'||(selected===null&&production)){
    if(production){
     const {id}=production;
@@ -477,13 +477,16 @@ function play(root){
   }else if(job){
    const phase=({out:'出发',work:job.kind==='move'?'护送':job.kind==='found'?'营建':'劳作',back:'返程'})[job.phase];
    msg=(unit?residents[unit.id].name:'奠基者')+' · '+commands[job.kind][0]+' · '+phase;
+   if(job.kind==='found')msg=s.foundation<.15?'整地夯土':s.foundation<.45?'架设木柱':s.foundation<.67?'上梁筑墙':'铺设茅顶';
    if(job.kind==='build')msg=facilities[job.index.kind].name+' · '+(job.phase==='out'?'前往产地':'营建中');
    if(job.kind==='canal')msg='疏沟 · '+(job.phase==='out'?'前往工地':'施工中 · 总进度 '+Math.floor(job.progress*100)+'%');
    if(job.kind==='house')msg='居民屋 · '+(job.phase==='out'?'前往工地':'营建中');
    if(job.kind==='road')msg='铺路 · '+Math.floor(game.workingRoad(unit).progress*100)+'% · 已伐 '+(job.felled||0)+' 棵';
+   else if(job.felled)msg+=' · 已伐 '+job.felled+' 棵';
    seconds=Math.ceil(job.remaining)+' 秒';progress=job.progress;
   }else if(unit?.tilling){
-   msg=unit.target?'农耕者 · 前往田地':'农耕者 · 开垦中';progress=unit.tilling.progress;
+   msg='农耕者 · '+(unit.tilling.waiting?'等待行动点':unit.target?'前往田地':'开垦中')+' · 余 '+game.pendingFields(unit).length+' 块';
+   progress=unit.tilling.progress;
   }else if(unit){
    msg=touch?'轻点空地行军，再点人物切换':window.campBindings.text('march')+'点地行军 · '+window.campBindings.text('clear')+'取消选择';
    if(unit.autoExplore)msg='自动探路 · '+(unit.resting?'休整中，恢复后继续':unit.target?'正在揭开迷雾':'寻找下一处雾区')+' · '+window.campBindings.text('march')+'行军可接管';
@@ -495,7 +498,7 @@ function play(root){
   }else if(finished)msg='三户安居，田成水通。河畔奠基已完成';
   else if(selected==='chief')msg='建成主政厅和三栋茅屋，安置 10 名居民';
   else msg=s.founded?'点击聚点管理人口，选中劳作队派工':'点击河边的奠基者，建立聚点';
-  if(s.time<noticeUntil){msg=notice;seconds=''}
+  if(s.time<noticeUntil&&!water.fields.dragging){msg=notice;seconds=''}
   text($('camp-message'),msg);text($('camp-seconds'),seconds);
   $('camp-progress').style.width=progress*100+'%';
  }
@@ -512,7 +515,7 @@ function play(root){
    radius:game.buildRadius(origin)/worldPerUnit,housing:+homes.active,houses:s.houses.filter(h=>h.progress===1).length,
    exploring:s.units.filter(u=>u.autoExplore).length,travelling:game.travelling(origin),
    partyMen:current()?.passengers?.men??0,partyWomen:current()?.passengers?.women??0,
-   waterMode:water.mode,canals:s.canals.filter(c=>c.progress===1).length,
+   foundation:Math.floor(s.foundation*100),waterMode:water.mode,fieldDrag:+water.fields.dragging,fieldQueue:game.pendingFields(current()).length,canals:s.canals.filter(c=>c.progress===1).length,
    paving:+paving.active,waypoints:water.mode==='canal'?water.count:paving.count,buildingSite:+deposits.active,
    lumber:s.facilities.filter(f=>f.site.kind==='wood'&&f.progress===1).length,
    quarries:s.facilities.filter(f=>f.site.kind==='stone'&&f.progress===1).length,
@@ -669,14 +672,7 @@ function play(root){
   if(homes.active)cancelHousing();
   else select(water.mode||paving.active||deposits.active?selected:null);
  };
- for(const [id,action] of [['water-confirm','issue'],['water-reset','reset']]){
-  $(id).onclick=()=>{
-   if(!playing()||!water.mode)return;
-   noticeUntil=0;water[action]();
-   if(!water.mode)restoreRange();
-   hud();
-  };
- }
+ $('water-stop').onclick=()=>$('camp-stop').click();
  $('camp-undo').onclick=()=>{
   noticeUntil=0;
   if(water.mode==='canal')water.back();else paving.back();
@@ -716,7 +712,10 @@ function play(root){
   if(explore.stop(u)){noticeUntil=0;hud();return}
   if(u&&game.stopRoad(u))inform('已停工，保留铺成的路段');
   else if(u&&game.stopCanal(u))inform('已停止疏沟，保留已挖沟段');
-  else if(u&&!u.job){game.stopCultivation(u);local.stop(u)}
+  else if(u?.tilling){
+   game.stopCultivation(u);local.stop(u);
+   water.fields.cancel();inform('已停止开田，保留已完工的田地');
+  }else if(u&&!u.job)local.stop(u);
   hud();
  };
  task.onclick=()=>order(current()?.id===1?'survey':'move');
@@ -788,7 +787,7 @@ function play(root){
   if(!playing()||!action)return false;
   if(action==='clear'&&selected!==null){
    if(homes.active)cancelHousing();
-   else select(water.mode==='canal'||paving.active||deposits.active?selected:null);
+   else select(water.mode||paving.active||deposits.active?selected:null);
    return true;
   }
   if(water.mode&&point&&mapPart(el)){
@@ -856,7 +855,7 @@ function play(root){
   touch=e.pointerType==='touch'||e.pointerType==='pen';
   pointer={x:e.clientX,y:e.clientY};
  });
- const resetDrag=bindPan(root,camp,playing,act);
+ const resetDrag=bindPan(root,camp,playing,act,()=>water.mode==='field'?water.fields:null);
  root.addEventListener('click',e=>{
   if(e.detail===0&&e.target.closest('[data-map]'))act('select',e.target);
  });
@@ -892,9 +891,8 @@ function play(root){
     if(grown)news.push(grown+' 人成年，可出队');
     if(news.length)inform(t.name+' · '+news.join('，'),3);
    }
-   if(tilling&&!current().tilling){
-    const irrigated=game.watered(t.plots[tilling.index],origin);
-    inform(irrigated?'灌溉田开垦完成 · 粮食 +18/分 · 人口上限 +6':'开田完成 · 粮食 +12/分 · 人口上限 +4');
+   if(tilling&&!current().tilling&&t.fields[tilling.index]===1){
+    inform('本批开垦完成 · '+t.name+' 已有 '+t.fields.filter(p=>p===1).length+' 块田');
    }
    if(job&&!current().job){
     if(job.kind==='canal')inform('沟渠已通水 · 选中农耕者，可在沟旁开田',3);
@@ -908,7 +906,8 @@ function play(root){
      const spec=job?.kind==='build'&&facilities[job.index.kind];
      const reward=job?.kind==='house'?'居民屋建成 · 人口上限 +'+housing.capacity+' · ':
       spec?spec.name+'建成 · '+spec.material+' +'+spec.rate+'/分 · ':'';
-     inform(reward+extension,3);
+     const timber=reward&&job.felled?'伐木 '+job.felled+' 棵 · ':'';
+     inform(reward+timber+extension,3);
     }
    }
    if(!wasFounded&&s.founded){

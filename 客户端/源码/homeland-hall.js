@@ -1,32 +1,16 @@
-import * as T from 'three';
 import {courtyards} from './homesteads.js';
 import {buildHamlets} from './hamlets.js';
 import {createHamlet} from './homeland-hamlet.js';
 
-// 奠基时只逐层夯实一块低矮的土基，不提前放置正屋、院墙和村舍。
-function foundation(hub,ground){
- const shape=new T.Shape();
- shape.moveTo(-.68,-.78);
- for(const [x,z] of [[.68,-.78],[.8,-.66],[.8,.66],[.68,.78],[-.68,.78],[-.8,.66],[-.8,-.66]])shape.lineTo(x,z);
- shape.closePath();
- const geo=new T.ExtrudeGeometry(shape,{depth:.12,bevelSize:.018,bevelThickness:.01,bevelSegments:1});
- geo.rotateX(-Math.PI/2);
- const pad=new T.Mesh(geo,new T.MeshStandardMaterial({color:0xa47849,roughness:1}));
- pad.position.set(hub.x,ground(hub.x,hub.z)-.08,hub.z);
- pad.rotation.y=.045;
- pad.name='河畔聚点 · 夯土地基';
- pad.receiveShadow=true;pad.visible=false;
- return pad;
-}
+import {createConstruction} from './homeland-construction.js';
 
 // 本局落成时才创建院落，并同时登记近景模型和远景替身。重开由地图整体回收。
 export function createFoundingVillage(region,land){
  const {hub,ground,homes,shelters}=land;
- const pad=foundation(hub,ground);
- region.add(pad);
+ const works=createConstruction(region,land);
  let lots,buildings,annexes,details,hamlet,moved=-1;
  function complete(state){
-  lots=homes.map(({x,z},i)=>({id:'cottage',variant:i===1?'farmstead':'cottage',x,z,
+  lots=homes.map(({x,z},i)=>({id:'cottage',variant:['reedhouse','farmstead','lodge'][i],x,z,
    y:ground(x,z)-.03,r:i===1?1.54:1.25,angle:[-.29,.16,.31][i],value:1}));
   const hall={...hub,id:'council',angle:.045,y:ground(hub.x,hub.z)+.049,r:1.94,value:1.09};
   buildings=[...lots,hall];
@@ -37,9 +21,9 @@ export function createFoundingVillage(region,land){
   hamlet=createHamlet(region,land,state,lots);
  }
  return {
+  dispose:works.dispose,
   sync(state){
-   pad.visible=!!state.building&&state.foundation>0&&!state.founded;
-   if(pad.visible)pad.scale.y=.66+.34*state.foundation;
+   works.update(state);
    if(!state.founded)return false;
    if(!lots)complete(state);
    const changed=moved!==state.moved;

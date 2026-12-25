@@ -117,7 +117,9 @@ export function bindHousing(root,camp,game,chart,march,inform){
   const error=same?reason:check(site);
   if(!same)outline(ctx,camp,site,!!error,false);
   tip.classList.toggle('invalid',!!error);
-  label(tip,error||(same?'已选地块 · 确认后动工':window.campBindings.text('select')+(selected?'改选此处':'选定此处')));
+  const trees=error?0:game.houseTrees(same?selected:site);
+  const prompt=same?'已选地块 · 确认后动工':window.campBindings.text('select')+(selected?'改选此处':'选定此处');
+  label(tip,error||prompt+(trees?' · 将伐 '+trees+' 棵':''));
   const gap=camp.view.scale*houseRadius+18;
   const left=pointer.x+gap+tip.offsetWidth>root.clientWidth-12?pointer.x-gap-tip.offsetWidth:pointer.x+gap;
   tip.style.left=Math.max(10,left)+'px';
@@ -126,7 +128,9 @@ export function bindHousing(root,camp,game,chart,march,inform){
  function hint(){
   const error=selected&&check(selected);
   const key=window.campBindings.text('select');
-  return error||key+(selected?'改选位置，确认建造后派工':'选择已探明的平地')+' · '+window.campBindings.text('march')+'取消';
+  const trees=selected&&!error?game.houseTrees(selected):0;
+  return error||key+(selected?'改选位置，确认建造后派工':'选择已探明的平地')+
+   (trees?' · 将伐 '+trees+' 棵':'')+' · '+window.campBindings.text('march')+'取消';
  }
  return {close,update,hint,pick,suggest,build,
   start(index,unit=null){close();origin=index;worker=unit},

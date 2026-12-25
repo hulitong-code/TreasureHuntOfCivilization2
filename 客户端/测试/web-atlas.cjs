@@ -77,9 +77,24 @@ async function run(){
   assert.equal((await info()).scope,'known');
   assert.ok(Number((await info()).sites)<10);
   assert.ok(await page.isHidden('#atlas-roll'));
+  // 大舆图始终显示山川，只有地标受探索记录控制。右下小地图仍须遮住未探明的山脊。
+  const northwest=el=>{
+   const bytes=el.getContext('2d').getImageData(el.width*.12,el.height*.14,el.width*.14,el.height*.14).data;
+   let sum=0;
+   for(let i=0;i<bytes.length;i+=4)sum+=bytes[i];
+   return sum*4/bytes.length;
+  };
+  const known=await digest();
+  assert.ok((await canvas.evaluate(northwest))>95);
+  assert.ok((await page.locator('#camp-chart').evaluate(northwest))<80);
+  await shot('known');
   await click('#atlas-scope');
   assert.equal((await info()).scope,'all');
   assert.ok(Number((await info()).sites)>200);
+  await click('#atlas-scope');
+  assert.equal(await digest(),known);
+  assert.equal((await data()).discovered,start.discovered);
+  await click('#atlas-scope');
   await canvas.click({position:{x:b.width*.26,y:b.height*.52}});
   await atlas.waitFor({state:'hidden'});
   await page.waitForFunction(before=>document.getElementById('homeland').dataset.camera!==before,start.camera);

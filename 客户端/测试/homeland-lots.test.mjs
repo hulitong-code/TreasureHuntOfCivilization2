@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {crosses,lotReason} from '../源码/homeland-lots.js';
+import {constructionTrees,crosses,lotReason} from '../源码/homeland-lots.js';
 import {generateHomeland} from '../源码/homeland-terrain.js';
 import {campProps,scatterPatch,treeKey,edge} from '../源码/homeland-trees.js';
 import {createLocalMarch,houseDoor,houseRadius,roadHalfWidth} from '../源码/homeland-march.js';
@@ -74,7 +74,7 @@ test('道路整段含圆头预留占地，门口可接路，规划中和未完�
  }
 });
 
-test('树位和门口随砍伐记录实时解锁，预览无须重建镜头中的区块',()=>{
+test('允许在树位建屋，院落与门口预览只统计尚未清理的树木',()=>{
  // 从真实植被里选一株独立的树，确保院子和门口都不受相邻树干或地形影响。
  const cleared={...land,scatter:undefined};
  let trunk;
@@ -86,13 +86,18 @@ test('树位和门口随砍伐记录实时解锁，预览无须重建镜头中�
  }
  assert.ok(trunk);
  const site=at(trunk.x,trunk.z),felled=new Map();
- assert.match(lotReason(land,{felled},site),/树/);
+ assert.equal(lotReason(land,{felled},site),'');
+ const hit=()=>constructionTrees(land,{felled},'house',site).some(p=>treeKey(p)===treeKey(trunk));
+ assert.ok(hit());
+ assert.equal(felled.size,0);
  felled.set(treeKey(trunk),0);
  assert.equal(lotReason(land,{felled},site),'');
- assert.match(lotReason(land,{},site),/树/);
+ assert.equal(hit(),false);
  const world={...land,...flat,hub:at(-12,-12),homes:[],shelters:[],trail:[]};
  const willow=campProps(world).find(p=>p.id==='willow');
- assert.match(lotReason(world,{},at(willow.x,willow.z-houseDoor)),/树/);
+ const gate=at(willow.x,willow.z-houseDoor);
+ assert.equal(lotReason(world,{},gate),'');
+ assert.ok(constructionTrees(world,{},'house',gate).some(p=>treeKey(p)===willow.treeKey));
 });
 
 test('渭水开局河畔平原可连续选建两屋，工人能绕过屋身到达门口',()=>{

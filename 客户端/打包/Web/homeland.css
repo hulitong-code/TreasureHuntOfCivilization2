@@ -797,7 +797,11 @@
 #water-actions strong{font:600 1.12em var(--serif);color:#ffe2a6;letter-spacing:.06em}
 #water-actions small{font-size:.91em;color:#bce8c5}
 #water-actions button{white-space:nowrap;padding:.72em 1em;border:1px solid var(--camp-line)}
-#water-actions #water-confirm:enabled{color:#fff1c3;border-color:#e0bb74;background:linear-gradient(#977044,#714421)}
+#water-actions svg{width:2.1em;color:#efc575}
+#water-jobs{color:#fae6b4;white-space:nowrap;padding:0 .35em;font-variant-numeric:tabular-nums}
+#water-actions #water-stop{color:#ffd6ad;border-color:#b08a5c;background:#633e27}
+#homeland[data-water-mode=field]:not(.camp-drag) :is(#camp-map,[data-map]){cursor:crosshair!important}
+#homeland[data-field-drag="1"] #camp-lot-tip{font-weight:600}
 #water-actions button:hover:enabled{background:#356257;filter:brightness(1.18)}
 #water-actions button:disabled{opacity:.52;cursor:default}
 

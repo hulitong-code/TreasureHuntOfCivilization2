@@ -1,5 +1,6 @@
+import {crestRocks,ridgeKind} from './homeland-ridges.js';
 import * as T from 'three';
-import {meadow} from './homeland-meadow.js';
+import {meadow,riverbank} from './homeland-meadow.js';
 import {latitude} from './homeland-groves.js';
 import {terrainSurface,bedrock} from './earth.js';
 import {edge,campProps,scatterPatch,treeKey} from './homeland-trees.js';
@@ -51,12 +52,14 @@ function relief(tile,land,plants,soil,wet,yellow){
   return c.clone().lerp(colors.loess,.87*smooth(north-z,1.6,8.2));
  });
  const water=[],bed=[],flow=[],current={};
+ let alpine=false;
  for(let j=0;j<=steps;j++){
   const z=z0+j/10;
   const v=Math.min(15,j/5|0);
   for(let k=0;k<=steps;k++){
    const i=j*stride+k,x=x0+k/10,y=ground(x,z);
    p.setY(i,y);
+   if(y>1.56)alpine=true;
    const u=Math.min(15,k/5|0),q=v*17+u;
    top.lerpColors(quilt[q],quilt[q+1],k/5-u);
    base.lerpColors(quilt[q+17],quilt[q+18],k/5-u);
@@ -77,7 +80,22 @@ function relief(tile,land,plants,soil,wet,yellow){
  shadeTrees(tile,plants,shade);
  plane.setAttribute('color',shade);
  plane.computeVertexNormals();
+ // 边线法线也从相邻区块取样，陡坡两端不会产生笔直的亮缝。
+ const n=plane.attributes.normal;
+ function edgeNormal(j,k){
+  const x=x0+k/10,z=z0+j/10;
+  const dx=ground(x-.1,z)-ground(x+.1,z),dz=ground(x,z-.1)-ground(x,z+.1);
+  const len=Math.hypot(dx,.2,dz);
+  n.setXYZ(j*stride+k,dx/len,.2/len,dz/len);
+ }
+ if(alpine){
+  for(let i=0;i<=steps;i++){
+   edgeNormal(i,0);edgeNormal(i,steps);edgeNormal(0,i);edgeNormal(steps,i);
+  }
+  tile.userData.objects.push(...crestRocks(land,x0,z0));
+ }
  const surface=new T.Mesh(plane,soil);
+ surface.castShadow=alpine;
  surface.receiveShadow=true;tile.add(surface);
  if(!water.length)return;
  const geometry=new T.BufferGeometry();
@@ -105,7 +123,9 @@ function addStones(tile,stones,ground,random,rock,mineral){
  const boulders=new T.InstancedMesh(rock,mineral,stones.length);
  const stone=new T.Object3D(),color=new T.Color();
  stones.forEach(({x,z,r},i)=>{
-  stone.position.set(x,ground(x,z)+r*.13,z);
+  const y=ground(x,z);
+  if(y>1.56)r*=.21+.4*Math.abs(sin(1.31*x+z));
+  stone.position.set(x,y+r*.09,z);
   stone.rotation.set(random(),random()*6,random());
   stone.scale.set(r,.62*r,.84*r);stone.updateMatrix();boulders.setMatrixAt(i,stone.matrix);
   boulders.setColorAt(i,color.set(0xaca18c).multiplyScalar(.4+random()*.72));
@@ -123,7 +143,19 @@ export function buildCountryside(group,land,wet,flora){
   const {plants,grass,stones,props,random}=scatterPatch(land,x0,z0);
   const tile=new T.Group();
   const herbs=meadow(land,key,grass,plants);
-  tile.userData={x0,z0,objects:props.concat(herbs),herbs};
+  herbs.push(...riverbank(land,key,grass,stones));
+  // 高山使用连片岩脊。小块石灰岩留在坡脚和山口。
+  const outcrops=props.filter(p=>{
+   if(p.id!=='cliff')return true;
+   if(p.variant!=='limestone'||ground(p.x,p.z)>2.23)return false;
+   const loess=ridgeKind(p.x,p.z)==='mangbluff';
+   if(loess){p.id='mangbluff';delete p.variant;p.webOnly=true;p.angle=.45*sin(p.angle)}
+   p.r*=loess?.88:.72;
+   p.y=ground(p.x,p.z)-p.r*(loess?.27:.31);
+   p.stretch=loess?1.02:.87;
+   return true;
+  });
+  tile.userData={x0,z0,objects:outcrops.concat(herbs),herbs};
   relief(tile,land,plants,soil,wet,yellow);
   addStones(tile,stones,ground,random,rock,mineral);
   flora.grow(tile,plants,grass,[],ground,land.seed+'#'+key);

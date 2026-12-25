@@ -1,5 +1,5 @@
 import {worldPerUnit} from './valley-size.js';
-import {treeKey} from './homeland-trees.js';
+import {treeKey,fellTree} from './homeland-trees.js';
 import {harvest} from './homeland-irrigation.js';
 import {settlementLotReason,suggestLot,villageRadius} from './homeland-lots.js';
 // 角色编号与行军、肖像、模型一一对应。每个聚点独立计算人口、生产槽与已到任人物。
@@ -218,7 +218,7 @@ export function createTowns(state,land){
  function settle(unit){
   const trees=[],error=settleReason(unit,undefined,trees);
   if(error)return error;
-  for(const tree of trees)state.felled.set(treeKey(tree),state.time);
+  for(const tree of trees)fellTree(state,treeKey(tree),state.time);
   const site=settlementSite(unit);
   // 未携民时仅旧村可就近分户。已随行的平民在出发时就从原邑转出，不再扣除。
   let group=unit.passengers;

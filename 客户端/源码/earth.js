@@ -116,6 +116,21 @@ export function terrainSurface(valley=false){
     loam*=1.+.28*scuff+.15*fine;
     vec3 pigment=mix(mix(meadow,exposed,rocks),loam,sediment);
 
+    #ifdef YILUO_MEADOW
+      // 岩层只出现在山上。黄土陡坎偏暖，石英岩冷灰，山脚保留草甸与林地。
+      float upland=smoothstep(1.34,1.93,terrain.y+.17*scuff);
+      float crest=smoothstep(1.8,3.75,terrain.y);
+      float ochre=smoothstep(-47.,-39.,terrain.z)*(1.-smoothstep(-14.,-8.,terrain.z))
+        *smoothstep(-73.,-62.,terrain.x)*(1.-smoothstep(107.,118.,terrain.x));
+      float bedding=terrain.y*16.+groundPos.x*2.+regions.r*7.+local.g*3.;
+      float band=sin(bedding)+.46*sin(bedding*2.4+stones.g*4.);
+      float face=smoothstep(.02,.32,1.-terrain.w);
+      vec3 strata=mix(vec3(.117,.124,.142),vec3(.298,.288,.244),crest);
+      strata=mix(strata,vec3(.355,.235,.116),ochre);
+      strata*=clamp(.52+3.8*stones.g+.17*fine+.115*band,.45,1.59);
+      strata*=1.-.28*face+.21*crest;
+      pigment=mix(pigment,strata,upland*(.69+.3*face));
+    #endif
     // 顶点色已经包含树根、院墙、田埂周围的接触阴影。
     vec3 biome=mix(vec3(.31,.39,.12),vec3(.32,.29,.21),screeBand);
     vec3 landTint=clamp(vColor.rgb/biome,vec3(.14),vec3(1.65));

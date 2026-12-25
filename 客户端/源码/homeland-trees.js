@@ -6,10 +6,33 @@ export const treeKey=({x,z})=>x+','+z;
 const forests=new WeakMap();
 const radius=roadHalfWidth+.20;
 
+// 铺路、营建与开拓者落户共用一份伐木记录。同一树干只倒一次，满仓时仍能整地。
+export function fellTree(state,key,time){
+ if(state.felled.has(key))return false;
+ state.felled.set(key,time);
+ const {stock,limit}=state.stores;
+ stock.wood=Math.min(limit,stock.wood+1);
+ return true;
+}
+
 function placeProp(props,ground,random){
  return (id,x,z,r,angle=random()*6,y=ground(x,z)-.036)=>{
   const p={id,x,z,y,r,angle,value:1};
   if(id==='willow'||id==='pine'||id==='oak')p.treeKey=treeKey(p);
+  // 复用已有朝向样本选择树种和山岩，不插入随机调用，不增减树位或改变伐木判定。
+  const variety=(angle*7.19)%1;
+  if(id==='oak'&&variety<.68)p.variant=variety<.18?'wildpear':'hackberry';
+  if(id==='pine'&&variety<.57)p.variant='mountainpine';
+  if(id==='cliff'&&variety<.61)p.variant='limestone';
+  if(id==='outcrop'&&variety<.67)p.variant='sandbank';
+  if(p.variant==='limestone'||p.variant==='sandbank'){
+   // 沿模型长短轴检查坡脚，把崖壁的背阴面埋入坡体，同时保留部分露出地面的峰脊高度。
+   const u=.34*r*Math.cos(angle),v=.34*r*Math.sin(angle);
+   const foot=Math.min(ground(x+u,z-v),ground(x-u,z+v),ground(x+v,z+u),ground(x-v,z-u));
+   const sink=Math.min(.5*r,Math.max(0,y-foot+.06));
+   p.y-=sink;p.stretch=1+.7*sink/r;
+  }
+  if(id==='canoe')p.variant='logboat';
   props.push(p);
  };
 }
@@ -20,7 +43,9 @@ function forest(land){
  const {ground,west,east,homes,shelters,hub,features}=land;
  const camp=[],random=land.scatter('渡口'),prop=placeProp(camp,ground,random);
  const landing=-.86-random()*.64;
- prop('canoe',west(landing)+.58,landing,1.32,1.28,.008);
+ // 舟身平行于泊位两端的连线。水面标高 .016，吃水 .018，起伏 ±.004 时不穿过舱底。
+ const heading=Math.atan2(1.32,west(landing-.66)-west(landing+.66));
+ prop('canoe',west(landing)+.58,landing,1.32,heading,-.002);
  const near=-3.37-random();
  prop('willow',west(near)-.27,near,1.68+random()*.37);
  const opposite=.41+random()*2;
@@ -78,9 +103,9 @@ export function scatterPatch(land,x0,z0){
   if(r>1.29&&random()<(willow?.35:.12))prop(willow?'willow':pine?'pine':'oak',x,z,r);
   else if(y>=.116)plants.push({x,z,r,pine});
  }
- // 只缓存树干位置，不保留渲染对象和模型状态。程序林与 foliage.js 采用同一水位线。
- const trunks=plants.map(({x,z})=>({x,z}));
- for(const p of props)if(p.treeKey)trunks.push({x:p.x,z:p.z});
+ // 仅缓存树位和树高，供路肩、屋檐和树冠相交判定。程序林与 foliage.js 采用同一水位线。
+ const trunks=plants.map(({x,z,r})=>({x,z,r}));
+ for(const p of props)if(p.treeKey)trunks.push({x:p.x,z:p.z,r:p.r});
  trees.set(key,trunks);
  if(trees.size>128)trees.delete(trees.keys().next().value);
  return {plants,grass,stones,props,random};

@@ -1,12 +1,13 @@
-import {timberAlong} from './homeland-trees.js';
+import {timberAlong,treeKey,fellTree} from './homeland-trees.js';
 import {planRoad} from './homeland-road-plan.js';
 import {facilities,entrance} from './homeland-deposits.js';
 import {createStores} from './homeland-stores.js';
 import {createTowns,housing,residents} from './homeland-towns.js';
 import {houseRadius,houseDoor} from './homeland-march.js';
-import {crosses,lotReason} from './homeland-lots.js';
+import {crosses,lotReason,constructionTrees} from './homeland-lots.js';
 import {createFamilies} from './homeland-family.js';
-import {createIrrigation,newField,roadConflict} from './homeland-irrigation.js';
+import {createCultivation} from './homeland-cultivation.js';
+import {createIrrigation,roadConflict} from './homeland-irrigation.js';
 export {residents} from './homeland-towns.js';
 
 // 奠基者只负责建立聚点，建成后再由各队派工。行动点与队伍占用时间分别结算。
@@ -70,37 +71,8 @@ export function createHomeland(land,known=()=>false,explored=()=>true) {
   const {fieldReason,watered,planCanal:canalPlan,canalReason}=createIrrigation(land,state,towns,explored);
   const families=createFamilies(state,towns,land.seed);
   const cost=kind=>orders[kind].cost-(kind==='move'&&has(0)?1:0);
-  function cultivate(unit,site,march){
-    if(unit?.id!==5||!state.units.includes(unit))return '请先选中农耕者';
-    if(unit.tilling)return '农耕者正在开田';
-    const t=town(unit.origin),index=t.plots.length;
-    const blocked=fieldReason(site,unit.origin);
-    if(blocked)return blocked;
-    if(state.ap<2)return '开田需要 2 点行动点';
-    const plot=newField(site);
-    if(!march)return '请先确认农耕者的路线';
-    const error=march.send(unit,plot.x,plot.z,state);
-    if(error)return error;
-    t.plots.push(plot);t.fields.push(0);
-    state.ap-=2;
-    unit.tilling={index,progress:0,seconds:has(4,unit.origin)?1.5:3};
-    return '';
-  }
-  function workField(unit,dt){
-    if(!unit.tilling||unit.target)return;
-    const t=town(unit.origin),job=unit.tilling;
-    job.progress=Math.min(1,job.progress+dt*(1+bonus(t.index)/100)/job.seconds);
-    if(job.progress>1-1e-9)job.progress=1;
-    t.fields[job.index]=job.progress;
-    if(job.progress===1)unit.tilling=null;
-  }
-  function stopCultivation(unit){
-    if(!unit.tilling)return;
-    const t=town(unit.origin),{index}=unit.tilling;
-    t.plots.splice(index,1);t.fields.splice(index,1);
-    for(const u of state.units)if(u.origin===t.index&&u.tilling?.index>index)u.tilling.index--;
-    unit.tilling=null;
-  }
+  const {cultivate,cultivateBatch,pendingFields,stopCultivation,workField,nextFieldEvent}=
+    createCultivation(state,towns,fieldReason);
 
   // 关雾和舆图只供预览。两种建场入口与最终派工都读取实际探索记录。
   const deposits=(land.features||[]).filter(p=>Object.hasOwn(facilities,p.kind));
@@ -277,6 +249,10 @@ export function createHomeland(land,known=()=>false,explored=()=>true) {
       approach=helper.path;
       if(kind==='move'||kind==='survey')back=route([...[...work.path].reverse(),...[...approach].reverse(),base]);
     }
+    // 路线确认后只登记清理目标。前往工地期间保留原树，抵达、真正动工后才收木。
+    if(facility||kind==='found'||kind==='move'){
+      trees=constructionTrees(land,state,kind,kind==='move'?shelters[index]:facility?.site);
+    }
     // 已确认可达才占地扣款。选址、改选、路径失败均保留原有指令和库存。
     if(kind==='house'){
       state.stores.stock.wood-=housing.wood;
@@ -319,7 +295,7 @@ export function createHomeland(land,known=()=>false,explored=()=>true) {
       working(state);
       for(const unit of state.units){
         working(unit);
-        if(unit.tilling&&!unit.target)until((1-unit.tilling.progress)*unit.tilling.seconds/(1+bonus(unit.origin)/100));
+        if(unit.tilling&&!unit.target)until(nextFieldEvent(unit));
       }
       // 恢复供粮时可能有恰好等到出生的家庭，先结算该时刻，再继续推进。
       const events=families.events(seconds=>{step=Math.min(step,Math.max(0,seconds))});
@@ -358,18 +334,16 @@ export function createHomeland(land,known=()=>false,explored=()=>true) {
       state.founded=done===1;
       state.building=!state.founded;
     }
-    if (job.kind === 'road'){
-      const road=plan.road;
-      road.progress=done;
-      // 同一树干可能被两支队伍经过。按实际完成里程伐树，只在首次清除时收木材。
-      while(done>0&&plan.nextTree<plan.trees.length&&plan.trees[plan.nextTree].length<=road.length*done+1e-9){
-        const tree=plan.trees[plan.nextTree++];
-        if(state.felled.has(tree.key))continue;
-        const crossing=start+tree.length/road.length*(finish-start);
-        state.felled.set(tree.key,state.time-(t-crossing));
-        job.felled=(job.felled||0)+1;
-        state.stores.stock.wood=Math.min(state.stores.limit,state.stores.stock.wood+1);
-      }
+    if(plan.road)plan.road.progress=done;
+    // 铺路依里程，建屋在整地阶段依次砍伐，转移住户抵达新址才清理。大步进也保留倒伏时刻。
+    while(done>0&&plan.nextTree<plan.trees?.length){
+      const tree=plan.trees[plan.nextTree];
+      const at=plan.road?tree.length/plan.road.length:job.kind==='move'?1:
+        plan.nextTree*Math.min(.035,.14/plan.trees.length);
+      if(at>done+1e-9)break;
+      const crossing=start+at*(finish-start);
+      if(fellTree(state,tree.key??treeKey(tree),state.time-(t-crossing)))job.felled=(job.felled||0)+1;
+      plan.nextTree++;
     }
     if (plan.facility) plan.facility.progress=done;
     if (plan.canal) plan.canal.progress=done;
@@ -395,7 +369,8 @@ export function createHomeland(land,known=()=>false,explored=()=>true) {
     if(!error)warehouse.update(state);
     return error;
   }
-  return {state,issue,tick,reason,cost,buildSites,depositHint,roadPlan,stopRoad:u=>stopLine(u,'road'),workingRoad:u=>plans.get(u)?.road,
+  const houseTrees=site=>constructionTrees(land,state,'house',site).length;
+  return {state,issue,tick,reason,cost,buildSites,depositHint,houseTrees,roadPlan,stopRoad:u=>stopLine(u,'road'),workingRoad:u=>plans.get(u)?.road,
     stopCanal:u=>stopLine(u,'canal'),workingCanal:u=>plans.get(u)?.canal,
-    fieldReason,watered,canalPlan,canalReason,cultivate,stopCultivation,...towns,settle,family:families.family};
+    fieldReason,watered,canalPlan,canalReason,cultivate,cultivateBatch,pendingFields,stopCultivation,...towns,settle,family:families.family};
 }

@@ -1,3 +1,4 @@
+import {mountainHeight} from './homeland-ridges.js';
 import {mountains,waterways} from './homeland-yiluo.js';
 import {homelandSpan} from './valley-size.js';
 
@@ -90,9 +91,9 @@ function elevation(height){
  for(let j=0;j<h;j++)for(let i=0;i<w;i++)map[j*w+i]=height(i/n+x0,j/n+z0);
  function ground(x,z){
   const u=(x-x0)*n,v=(z-z0)*n;
-  if(u<0||v<0||u>=w-1||v>=h-1)return height(x,z);
+  if(u<0||v<0||u>=w-1||v>=h-1)return mountainHeight(x,z,height(x,z));
   const i=floor(u),j=floor(v),k=j*w+i;
-  return mix(mix(map[k],map[k+1],u-i),mix(map[k+w],map[k+w+1],u-i),v-j);
+  return mountainHeight(x,z,mix(mix(map[k],map[k+1],u-i),mix(map[k+w],map[k+w+1],u-i),v-j));
  }
  function level({x,z},r){
   const y=ground(x,z),half=Math.ceil(n*r*1.62);

@@ -24,7 +24,7 @@ export function riverMirror(surface,level){
   if(!visible){uniforms.reflectStrength.value=0;return}
   const now=performance.now(),close=camera.isPerspectiveCamera;
   renderer.getDrawingBufferSize(size);
-  const cap=[0,448,768,1152][quality],scale=Math.min(.62,cap/Math.max(size.x,size.y));
+  const cap=[0,448,768,1664][quality],scale=Math.min(.62,cap/Math.max(size.x,size.y));
   size.multiplyScalar(scale).floor().max(new T.Vector2(1,1));
   if(!buffer){
    buffer=new T.WebGLRenderTarget(size.x,size.y,{depthBuffer:true,generateMipmaps:false});
@@ -32,7 +32,7 @@ export function riverMirror(surface,level){
    uniforms.reflectionMap.value=buffer.texture;
   }
   const moved=previousLens!==camera||!cameraMatrix.equals(camera.matrixWorld)||!projection.equals(camera.projectionMatrix);
-  const interval=quality===1?345:close?100:210;
+  const interval=quality===3?80:quality===1?345:close?100:210;
   if(buffer.width!==size.x||buffer.height!==size.y)buffer.setSize(size.x,size.y);
   else if(!moved&&now-last<interval&&uniforms.reflectStrength.value>0)return;
   last=now;previousLens=camera;cameraMatrix.copy(camera.matrixWorld);projection.copy(camera.projectionMatrix);

@@ -168,6 +168,7 @@ test('同邑再生产开拓者后，已落户的原队伍不能占用新队伍�
 
 test('自由选址只接受随队平民，候选预览不能远程定居，落成后拥有自己的建设范围和劳作队',()=>{
  const {game,s,march,u}=begin(),site=at(-.25,8.5),count=valley.features.length;
+ const before=new Map(s.felled);
  assert.match(game.settleReason(u,site),/带上平民/);
  assert.equal(game.loadSettlers(u,group),'');
  assert.equal(game.settleReason(u,site),'');
@@ -180,7 +181,7 @@ test('自由选址只接受随队平民，候选预览不能远程定居，落�
  assert.match(game.settle(u),/行动点/);
  assert.deepEqual(u.passengers,group);
  assert.equal(s.outposts.length,0);
- assert.equal(s.felled.size,0);
+ assert.deepEqual(s.felled,before);
  game.tick(1);
  assert.equal(game.settle(u),'');
  const t=game.town(1);
@@ -207,8 +208,9 @@ test('自由选址只接受随队平民，候选预览不能远程定居，落�
  assert.equal(s.outposts.length,1);
 });
 
-test('推荐只返回已探明且可达的平地，稀疏树木等落成后才移除，不额外获得木材',()=>{
+test('推荐只返回已探明且可达的平地，正式落户才清理新址树木并按棵计入库存',()=>{
  const {game,s,march,u,send}=begin(),all=()=>true;
+ const before=new Map(s.felled);
  assert.equal(game.loadSettlers(u,group),'');
  assert.equal(game.suggestSettlement(u,()=>false,march),undefined);
  assert.equal(game.suggestSettlement(u,all,{query:()=>({error:'不通'})}),undefined);
@@ -216,18 +218,19 @@ test('推荐只返回已探明且可达的平地，稀疏树木等落成后才�
  assert.ok(site);
  assert.equal(game.settleReason(u,site),'');
  assert.equal(u.target,null);
- assert.equal(s.felled.size,0);
+ assert.deepEqual(s.felled,before);
  const trees=[];
  for(let x=Math.floor((site.x-1.43)/edge)*edge;x<=site.x+1.43;x+=edge){
   for(let z=Math.floor((site.z-1.43)/edge)*edge;z<=site.z+1.43;z+=edge){
    trees.push(...treeTrunks(valley,x,z).filter(p=>Math.hypot(p.x-site.x,p.z-site.z)<1.43));
   }
  }
- assert.ok(trees.length>0&&trees.length<=2);
+ assert.ok(trees.length>0);
  send(u,site);
+ assert.deepEqual(s.felled,before);
  assert.equal(game.settle(u),'');
  assert.ok(trees.every(p=>s.felled.has(treeKey(p))));
- assert.equal(s.stores.stock.wood,wood);
+ assert.equal(s.stores.stock.wood,wood+s.felled.size-before.size);
 });
 
 test('自建聚点避开村寨、产地、坡地、河岸、屋舍、田地和在建沟路，反向选址同样避开新聚点',()=>{

@@ -76,29 +76,32 @@ async function run(){
    await wait({selected:6,marching:0,job:'',ap:5});
    await page.waitForSelector('#camp-build');
    assert.ok((await page.innerText('#camp-build')).includes(building));
+   const before=Number((await data()).felled);
    await shot(kind+'-before');
    await click('#camp-build');
    await wait({job:'build',buildingSite:0});
    await wait({job:'',[counter]:1,ap:5});
+   assert.equal(Number((await data()).felled)-before,2,building+' 应只清理遮挡工地的两棵树');
    assert.equal(await page.innerText('[data-resource="'+kind+'"] em'),'+'+rate+'/分');
    await shot(kind);
    await click('[data-deposit="'+kind+'"].finished');
    assert.ok((await page.innerText('#camp-message')).includes(building));
   }
   assert.equal((await data()).lumber,'1');
+  const cleared=Number((await data()).felled);
   // 连接木石两座场，进度抵达树干时才砍树，规划预览不会改变地图。
   await click('[data-order=road]');
   // 伊洛河南北两处场址离得较远，归营后缩远镜头让两地都进入视野。
   await click("#camp-home");
   for(let i=0;i<4;i++)await click("#camp-out");
-  // 现在两场之间的平原已无树。加一个穿过北侧林缘的路点，继续核对实际砍伐棵数。
+  // 北侧原路点的树已被采石厂清理，改从南侧林缘穿过，核对铺路额外砍伐的棵数。
   const {generateHomeland}=await import('../源码/homeland-terrain.js');
   const {ground}=generateHomeland('渭水');
   const {x,z,scale}=await page.locator('#homeland').evaluate(el=>{
    const [x,z]=el.dataset.camera.split(',').map(Number);
    return {x,z,scale:parseFloat(el.style.getPropertyValue('--scale'))};
   });
-  const px=-2.86,pz=-5.37;
+  const px=-4.09,pz=5.48;
   await page.keyboard.down('Shift');
   await page.mouse.click(720+(px-x)*scale,440+((pz-z)*Math.sin(.88)-ground(px,pz)*Math.cos(.88))*scale);
   await page.keyboard.up('Shift');
@@ -107,15 +110,15 @@ async function run(){
   await lumber.hover();
   await page.waitForFunction(()=>/已吸附.*伐木 [1-9]\d* 棵/.test(document.querySelector('#camp-road-tip').innerText));
   const expectedTrees=Number((await page.innerText('#camp-road-tip')).match(/伐木 (\d+) 棵/)[1]);
-  await wait({paving:1,felled:0,roads:0});
+  await wait({paving:1,felled:cleared,roads:0});
   await shot('preview');
   await lumber.click();await wait({job:'road',paving:0});
-  await wait({job:'',roads:1,felled:expectedTrees});
+  await wait({job:'',roads:1,felled:cleared+expectedTrees});
   await page.waitForTimeout(800);await shot('cleared');
   await click('#camp-reset');await click('#camp-reset');
   await wait({quarries:0,lumber:0,roads:0,felled:0,founded:0,units:0});
   assert.deepEqual(errors,[]);
-  console.log('通过三种物资、道路预览与撤回、关雾预览不解锁、勘河人探明木石后建场与投产、铺路砍树、重开。');
+  console.log('通过三种物资、道路预览与撤回、关雾预览不解锁、勘河人探明木石后建场砍树与投产、铺路砍树、重开。');
  }catch(e){
   console.error(e,errors);
   if(await page.locator('#camp-message').count())console.error(await data(),await page.innerText('#camp-message'),await page.innerText('#camp-road-tip'));

@@ -39,7 +39,9 @@ test('无效建屋指令不占地、不扣款，保留队伍原来的行军计�
  const tree=[-edge,0,-2*edge].flatMap(x=>treeTrunks(land,x,-edge))
   .find(t=>game.inBuildRange(t)&&!lotReason(clear,state,t));
  assert.ok(tree);
- reject(game,tree,march,crew,/树/);
+ // 压住院落的树可以在工地清理，但不能先拿尚未砍下的木材抵扣造价。
+ state.stores.stock.wood=19;
+ reject(game,tree,march,crew,/木材 1/);
  march.tick(crew,30);
  assert.deepEqual([crew.x,crew.z],[0,0]);
 });

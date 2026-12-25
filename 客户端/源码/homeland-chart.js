@@ -1,4 +1,6 @@
+import {ridgeTitles} from './homeland-ridges.js';
 import {paintMist} from './exploration.js';
+import {paintRidges} from './homeland-atlas-relief.js';
 
 // 小地图只显示真实探明的地点。隐藏迷雾可以临时看全图，不改变记录。
 const hues={plain:[188,172,114],forest:[87,109,69],marsh:[114,152,135],hill:[168,130,82],
@@ -12,16 +14,19 @@ const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
 function paintLand(map,land){
  const {minX,maxX,minZ,maxZ}=land.bounds;
  const {width,height}=map.canvas,dx=(maxX-minX)/width,dz=(maxZ-minZ)/height;
- const image=map.createImageData(width,height);
+ const image=map.createImageData(width,height),heights=new Float32Array(width*height);
  for(let v=0;v<height;v++)for(let u=0;u<width;u++){
   const x=minX+(u+.5)*dx,z=minZ+(v+.5)*dz,y=land.ground(x,z);
   const kind=land.biome(x,z);
   const [r,g,b]=hues[kind];
-  const light=kind==='water'?clamp(1.1+y,.65,1.15):clamp(1+(y-land.ground(x-.4,z-.34))*.9,.67,1.37);
+  heights[v*width+u]=y;
+  const light=kind==='water'?clamp(1.1+y,.65,1.15):kind==='mountain'?1:
+    clamp(1+(y-land.ground(x-.4,z-.34))*.9,.67,1.37);
   const offset=(v*width+u)*4;
   image.data[offset]=r*light;image.data[offset+1]=g*light;
   image.data[offset+2]=b*light;image.data[offset+3]=255;
  }
+ paintRidges(image,heights,1/Math.max(dx,dz));
  map.putImageData(image,0,0);
 }
 
@@ -44,6 +49,7 @@ export function createChart(canvas,land,camp){
  const width=canvas.width,height=Math.round(worldH*width/worldW);
  canvas.height=height;
  const ctx=canvas.getContext('2d');
+ const mountains=ridgeTitles(land);
  const locations=[...land.features,...land.fords.map(p=>({...p,kind:'ford',name:'浅滩'}))];
  const discovered=new Set();
  const layer=(willReadFrequently=false)=>{
@@ -222,6 +228,7 @@ export function createChart(canvas,land,camp){
   for(const unit of state.units)dot(unit,local?4:3.3,'#f5fffb');
   frame(ctx,sx(view.x-view.w/2),sz(view.z-view.h/2),view.w*ratio,view.h*height/h);
   // 地标锚点跟随地势起伏。部族边界沿地表投影，在村寨四周留出空隙。
+  mountains(overlay,camp,shrouded,explored);
   overlay.save();
   overlay.font='bold 13px "PingFang SC", sans-serif';
   overlay.textAlign='center';overlay.textBaseline='middle';

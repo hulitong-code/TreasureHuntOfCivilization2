@@ -5,11 +5,15 @@ import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 // 网页近景使用 Tripo 和 Meshy 模型，远处共用程序林带和院舍。
 const sizes={cliff:8,outcrop:8,bank:9,reed:9,oak:6,pine:8,willow:4,millet:7,canoe:2,landing:1,cottage:8,tower:2,kiln:2,granary:2,council:1,
- farmstead:4,weavery:3,watchhut:1,waterwillow:4,elm:5,ridgepine:6,vitex:7,wildaster:10,foxtail:12};
-const buildings=new Set(['council','tower','cottage','kiln','granary','farmstead','weavery','watchhut']);
-const woodland=new Set(['waterwillow','elm','ridgepine']);
-const meadow=new Set(['vitex','wildaster','foxtail']);
-const trees=new Set(['oak','pine','willow','reed','millet',...woodland]);
+ farmstead:4,weavery:3,watchhut:1,waterwillow:4,elm:5,ridgepine:6,vitex:7,wildaster:10,foxtail:12,
+ songwall:18,wananridge:18,mangbluff:16,logboat:2,limestone:5,sandbank:5,rivershingle:12,reedbed:9,riversedge:10,hackberry:5,wildpear:4,mountainpine:5,
+ reedhouse:8,logcamp:3,rockcamp:3,granaryhut:4,lodge:6,milletsheaf:8,sluice:6,jarstack:6,fieldgrain:10};
+const buildings=new Set(['council','tower','cottage','kiln','granary','farmstead','weavery','watchhut','reedhouse','logcamp','rockcamp','granaryhut','lodge']);
+const woodland=new Set(['waterwillow','elm','ridgepine','hackberry','wildpear','mountainpine']);
+const meadow=new Set(['vitex','wildaster','foxtail','reedbed','riversedge','fieldgrain']);
+const crags=new Set(['songwall','wananridge','mangbluff']);
+const small=new Set(['milletsheaf','sluice','jarstack','rivershingle','fieldgrain']);
+const trees=new Set(['oak','pine','willow','reed','millet','reedbed','riversedge','fieldgrain',...woodland]);
 const variants={willow:'waterwillow',oak:'elm',pine:'ridgepine'};
 const wind={value:0};
 // 以树脚为固定端，叶尖随风轻摆。阴影与水上倒影共用同一形变。
@@ -27,16 +31,20 @@ function groveWind(shader){
 }
 const windDepth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking});
 windDepth.onBeforeCompile=groveWind;
-const dock=new Set(['canoe','landing']);
+const dock=new Set(['canoe','landing','logboat']);
 const cache=new Map();
 const loader=new GLTFLoader();
-// 先展示码头，再加载分散在四周的地貌。限制并发，避免同时解码整片林地的贴图。
+// 每次移动视角都按当前画面重排。已经开始的下载保留，尚未开始的旧视野草木让位给山体与建筑。
 const queue=[];
 let active=0;
 function pump(){
- while(active<2&&queue.length){
+ while(active<3&&queue.length){
+  const entry=queue.shift();
+  if(!entry.load)continue;
   active++;
-  queue.shift()().finally(()=>{active--;pump()});
+  const run=entry.load;
+  entry.load=null;
+  run().finally(()=>{active--;pump()});
  }
 }
 function release(asset){
@@ -51,10 +59,14 @@ async function load(id,res){
  const bounds=new T.Box3().setFromObject(scene,true);
  const size=bounds.getSize(new T.Vector3()),center=bounds.getCenter(new T.Vector3());
  const scale=1/(trees.has(id)?size.y:Math.max(size.x,size.z));
+ // 倒伏时绕树根旋转，避免偏冠乔木的树干在地面上滑动。
+ const pivot={hackberry:[-.045,-.002],mountainpine:[0,.056],wildpear:[.015,-.069]}[id];
+ if(pivot){center.x+=pivot[0]*size.y;center.z+=pivot[1]*size.y}
  const origin=new T.Matrix4().makeTranslation(-center.x,-bounds.min.y,-center.z);
  // 各模型的正面与原点不同，统一将门、台阶和塔梯转向院门。
- const front={farmstead:Math.PI,weavery:Math.PI,watchhut:-Math.PI/2};
- const frame=new T.Matrix4().makeRotationY(front[id]??(dock.has(id)&&size.z>size.x?Math.PI/2:0));
+ const front={mangbluff:-Math.PI/2,reedhouse:-Math.PI/2,lodge:-Math.PI/2,granaryhut:-Math.PI/2,logcamp:-Math.PI/2,rockcamp:-Math.PI/2,sluice:-Math.PI/2,
+  farmstead:Math.PI,weavery:Math.PI,watchhut:-Math.PI/2};
+ const frame=new T.Matrix4().makeRotationY(front[id]??((dock.has(id)||id==='rivershingle')&&size.z>size.x?Math.PI/2:0));
  frame.scale(new T.Vector3(scale,scale*(id==='cliff'?1.15:1),scale));frame.multiply(origin);
  const parts=[],maps=new Set();
  scene.traverse(node=>{
@@ -62,6 +74,33 @@ async function load(id,res){
   const {geometry,material}=node;
   for(const v of Object.values(material))if(v?.isTexture)maps.add(v);
   const local=frame.clone().multiply(node.matrixWorld);
+  if(crags.has(id)){
+   // 让原件外缘沉入坡地，消除扫描模型的直角底座，保留中部岩层的纹理。
+   const pos=geometry.attributes.position,pt=new T.Vector3(),undo=local.clone().invert();
+   for(let i=0;i<pos.count;i++){
+    pt.fromBufferAttribute(pos,i).applyMatrix4(local);
+    const d=Math.hypot(pt.x,pt.z);
+    const rim=T.MathUtils.smoothstep(d,.24,.58);
+    if(id==='mangbluff'){
+     // 黄土塬的有效坡面位于原件背侧。把塬顶移到锚点，背坡与侧壁向地下收口。
+     const end=T.MathUtils.smoothstep(Math.abs(pt.x),.26,.52);
+     const back=T.MathUtils.smoothstep(-pt.z,.412,.497);
+     pt.y-=.54*end+.79*back+.54*T.MathUtils.smoothstep(pt.z,.04,.48);
+     pt.z=.66*(pt.z+.337)+.069*Math.sin(pt.x*9);
+     pt.x*=1-.055*Math.cos(pt.z*16.);
+    }else{
+     pt.y-=rim*(id==='songwall'?.15:.42);
+     if(id==='wananridge')pt.y-=.83*T.MathUtils.smoothstep(-pt.z,.267,.333);
+     pt.z+=.045*Math.sin(10*pt.x+3*pt.y);
+    }
+    pt.applyMatrix4(undo);
+    pos.setXYZ(i,pt.x,pt.y,pt.z);
+   }
+   geometry.computeVertexNormals();geometry.computeBoundingBox();geometry.computeBoundingSphere();
+   material.metalness=0;material.roughness=1;
+   if(id==='mangbluff')material.color.multiply(new T.Color(.75,.94,1.26));
+   else material.color.multiplyScalar(1.04);
+  }
   if(woodland.has(id)||meadow.has(id)){
    const pos=geometry.attributes.position,weight=new Float32Array(pos.count*3);
    const pt=new T.Vector3(),worldScale=new T.Vector3().setFromMatrixScale(local);
@@ -72,7 +111,7 @@ async function load(id,res){
    }
    geometry.setAttribute('branch',new T.BufferAttribute(weight,3));
    material.onBeforeCompile=groveWind;
-   if(id==='ridgepine'){
+   if(id==='ridgepine'||id==='mountainpine'){
     // 校正原模型过红的松皮和偏青蓝的松针，保留底色明暗及法线细节。
     material.onBeforeCompile=shader=>{
      groveWind(shader);
@@ -135,10 +174,9 @@ async function load(id,res){
 function request(id,res){
  let entry=cache.get(id);
  if(entry?.res===res)return entry;
- const old=entry;
+ release(entry?.asset);
  entry={res};cache.set(id,entry);
- queue.push(async()=>{
-  release(old?.asset);
+ entry.load=async()=>{
   if(cache.get(id)!==entry)return;
   try{
    const asset=await load(id,res);
@@ -146,8 +184,7 @@ function request(id,res){
    else release(asset);
   }
   catch{entry.failed=true;console.warn('地貌模型载入失败，保留远景细节',id)}
- });
- pump();
+ };
  return entry;
 }
 
@@ -165,9 +202,9 @@ export function createScenery(scene){
   const {asset,meshes}=batch;
   for(const mesh of meshes){mesh.count=points.length;mesh.visible=points.length>0}
   for(const p of points)if(buildings.has(id))p.modelReady=true;
-  points.forEach(({x,y,z,angle,r,value,stretch=1,fall},i)=>{
-   const bob=id==='canoe'?.004*Math.sin(time*1.75+i):0;
-   matrix.compose(v.set(x,y+bob,z),rot.setFromAxisAngle(up,angle),s.set(r,r*stretch,r));
+  points.forEach(({x,y,z,angle,r,value,stretch=1,breadth=1,fall},i)=>{
+   const bob=id==='canoe'||id==='logboat'?.004*Math.sin(time*1.75+i):0;
+   matrix.compose(v.set(x,y+bob,z),rot.setFromAxisAngle(up,angle),s.set(r,r*stretch,r*breadth));
    if(fall)matrix.setPosition(0,0,0).premultiply(fall).setPosition(v);
    color.setRGB(value,value,value);
    for(const [j,mesh] of meshes.entries()){
@@ -184,18 +221,18 @@ export function createScenery(scene){
   invalidate(){last=''},
   update(patches,cx,cz,w,h,time,aniso){
    wind.value=time;
-   const res=document.documentElement.dataset.models==='4k'||aniso>=16?4096:aniso>=8?2048:1024;
+   const res=aniso>=16?4096:aniso>=8?2048:1024;
    const key=[res,cx,cz,w,h].join('-');
    if(key!==last){
     if(visible)for(const id of buildings)for(const p of visible[id]||[])p.modelReady=false;
     last=key;visible={};missing=true;animated.length=0;
     for(const group of patches.values())for(const p of group.userData.objects){
-     if(p.felled||p.cleared)continue;
-     if(meadow.has(p.id)&&(!web||w>22))continue;
-     if(w>31&&!dock.has(p.id)&&!buildings.has(p.id))continue;
-     if(w>18&&p.id==='millet')continue;
+     if(p.felled||p.cleared||p.webOnly&&!web)continue;
      if(Math.abs(p.x-cx)>w*.5+p.r||Math.abs(p.z-cz)>h*.5+p.r+.8)continue;
      const id=web?(p.variant||variants[p.id]||p.id):p.id;
+     if(meadow.has(id)&&(!web||w>22))continue;
+     if(w>31&&!dock.has(id)&&!buildings.has(id)&&!crags.has(id))continue;
+     if(w>18&&(id==='millet'||small.has(id)))continue;
      (visible[id]??=[]).push(p);
     }
     const priority=p=>Math.hypot(cx-p.x,cz-p.z)/p.r;
@@ -203,19 +240,22 @@ export function createScenery(scene){
     for(const [id,points] of ordered){
      points.sort((a,b)=>priority(a)-priority(b));
      points.length=Math.min(points.length,Math.ceil(sizes[id]*(aniso<=2&&!buildings.has(id)?.45:1)));
-     if(id==='canoe'||points.some(p=>p.fall))animated.push(id);
+     if(id==='canoe'||id==='logboat'||points.some(p=>p.fall))animated.push(id);
     }
-    const rank=([id,points])=>dock.has(id)?-.5:priority(points[0])*(buildings.has(id)||woodland.has(id)?.54:1);
+    const rank=([id,points])=>crags.has(id)?-3:buildings.has(id)?-2:dock.has(id)?-1:
+     priority(points[0])*(woodland.has(id)?.54:1);
     ordered.sort((a,b)=>rank(a)-rank(b));
     for(const id of batches.keys())if(!visible[id])render(id,[],time);
    }
    if(missing){
-    missing=false;loading=0;
+    missing=false;loading=0;queue.length=0;
     for(const [id,points] of ordered){
      const current=batches.get(id);
-     // 低矮草花只有几十个屏幕像素，近景用原网格，限制同时驻留的贴图尺寸。
-     const entry=request(id,meadow.has(id)?Math.min(1024,res):res);
+     // 主厅保留 4K，枝叶和配景使用适合屏幕尺寸的贴图，拉近拉远不会重复解码。
+     const cap=meadow.has(id)||small.has(id)?1024:id==='council'?4096:2048;
+     const entry=request(id,Math.min(cap,res));
      if(current&&entry!==current.entry){clear(current);batches.delete(id)}
+     if(entry.load)queue.push(entry);
      const asset=entry.asset;
      if(!asset){if(!entry.failed){missing=true;loading++}continue}
      if(!batches.has(id)){
@@ -229,6 +269,7 @@ export function createScenery(scene){
      }
      render(id,points,time);
     }
+    pump();
    }else for(const id of animated)render(id,visible[id],time);
   },
   dispose(){for(const batch of batches.values())clear(batch)}

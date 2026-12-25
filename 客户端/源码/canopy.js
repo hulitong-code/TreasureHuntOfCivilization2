@@ -29,7 +29,7 @@ function fronds(){
 export function canopyDetail(id,geometry,material,frame,wind){
  const {position,uv,normal}=geometry.attributes;
  if(!material.map||!uv||!normal)return;
- const pine=id==='ridgepine',hanging=id==='waterwillow';
+ const pine=id==='ridgepine'||id==='mountainpine',hanging=id==='waterwillow';
  const probe=document.createElement('canvas');
  probe.width=probe.height=256;
  const context=probe.getContext('2d');

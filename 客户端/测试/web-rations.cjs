@@ -84,11 +84,11 @@ async function run(){
   await click('#camp-home');await advance(.1);
   await click('[data-map="5"]');await click('#camp-special');
   await click('#camp-home');
-  assert.equal(await page.locator('[data-plot],#water-suggest').count(),0);
+  assert.equal(await page.locator('[data-plot],#water-suggest,#water-confirm').count(),0);
   await page.mouse.click(968,518); // 河畔空地，约 (-0.29, 1)
-  await advance(.1);
-  assert.ok(await page.isEnabled('#water-confirm'),await page.innerText('#camp-message'));
-  await click('#water-confirm');
+  await check({waterMode:'field',selected:5,ap:3,fieldQueue:1,fields:0});
+  await page.mouse.click(968,518,{button:'right'});
+  await check({waterMode:'',selected:5,fieldQueue:1});
   await advance(6);
   await check({fields:1,marching:0,births:1});
   await click('#camp-census');await click('#camp-family');await advance(.1);

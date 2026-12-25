@@ -15,6 +15,7 @@ import {createResidents} from './homeland-residents.js';
 import {createVillagers,createOutpostVillagers,createConvoys} from './homeland-villagers.js';
 import {buildCountryside} from './homeland-landscape.js';
 import {createRoads} from './homeland-roads.js';
+import {createDetails} from './homeland-details.js';
 import {buildSites} from './homeland-sites.js';
 import {createChildren} from './homeland-children.js';
 
@@ -65,7 +66,8 @@ function buildRegion(scene,land,wet,nature){
  const {ground}=land;
  region.userData.objects=[];
  const country=buildCountryside(region,land,wet,flora),{patches}=country;
- const sites=buildSites(region,land),roads=createRoads(region,land);
+ const details=createDetails(region,ground);
+ const sites=buildSites(region,land,details.placed),roads=createRoads(region,land);
  const village=createVillagers(region,land),villages=new Map(),children=createChildren(region,land);
  const convoys=createConvoys(region,land);
  const road=surveyTrail(region,land),founding=createFoundingVillage(region,land);
@@ -98,22 +100,24 @@ function buildRegion(scene,land,wet,nature){
     }
     const outpost=villages.get(town);
     outpost.hamlet(state);
-    outpost.crowd(town.population,state.time,occupied,state);
+    outpost.crowd(town.population,state.time,occupied,state,view);
    }
+   if(details.update(state))nature.invalidate();
    nature.update(patches,x,z,w,h,state.time,config.aniso);
-   sites(state.time,state.facilities,state.houses);village(state,occupied);
-   children(state,view);
+   sites(state.time,state.facilities,state.houses);village(state,occupied,view);
+   children(state,view,occupied);
    founding.updateFallbacks();
    road(state.trail);
    flora.update(state.time);
   },
   dispose(){
-   region.removeFromParent();country.dispose();farm.dispose();
+   founding.dispose();region.removeFromParent();country.dispose();farm.dispose();
    const resources=new Set();
    region.traverse(node=>{
     if(node.isInstancedMesh)resources.add(node);
     if(node.geometry)resources.add(node.geometry);
-    if(node.material&&node.material!==wet)resources.add(node.material);
+    if(Array.isArray(node.material))node.material.forEach(m=>resources.add(m));
+    else if(node.material&&node.material!==wet)resources.add(node.material);
    });
    for(const item of resources)item.dispose();
    flora.dispose();
@@ -123,6 +127,7 @@ function buildRegion(scene,land,wet,nature){
 
 export function createCamp(canvas,land){
  const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
+ renderer.localClippingEnabled=true;
  const scene=new T.Scene(),camera=new T.OrthographicCamera(-1,1,1,-1,.2,100);
  const lighting=valleyLight(renderer,scene),wet=createRiver(),mirror=riverMirror(wet,.016);
  camera.layers.enable(1);
@@ -158,7 +163,9 @@ export function createCamp(canvas,land){
   config=settings;
   width=canvas.clientWidth;height=canvas.clientHeight;
   if(!width||!height)return;
-  renderer.setPixelRatio(config.dpr);renderer.setSize(width,height,false);
+  // 高分屏限制超采样，保证 4K 下仍可用接触阴影和抗锯齿。
+  const dpr=Math.min(config.dpr,Math.max(1,Math.sqrt(9500000/(width*height))));
+  renderer.setPixelRatio(dpr);renderer.setSize(width,height,false);
   renderer.shadowMap.enabled=lighting.key.castShadow=!!config.shadow;
   const shadow=lighting.key.shadow;
   if(shadow.mapSize.x!==(config.shadow||512)){

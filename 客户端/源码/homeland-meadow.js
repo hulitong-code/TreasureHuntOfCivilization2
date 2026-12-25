@@ -4,6 +4,57 @@ import {edge} from './homeland-trees.js';
 
 const near=(p,q,r)=>(p.x-q.x)**2+(p.z-q.z)**2<r*r;
 
+// 在原先的碎石、苇草落点间挑选近景。湿石贴着水线，芦苇靠水，矮苔草在稍高的土岸。
+// 接入与野花相同的清场流程，修路、疏沟和开田不受这些小景阻挡。
+export function riverbank(land,key,grass,stones){
+ const rng=land.scatter('河滩/'+key),props=[];
+ const {ground,shore,crossing,founder,west}=land;
+ function place({x,z},variant){
+  const rock=variant==='rivershingle',tall=variant==='reedbed';
+  const r=rock?rng(.26,.59):tall?rng(.34,.56):rng(.145,.255);
+  const p={id:rock?'bank':'reed',variant,x,z,r,value:rng(.86,1.08)};
+  if(near(p,founder,.76)||crossing(x,z)<.94)return;
+  if(props.some(q=>near(p,q,.12+.37*(r+q.r))))return;
+  const y=ground(x,z);
+  if(rock){
+   // 岸距梯度垂直于河道。沿切线旋转石滩，在两端与中心三点取最低高程，避免悬空。
+   const dx=shore(x+.09,z)-shore(x-.09,z),dz=shore(x,z+.09)-shore(x,z-.09);
+   p.angle=Math.atan2(dx,dz)+rng(-.2,.2)+(rng()<.5?Math.PI:0);
+   const u=.37*r*Math.cos(p.angle),v=-.37*r*Math.sin(p.angle);
+   const foot=Math.min(y,ground(x-u,z-v),ground(x+u,z+v));
+   if(foot<-.012||y-foot>.075)return;
+   // 卵石原模高宽比 .62，压低至扁平浅滩，将靠近水面的碎石底缘浸入水下。
+   p.stretch=.41;
+   p.y=Math.min(.002,foot-.06*r);
+  }else{
+   p.angle=rng()*2*Math.PI;
+   // 苔草有一根叶尖低于根丛，根丛主体约在模型底部以上 18% 处。
+   p.y=y-r*(tall?.085:.21);
+  }
+  props.push(p);
+ }
+ // 泊舟两侧各有一段稀疏岸景，给正对奠基者的岸口留出空地。始终跟着本局实际河湾走向。
+ if(key==='0_0'||key==='0_-8'){
+  const side=key==='0_0'?1:-1;
+  const shorePoint=(z,d)=>({x:west(z)-d,z});
+  const a=side*rng(.82,1.19),b=a+side*rng(.47,.72),c=b+side*rng(.46,.62);
+  place(shorePoint(side>0?c:a,.087),'reedbed');
+  place(shorePoint(b,.246),'riversedge');
+  place(shorePoint(side>0?a:c,.09),'rivershingle');
+ }
+ for(const p of stones){
+  const y=ground(p.x,p.z);
+  if(y>.008&&y<.088&&shore(p.x,p.z)<.19&&rng()<.33)place(p,'rivershingle');
+ }
+ for(const p of grass){
+  if(!p.reed)continue;
+  const y=ground(p.x,p.z);
+  if(y<.015||y>.166||shore(p.x,p.z)>.38)continue;
+  place(p,y<.102?'reedbed':'riversedge');
+ }
+ return props;
+}
+
 // 从草甸中挑选数个斑块作为三维近景。独立的种子序列不改变树林、矿点和道路伐木量。
 export function meadow(land,key,grass,trees){
  const props=[],extra=[],rng=land.scatter('草甸/'+key);

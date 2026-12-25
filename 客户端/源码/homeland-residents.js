@@ -39,7 +39,7 @@ export function createResidents(scene,ground){
  const actors=new Map();
  function update(time,units,selected,view){
   for(const model of actors.values())model.visible=false;
-  for(const {id,key,x,z,yaw,moving,tilling,job} of units){
+  for(const {id,key,x,z,yaw,moving,target,tilling,job} of units){
    if(Math.abs(x-view.x)>view.w/2+1||Math.abs(z-view.z)>view.h/2+4)continue;
    let model=actors.get(key);
    if(!model){
@@ -51,7 +51,7 @@ export function createResidents(scene,ground){
    model.position.set(x,ground(x,z),z);
    model.rotation.y=yaw;
    if(id===5){
-    model.userData.walk(time,moving,!!tilling&&!moving,view.w,key===selected);continue;
+    model.userData.walk(time,moving,!!tilling&&!tilling.waiting&&!target&&!moving,view.w,key===selected);continue;
    }
    model.userData.walk(time,moving,view.w,ground,key===selected,job);
    if(id===6)continue;

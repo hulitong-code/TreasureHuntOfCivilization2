@@ -3,7 +3,7 @@ const earth=0xc8915c,soil=0x96613a,wood=0x854a2b,bark=0x59351f,split=0xb57743;
 const dark=0x301e15,flax=0xf4d492,red=0xb03d23;
 
 // 门朝 +Z，北侧起屋，南侧留晒场。院墙和踏石贴地，梁、檩、屋脊在同一水平基准上。
-export function buildCottage({positions,at,beam,boulder,block,triangle,court,random}){
+export function buildCottage({positions,at,beam,boulder,block,triangle,court,random,shell}){
  const stages=[],step=progress=>stages.push([progress,positions.length/3]);
  const sides=[-1,1],mid=-.106,front=.151,rear=2*mid-front;
  const level=Math.max(...sides.flatMap(s=>[front,rear].map(z=>at(s*.4,z)[1])))+.062;
@@ -28,6 +28,7 @@ export function buildCottage({positions,at,beam,boulder,block,triangle,court,ran
  stair[1]+=rise*.5-.013;
  block(stair,.251,rise+.026,.098,0xae9470);
  step(.066);
+ shell.start=positions.length/3;
  // 立柱、穿枋、撑木与麻绳箍。夯土墙分层填筑，正面门洞保持敞开。
  for(const [i,x] of [-.393,-.114,.114,.393].entries()){
   for(const z of [front,rear]){
@@ -93,6 +94,7 @@ export function buildCottage({positions,at,beam,boulder,block,triangle,court,ran
  beam(p(-.52,.667,mid),p(.52,.667,mid),.027,0x945c2e);
  for(const x of [-.39,-.126,.126,.39])beam(p(x-.016,.667,mid),p(x+.016,.667,mid),.031,flax);
  step(.775);
+ shell.end=positions.length/3;
 
  // 半围合的矮篱留出进门小径。石板、柴堆和陶罐随宅地种子变化。
  for(const s of sides){
