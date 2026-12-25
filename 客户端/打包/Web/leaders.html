@@ -1,0 +1,81 @@
+<main id="leaders" data-phase="choose" hidden aria-labelledby="leader-title">
+ <audio id="leader-narration" preload="none" src="./assets/dayu-narration.mp3"></audio>
+ <header class="ld-header">
+  <button id="leader-back" data-cmd="leader-back" aria-label="返回主菜单"><i></i><span>返回</span></button>
+  <h1 id="leader-title">领袖选择</h1>
+  <button id="leader-voice" type="button" hidden><i aria-hidden="true"></i><span>播放旁白</span></button>
+ </header>
+ <div class="ld-layout">
+  <aside class="ld-list" aria-label="领袖名册">
+   <div class="ld-filters">
+    <label><input type="search" id="leader-search" aria-label="搜索领袖" placeholder="搜索领袖" autocomplete="off" maxlength="32"></label>
+    <select id="leader-filter" aria-label="筛选领袖属性">
+     <option value="">全部属性</option><option>水利</option><option>发展</option>
+    </select>
+   </div>
+   <div class="ld-choice">
+    <h2>夏商周</h2>
+    <button id="leader-yu" type="button" data-leader="yu" data-attributes="水利 发展" aria-pressed="true" title="重看大禹出场">
+     <span class="ld-portrait"><img src="./assets/xia/yu.webp" alt=""><i aria-hidden="true"></i></span>
+     <span class="ld-label">大禹</span>
+    </button>
+    <div id="leader-empty" hidden role="status">未找到这位领袖<button type="button" id="leader-reset">清除搜索</button></div>
+   </div>
+   <section class="ld-history">
+    <h3>夏<i aria-hidden="true"></i>商</h3>
+    <p>禹为传说人物。夏商更替沿用商汤伐桀的传统叙事。</p>
+   </section>
+   <button type="button" id="leader-confirm" data-cmd="confirm-leader">选择大禹</button>
+  </aside>
+  <article class="ld-story" aria-labelledby="leader-name">
+   <div class="ld-identity">
+    <h2 id="leader-name">大禹</h2><span class="ld-seal">夏</span>
+   </div>
+   <div class="ld-tags">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c-1.3 4-7 8.4-7 13a7 7 0 0 0 14 0c0-4.6-5.7-9-7-13Z"/><path d="M9 14q0 4 4 4"/></svg>水利
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21V11Q12 2 22 3Q21 12 12 11M12 17Q3 18 2 8Q10 8 12 17Z"/></svg>发展
+   </div>
+   <p class="ld-intro"><span data-at="2.85">大禹，</span><span data-at="4.11">你踏遍九州的山川，</span><span data-at="6.51">追寻着洪水的去路。</span><span data-at="9.51">十三载风雨，</span><span data-at="11.52">你曾三过家门，</span><span data-at="13.48">却未曾踏入半步。</span><span data-at="16.46">当奔腾的江河终于归于大海，</span><span data-at="19.83">荒芜的土地重新长出庄稼，</span><span data-at="23.42">一个伟大的文明，</span><span data-at="25.71">也将在你的脚下诞生。</span></p>
+   <section class="ld-abilities" aria-labelledby="leader-abilities">
+    <h3 id="leader-abilities">领袖能力<small>仅预览</small><span>倍率 <b>130%</b></span></h3>
+    <ul>
+     <li>
+      <svg viewBox="0 0 40 40" aria-hidden="true"><path d="M7 9h26M11 6v19M29 6v19M8 15h24M15 16v6h10v-6M6 28q3-4 7 0t7 0 7 0 7 0M6 33q3-4 7 0t7 0 7 0 7 0"/></svg>
+      <div><h4>治水之功</h4><p>水利工期</p></div>
+      <p class="ld-effect"><s>−20%</s><i>→</i><b>−26.0%</b></p>
+     </li>
+     <li>
+      <svg viewBox="0 0 40 40" aria-hidden="true"><path d="M4 25c10 0 8-17 20-17 6 0 9 5 9 8-5-4-11-2-11 2 0 6 6 6 12 4M5 29c8 0 12-7 13-11 1 8 8 12 17 9M6 34q8 0 12-6 7 7 15 4"/></svg>
+      <div><h4>疏导洪水</h4><p>指定河段的洪灾强度</p></div>
+      <p class="ld-effect"><s>−40%</s><i>→</i><b>−52.0%</b></p>
+     </li>
+     <li>
+      <svg viewBox="0 0 40 40" aria-hidden="true"><path d="M10 28c0-5 3-6 3-13a7 7 0 0 1 14 0c0 7 3 8 3 13M8 29h24M17 33q3 4 6 0M20 4v4M12 23h16M7 10q-4 4-3 10M33 10q4 4 3 10"/></svg>
+      <div><h4>九州治水</h4><p>洪水预警</p></div>
+      <p class="ld-effect">提前 <b>20 秒</b></p>
+     </li>
+    </ul>
+   </section>
+  </article>
+  <figure class="ld-scene" aria-label="大禹手持木耒，眺望远方，缓缓转头看向你">
+   <img id="leader-actor" alt="" data-still="./assets/dayu-still.webp" data-motion="./assets/dayu-turn.webp">
+   <canvas id="leader-model" width="800" height="1040" aria-hidden="true" data-body="./assets/dayu-rig.glb" data-tool="./assets/dayu-tool.glb"></canvas>
+  </figure>
+  <section id="leader-load" aria-label="开局准备" hidden>
+   <div class="ld-tips">
+    <h3>提示与技巧</h3>
+    <p id="leader-tip" aria-live="polite"></p>
+    <nav aria-label="切换提示">
+     <button id="leader-prev" aria-label="上一条提示"></button>
+     <span id="leader-dots"></span>
+     <button id="leader-next" aria-label="下一条提示"></button>
+    </nav>
+   </div>
+   <button id="leader-start" data-cmd="start-leader" type="button" disabled>开始游戏</button>
+  </section>
+ </div>
+ <footer id="leader-foot" hidden>
+  <progress id="leader-progress" aria-label="地图加载进度" max="100" value="0"></progress>
+  <span id="leader-status" role="status"></span>
+ </footer>
+</main>

@@ -47,9 +47,20 @@ async function run(){
   url.searchParams.set('seed','0DTX3DR');
   await page.goto(url.href,{waitUntil:'domcontentloaded'});
   await checkBindings(page);
-  await page.locator('[data-cmd=play]').click();
-
+  await page.locator('#menu [data-cmd=play]').click();
+  const leaders=page.locator('#leaders');
   const camp=page.locator('#homeland');
+  await leaders.waitFor();
+  assert.ok(await camp.isHidden(),'选择领袖前不应进入地图');
+  assert.equal(await leaders.locator('[data-leader]').count(),1);
+  assert.equal(await leaders.locator('#leader-yu[data-leader]').getAttribute('aria-pressed'),'true');
+  await leaders.locator('#leader-confirm').click();
+  await page.locator('#leaders[data-phase=loading]').waitFor();
+  await camp.locator('#camp-map').waitFor({state:'attached'});
+  assert.ok(await leaders.isVisible(),'地图应在领袖加载画面后方准备');
+  await leaders.locator('#leader-start').click();
+  await leaders.waitFor({state:'hidden'});
+
   const founder=camp.locator('#founder');
   const order=kind=>camp.locator('[data-order="'+kind+'"]');
   const cancel=()=>camp.locator('#camp-map').click({button:'middle',position:{x:240,y:300}});

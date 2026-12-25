@@ -4,11 +4,41 @@ import * as T from 'three';
 // 将地貌、海拔、坡度作为混合依据，避免重复的纹理边缘。
 const layers=['aerial_grass_rock','gravelly_sand','rocky_terrain_02'];
 const library=new Map();
+// 复用地表实际发出的请求。可选高清模型继续按镜头位置流式载入。
+const groundLoads=[];
+export async function waitForGround(onProgress){
+ let completed=0;
+ await Promise.all(groundLoads.map(async load=>{
+  if(await load())onProgress(++completed,groundLoads.length);
+ }));
+ if(completed<groundLoads.length)throw new Error('河谷地表未能完整载入');
+}
+
+// 每张图共享一次请求。网络短暂断开时重试一次，手动重试只补缺失的图。
+function groundTexture(url){
+ const map=new T.Texture(),loader=new T.ImageLoader();
+ let pending;
+ function load(){
+  if(pending)return pending;
+  pending=loader.loadAsync(url).catch(()=>loader.loadAsync(url)).then(image=>{
+   map.image=image;
+   map.needsUpdate=true;
+   return true;
+  },()=>{
+   pending=null;
+   return false;
+  });
+  return pending;
+ }
+ groundLoads.push(load);
+ load();
+ return map;
+}
 function field(id,normal){
  const name=id+(normal?'_nor_gl':'_diff')+'_2k.jpg';
  if(!library.has(name)){
   const revision=typeof document!=='undefined'&&document.documentElement.dataset.models?'?v=022':'';
-  const map=new T.TextureLoader().load('assets/ground/'+name+revision);
+  const map=groundTexture('assets/ground/'+name+revision);
   map.wrapS=map.wrapT=T.RepeatWrapping;
   if(!normal)map.colorSpace=T.SRGBColorSpace;
   map.anisotropy=4;

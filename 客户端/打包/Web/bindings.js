@@ -49,6 +49,7 @@
   <div class="binding-tabs" role="tablist" aria-label="设置类别">
    <button type="button" role="tab" id="graphics-tab" aria-controls="graphics-panel">画面</button>
    <button type="button" role="tab" id="bindings-tab" aria-controls="bindings-panel">按键</button>
+   <button type="button" role="tab" id="sound-tab" aria-controls="sound-panel">声音</button>
   </div>
   <div id="graphics-panel" role="tabpanel" aria-labelledby="graphics-tab"></div>
   <div id="bindings-panel" role="tabpanel" aria-labelledby="bindings-tab" hidden>
@@ -72,6 +73,14 @@
     </div>
    </div>
    <p id="binding-note" role="status"></p>
+  </div>
+  <div id="sound-panel" role="tabpanel" aria-labelledby="sound-tab" hidden>
+   <div class="row">
+    <label for="music-volume">主菜单音乐</label>
+    <output id="music-level" for="music-volume"></output>
+   </div>
+   <input type="range" id="music-volume" min="0" max="100" value="40" aria-describedby="music-note">
+   <p id="music-note">《山河千秋》循环播放，进入游戏后淡出。</p>
   </div>`);
  const graphics=form.querySelector('#graphics-panel'), keys=form.querySelector('#bindings-panel');
  graphics.append(...rows);
@@ -95,9 +104,8 @@
  }
  function switchTab(index){
   stop();
-  graphics.hidden=index!==0;
-  keys.hidden=index!==1;
   tabs.forEach((button,i)=>{
+   document.getElementById(button.getAttribute('aria-controls')).hidden=i!==index;
    button.setAttribute('aria-selected',String(i===index));
    button.tabIndex=i===index?0:-1;
   });
@@ -108,8 +116,9 @@
   tab.onkeydown=e=>{
    if(e.key!=='ArrowLeft'&&e.key!=='ArrowRight')return;
    e.preventDefault();
-   switchTab(1-index);
-   tabs[1-index].focus();
+   const next=(index+(e.key==='ArrowLeft'?-1:1)+tabs.length)%tabs.length;
+   switchTab(next);
+   tabs[next].focus();
   };
  });
  buttons.forEach((button,index)=>{

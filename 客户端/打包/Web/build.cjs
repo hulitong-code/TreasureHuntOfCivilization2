@@ -8,7 +8,7 @@ const client=path.resolve(__dirname,'../..');
 const requireSource=createRequire(path.join(client,'源码/package.json'));
 const sharp=requireSource('sharp');
 const app=path.join(client,'app');
-const output=path.resolve(client,'../发布/wenming2');
+const output=process.env.WMQS_WEB_OUTPUT?path.resolve(process.env.WMQS_WEB_OUTPUT):path.resolve(client,'../发布/wenming2');
 const read=(file,folder=app)=>fs.readFileSync(path.join(folder,file),'utf8');
 const write=(file,text)=>fs.writeFileSync(path.join(output,file),text);
 const copy=(file,to=file,source=app)=>fs.copyFileSync(path.join(source,file),path.join(output,to));
@@ -59,11 +59,19 @@ async function run(){
  // 网页直接从场景源码打包，不覆盖离线客户端上一次发布的渲染脚本。
  const source=path.join(client,'源码');
  requireSource('esbuild').buildSync({absWorkingDir:source,
-   stdin:{resolveDir:source,contents:"import './scene.js'; import './homeland.js';"},bundle:true,minify:true,
+   stdin:{resolveDir:source,contents:"import './scene.js'; import './homeland.js'; import './leader-stage.js';"},bundle:true,minify:true,
    outfile:path.join(output,'scene.js')});
- for(const file of ['web.css','brand.css','brand.js'])copy(file,file,__dirname);
+ for(const file of ['web.css','brand.css','brand.js','leaders.css','leaders.js'])copy(file,file,__dirname);
  fs.appendFileSync(path.join(output,'web.css'),'\n'+read('homeland.css',__dirname)+'\n'+read('town.css',__dirname)+'\n'+read('bindings.css',__dirname));
- fs.appendFileSync(path.join(output,'brand.js'),'\n'+read('bindings.js',__dirname));
+ for(const file of ['bindings.js','menu-music.js']){
+  fs.appendFileSync(path.join(output,'brand.js'),'\n'+read(file,__dirname));
+ }
+ const music='assets/shanhe-qianqiu.mp3';
+ copy(music,music,__dirname);
+ const leaders=read('leaders.html',__dirname).trim().replace(/\.\/(assets\/dayu-[\w.-]+)/g,(_,file)=>{
+  copy(file,file,__dirname);
+  return './'+file+'?v='+stamp(file);
+ });
  for(const file of ['river',...['yu','yi','tushan','houyi','mi','ai','zhu'].map(id=>'xia/'+id)]){
   await encode(path.join(app,'assets',file+'.png'),'assets/'+file+'.webp',{quality:file==='river'?92:88});
  }
@@ -73,6 +81,9 @@ async function run(){
  fs.mkdirSync(cacheDir,{recursive:true});
  fs.writeFileSync(cachePath,JSON.stringify(images));
  let html=read('index.html')
+  .replace("object-src 'none'", "media-src 'self'; object-src 'none'")
+  .replace('<body>',`<body>\n<audio id="menu-music" loop preload="none" src="./${music}?v=${stamp(music)}"></audio>`)
+  .replace('<div class="keys">','<button type="button" id="music-toggle" aria-label="播放《山河千秋》">山河千秋</button><div class="keys">')
   .replace('initial-scale=1','initial-scale=1,viewport-fit=cover')
   .replace('<title>利葛特的文明求索2</title>',`<title>利葛特的文明求索2 · 夏代伊洛河谷｜三剑客</title>
 <meta name="description" content="在伊洛河谷建立苇湾聚点，生产人物，探索迷雾，派遣劳作队筑路、采石、伐木、营建居民屋。">
@@ -81,7 +92,8 @@ async function run(){
   .replace('<script defer src="scene.js">','<link rel="stylesheet" href="./web.css">\n<link rel="stylesheet" href="./brand.css">\n<script defer src="brand.js"></script>\n<script defer src="scene.js">')
   .replace('<main id="home">','<main id="home"><div class="web-brand"><a href="https://3swordsmen.com/">三剑客</a><span id="delivery">4K 模型 · 0.2.19</span><a id="atlas-link" href="?view=atlas">伊洛河谷舆图</a><a id="river-link" href="?view=village">看村落</a></div>')
   .replace('<button data-cmd="world" class="selected">','<button data-cmd="play" class="selected"><span>正式游戏</span><em>伊洛河谷</em></button>\n   <button data-cmd="world">')
-  .replace('<main id="world"', '<main id="homeland" hidden aria-label="正式游戏 · 河畔奠基"></main>\n<main id="world"')
+  .replace('</head>', '<link rel="stylesheet" href="./leaders.css">\n<script defer src="./leaders.js"></script>\n</head>')
+  .replace('<main id="world"', leaders+'\n<main id="homeland" hidden aria-label="正式游戏 · 河畔奠基"></main>\n<main id="world"')
   .replace('行军暂停','游戏暂停').replace('继续行军','继续游戏')
   .replaceAll('画面设置','游戏设置')
   .replace('本版可在随机河谷调动队伍','建成苇湾后，劳作队负责疏沟、建场、建屋和铺路。派勘河人自动探路，农耕者沿河渠开田，开拓者携民定居。还可在随机河谷调动队伍')
@@ -89,7 +101,8 @@ async function run(){
   .replace('data-cmd="exit"><span>退出游戏','data-cmd="site"><span>返回官网')
   .replaceAll('0.2.0','0.2.19').replaceAll('夏代预览版', '夏代网页版');
  write('client.js',read('client.js').replace("home:'exit'",'home:null')
-  .replace("'gallery', 'world']", "'gallery', 'world', 'homeland']")
+  .replace("'gallery', 'world']", "'gallery', 'world', 'homeland', 'leaders']")
+  .replace('function display(page) {', "function display(page) {\n    if (current === 'leaders' && page !== 'leaders') window.closeLeaders(page === 'homeland');")
   .replace("current === 'world' && !!modal()", "(current === 'world' || current === 'homeland') && !!modal()")
   .replace('window.suspendWorld?.(suspended);', "if (current === 'homeland') window.suspendHomeland(suspended); else window.suspendWorld?.(suspended);")
   .replace('window.leaveWorld?.();', "window.leaveWorld?.();\n    if (current === 'homeland' && page !== 'homeland') window.leaveHomeland();")
@@ -104,9 +117,18 @@ async function run(){
     }
   };
   function command(cmd, id)`)
-  .replace("case 'world':", "case 'play': window.playHomeland(); break;\n      case 'world':")
+  .replace("case 'world':", `case 'play': display('leaders'); window.openLeaders(); break;
+      case 'confirm-leader': window.loadLeader(config()); break;
+      case 'leader-back': if (!window.backToLeaders()) command('home'); break;
+      case 'start-leader':
+        if (current === 'leaders' && window.leaderReady()) {
+          display('homeland');
+          window.suspendHomeland(false);
+        }
+        break;
+      case 'world':`)
   .replace("if (current === 'world') showDialog('pause')", "if (current === 'world' || current === 'homeland') showDialog('pause')")
-  .replace("world:'pause'", "world:'pause', homeland:'pause'")
+  .replace("world:'pause'", "world:'pause', homeland:'pause', leaders:'leader-back'")
   .replace('画面设置已应用','游戏设置已应用')
   .replace("localStorage.getItem('graphics-v1')","localStorage.getItem('wmqs2-graphics')")
   .replace("localStorage.setItem('graphics-v1'", "localStorage.setItem('wmqs2-graphics'")

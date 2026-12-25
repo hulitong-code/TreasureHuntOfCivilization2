@@ -13,6 +13,7 @@ import {bindRegister,registerPanel,familyButton} from './homeland-register.js';
 import {sexName,housing} from './homeland-towns.js';
 import {valleySize,coordinates,worldPerUnit} from './valley-size.js';
 import {createCamp} from './homeland-map.js';
+import {waitForGround} from './earth.js';
 import {generateHomeland} from './homeland-terrain.js';
 import {createChart} from './homeland-chart.js';
 import {atlasPanel,bindAtlas} from './homeland-atlas.js';
@@ -930,9 +931,27 @@ function play(root){
  }
  window.addEventListener('resize',resize);
  document.addEventListener('visibilitychange',schedule);
+ // 加载页保留画布尺寸并暂停模拟。先提交地形以触发可见景物的请求，
+ // 等首屏地表就绪后再绘制一次，全程不推进游戏时钟或处理地图输入。
+ async function prepare({signal,progress}){
+  progress(22,'绘制伊洛河谷');
+  await new Promise(requestAnimationFrame);
+  if(signal.aborted)return;
+  camp.draw(game.state,selected);
+  progress(40,'铺设河岸与草木');
+  await waitForGround((done,total)=>{
+   if(!signal.aborted)progress(40+Math.round(48*done/total),'铺设河岸与草木');
+  });
+  if(signal.aborted)return;
+  progress(92,'准备河畔聚点');
+  await new Promise(requestAnimationFrame);
+  if(signal.aborted)return;
+  camp.draw(game.state,selected);
+ }
  return {
-  start(settings){
-   config=settings;active=true;suspended=false;resize();schedule();
+  start(settings,loading){
+   config=settings;active=true;suspended=!!loading;resize();schedule();
+   if(loading)return prepare(loading);
    if(new URLSearchParams(location.search).get('view')==='atlas')atlas.open(true);
   },
   suspend(flag){suspended=flag;schedule()},
@@ -942,9 +961,9 @@ function play(root){
 }
 
 let session;
-window.startHomeland=settings=>{
+window.startHomeland=(settings,loading)=>{
  session??=play(document.getElementById('homeland'));
- session.start(settings);
+ return session.start(settings,loading);
 };
 window.suspendHomeland=flag=>session?.suspend(flag);
 window.leaveHomeland=()=>session?.leave();
