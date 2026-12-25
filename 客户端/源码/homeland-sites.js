@@ -5,6 +5,15 @@ import {buildCottage} from './homeland-cottage.js';
 
 const tau=Math.PI*2,wood=0x724022,bark=0x482c20,cut=0xcd9656,rope=0xe4be7b;
 
+// r 表示模型最长的水平边。圆木断面朝镜头；压低黏土阶地与石料堆，给标牌留出高度。
+const deposits={
+ wood:{id:'logpile',r:1.13,turn:-1.24,sink:.025},
+ stone:{id:'quarrystone',r:1.26,turn:-Math.PI/2,sink:.047,stretch:.86},
+ clay:{id:'ochrebank',r:1.37,turn:-Math.PI/2,sink:.036,stretch:.62},
+ copper:{id:'malachite',r:1.26,turn:-1.4,sink:.055,stretch:.9},
+ jade:{id:'jadeboulder',r:1.18,turn:-1.7,sink:.055,stretch:.92}
+};
+
 // 一处地标的器物合成一张网格，镜头移开后由 Three.js 按各自包围球剔除。
 export function buildSites(group,land,placed){
  const {ground,features,fords}=land;
@@ -264,7 +273,12 @@ export function buildSites(group,land,placed){
   }else if(building){
    mesh.name=kind==='wood'?'伐木场':'采石厂';
    workshops.set(feature,{mesh,update:finish(geometry)});
-  }else if(kind==='wood'||kind==='stone')resources.set(feature,mesh);
+  }else if(deposits[kind]){
+   const {id,r,turn,sink,stretch=1}=deposits[kind];
+   const model={id,x,z,y:floor(0,0)-sink,r,stretch,angle:angle+turn,value:1,webOnly:true,cleared:false};
+   objects.push(model);
+   resources.set(feature,{mesh,model});
+  }
  }
  for(const feature of features)site(feature);
  for(const ford of fords)site({...ford,kind:'ford'});
@@ -277,17 +291,31 @@ export function buildSites(group,land,placed){
   const added=buildHamlets({seed:land.seed,sites:{},cells:[],neighbors:[]},lots.slice(first),true);
   annexes.add(...added.annexes.children);
  };
+ // 在场景重新挑选实例前移除已动工的资源。镜头静止时也要刷新，避免工棚压住旧料堆。
+ const occupied=new Set();
+ function sync(facilities,view){
+  occupied.clear();
+  for(const job of facilities)if(job.progress>0)occupied.add(job.site);
+  let changed=false;
+  for(const [feature,{model}] of resources){
+   const hidden=view.w>24||occupied.has(feature);
+   if(hidden===model.cleared)continue;
+   model.cleared=hidden;
+   model.modelReady=false;
+   changed=true;
+  }
+  return changed;
+ }
  function update(time=0,facilities=[],houses=[]){
   for(let i=0;i<lots.length;i++)annexes.children[i].visible=!lots[i].modelReady;
+  for(const {mesh,model} of resources.values())mesh.visible=!model.modelReady;
   // 首次动工才分配网格，取消施工时立即复原资源。原物和设施互斥显示。
-  for(const [feature,{mesh}] of workshops){
-   mesh.visible=false;resources.get(feature).visible=true;
-  }
+  for(const {mesh} of workshops.values())mesh.visible=false;
   for(const {site:feature,progress} of facilities){
    if(!(progress>0)||!resources.has(feature))continue;
    if(!workshops.has(feature))site(feature,'workshop');
    const {mesh,update}=workshops.get(feature);
-   resources.get(feature).visible=false;mesh.visible=true;
+   resources.get(feature).mesh.visible=false;mesh.visible=true;
    mesh.material=placed?.get(feature)?.modelReady?yard:mat;
    update(time,progress);
   }
@@ -305,5 +333,5 @@ export function buildSites(group,land,placed){
    mesh.removeFromParent();mesh.geometry.dispose();cottages.delete(plot);
   }
  }
- return Object.assign(update,{addOutpost});
+ return Object.assign(update,{addOutpost,sync});
 }

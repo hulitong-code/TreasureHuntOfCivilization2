@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {peopleScale} from './homeland-scale.js';
 import {crosses} from './homeland-lots.js';
 import {houseRadius} from './homeland-march.js';
 import {onPlot} from './homeland-meadow.js';
@@ -157,7 +158,7 @@ function outpostPlaces(group,land,site){
  return spots;
 }
 
-function createFigures(group,land,name,capacity,scaleFactor){
+function createFigures(group,land,name,capacity){
  const crowd=new T.Group();
  crowd.name=name;crowd.visible=false;group.add(crowd);
  const {men,women,leg,basket,batches}=figures(crowd,capacity);
@@ -178,7 +179,7 @@ function createFigures(group,land,name,capacity,scaleFactor){
   const stride=(p.moving ? .43 : .284*speed)*sin(time*9.1+phase);
   const work=convoy?0:(1-speed)*(.5+.5*sin(2.46*cycle));
   const yaw=convoy?p.yaw:walking?1.54*Math.tanh(5*cos(cycle)):p.yaw+.15*sin(cycle);
-  const scale=scaleFactor*((woman?.43:.453)+.017*cos(i*4));
+  const scale=peopleScale*((woman?.414:.43)+.009*cos(i*4));
   const tone=tones[(i>>1)%tones.length];
   if(closeUp.draw(view,{x,z,yaw,woman,tone,height:scale*1.054,phase:time*9.1+phase,
    gait:p.moving?1:.66*speed,lean:.045*sin(cycle)+work}))return;
@@ -214,7 +215,7 @@ function createFigures(group,land,name,capacity,scaleFactor){
 }
 
 function createCrowd(group,land,name,capacity,scaleFactor){
- const {clear,draw,finish}=createFigures(group,land,name+' · 村中百姓',capacity,scaleFactor);
+ const {clear,draw,finish}=createFigures(group,land,name+' · 村中百姓',capacity);
  // 男女分别编号。每次训练只移除该性别最后一人，不挪动其他人的位置。
  const occupied=new Array(capacity*2);
  const reserved=new Map();
@@ -301,7 +302,7 @@ export function createConvoys(group,land){
    let {men,women}=u.passengers;
    for(let i=0;i<places.length;i++){
     const index=Math.floor(total/capacity);
-    batches[index]??=createFigures(group,land,'开拓者 · 随行平民',capacity,1.03);
+    batches[index]??=createFigures(group,land,'开拓者 · 随行平民',capacity);
     const woman=!men||!!women&&i%2===1;
     if(woman)women--;else men--;
     batches[index].draw(i,woman,places[i],state.time,view);

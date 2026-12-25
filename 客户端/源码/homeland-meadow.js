@@ -31,6 +31,12 @@ export function riverbank(land,key,grass,stones){
    // 苔草有一根叶尖低于根丛，根丛主体约在模型底部以上 18% 处。
    p.y=y-r*(tall?.085:.21);
   }
+  // 以岸段成丛换种，不增加采样点。靠近泊舟处留出原有苇草和湿石。
+  if(!rock&&Math.hypot(x,z)>2.8){
+   const wet=Math.sin(.72*x-.65*z)+.54*Math.sin(1.7*z+.36*x);
+   if(tall&&wet<-.12){p.variant='goldrush';p.r*=.8;p.y=y-.065*p.r}
+   if(!tall&&wet>.54){p.variant='riveriris';p.r*=1.08;p.y=y-.07*p.r}
+  }
   props.push(p);
  }
  // 泊舟两侧各有一段稀疏岸景，给正对奠基者的岸口留出空地。始终跟着本局实际河湾走向。
@@ -71,7 +77,11 @@ export function meadow(land,key,grass,trees){
   const id=choice<(woody?.51:.13)?'vitex':choice<(woody?.68:.42)?'wildaster':'foxtail';
   const r=id==='vitex'?rng(.28,.53):id==='wildaster'?rng(.135,.25):rng(.14,.28);
   if(Math.abs(land.ground(x+r*.36,z)-land.ground(x-r*.36,z))>r*.44)continue;
-  props.push({id,x,z,r,y:y-r*.075,angle:rng()*Math.PI*2,value:rng(.82,1.16)});
+  const plant={id,x,z,r,y:y-r*.075,angle:rng()*Math.PI*2,value:rng(.82,1.16)};
+  if(woody&&choice<.29){
+   plant.variant='shadefern';plant.r=r*.53;plant.y=y-plant.r*.06;
+  }
+  props.push(plant);
   for(let i=0;i<3;i++){
    const a=rng()*Math.PI*2,d=rng(.12,.35);
    extra.push({x:x+d*Math.cos(a),z:z+d*Math.sin(a),r:rng(.075,.145)});

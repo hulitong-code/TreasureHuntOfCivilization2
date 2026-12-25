@@ -11,6 +11,45 @@ const features=[
 const land={seed:'夯土',features,fords:[],ground:(x,z)=>.23+.016*Math.cos(x+z)};
 const jobs=features.map((site,origin)=>({site,origin,progress:1}));
 
+test('五种资源各有近景模型，远景和未加载时回退，开工及完工不再显示料堆',()=>{
+ const group=new Group(),all=[...features,
+  {x:3,z:-4,kind:'clay',name:'黏土'},{x:0,z:1,kind:'copper',name:'铜矿'},
+  {x:-2,z:3,kind:'jade',name:'玉石'}];
+ const ids=['logpile','quarrystone','ochrebank','malachite','jadeboulder'];
+ const view={w:16},update=buildSites(group,{...land,features:all});
+ const objects=group.userData.objects.filter(p=>ids.includes(p.id));
+ const original=all.map(p=>group.getObjectByName(p.name));
+ assert.deepEqual(objects.map(p=>p.id),ids);
+ for(const [i,p] of objects.entries()){
+  assert.deepEqual([p.x,p.z],[all[i].x,all[i].z]);
+  const sink=land.ground(p.x,p.z)-p.y;
+  assert.ok(p.webOnly&&p.r>1&&p.r<1.5&&sink>0&&sink<.1&&Number.isFinite(p.angle));
+ }
+ update.sync([],view);update();
+ assert.ok(original.every(m=>m.visible));
+ // 只成功载入其中四项，玉石的程序化网格仍需显示。
+ for(const p of objects.slice(0,4))p.modelReady=true;
+ update();
+ assert.deepEqual(original.map(m=>m.visible),[false,false,false,false,true]);
+ assert.equal(update.sync([],{w:35}),true);update();
+ assert.ok(objects.every(p=>p.cleared)&&original.every(m=>m.visible));
+ assert.equal(update.sync([],view),true);
+ for(const p of objects)p.modelReady=true;
+ const sites=[{...jobs[0],progress:0},{...jobs[1],progress:.1}];
+ assert.equal(update.sync(sites,view),true);update(1,sites);
+ assert.deepEqual(objects.map(p=>p.cleared),[false,true,false,false,false]);
+ assert.ok(group.getObjectByName('采石厂').visible);
+ assert.ok(original.every(m=>!m.visible));
+ assert.equal(update.sync(jobs,view),true);update(2,jobs);
+ assert.deepEqual(objects.map(p=>p.cleared),[true,true,false,false,false]);
+ assert.ok(original.every(m=>!m.visible));
+ assert.equal(update.sync(jobs,view),false,'施工状态相同不刷新模型集合');
+ assert.equal(update.sync([],view),true);update();
+ assert.ok(objects.every(p=>!p.cleared));
+ assert.deepEqual(original.map(m=>m.visible),[true,true,false,false,false]);
+ assert.ok(!group.getObjectByName('采石厂').visible&&!group.getObjectByName('伐木场').visible);
+});
+
 for(const [index,name] of ['伐木场','采石厂'].entries()){
  test(name+'逐步营造、完工活动，前场保留工人站位，撤除时还原地标',()=>{
   const group=new Group(),update=buildSites(group,land);

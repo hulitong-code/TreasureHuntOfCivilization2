@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createChart} from '../源码/homeland-chart.js';
+import {createExploration} from '../源码/exploration.js';
 
 // 记录 Canvas 接到的裁切、标记与雾层擦除指令，不依赖浏览器或额外的图形库。
 function canvas(){
@@ -11,7 +12,10 @@ function canvas(){
  const ctx={canvas:el,images:[],dots:[],frames:[],cleared:[],labels:[],
   createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4)}),
   putImageData(){},fillRect(){},save(){},restore(){},moveTo(){},lineTo(){},stroke(){},setLineDash(){},
-  drawImage(...args){this.images.push(args)},
+  drawImage(...args){
+   if(this.globalCompositeOperation==='source-over')this.cleared=[];
+   this.images.push(args);
+  },
   strokeRect(...args){this.frames.push(args)},
   beginPath(){this.circle=null},
   arc(x,y,r){this.circle={x,y,r}},
@@ -35,7 +39,7 @@ function fixture(){
  const state={founded:true,roads:[],facilities:[],outposts:[],houses:[],units:[]};
  const view={x:0,z:0,w:8,h:4};
  const camp={view,place(x,z){Object.assign(view,{x,z})},screen:p=>({x:80+p.x,y:40+p.z,scale:1})};
- const land={bounds:{minX:-80,maxX:80,minZ:-40,maxZ:40},biome:()=> 'plain',ground:()=>.2,
+ const land={seed:'苇湾',bounds:{minX:-80,maxX:80,minZ:-40,maxZ:40},biome:()=> 'plain',ground:()=>.2,
   hub:{x:0,z:0},fords:[],features:[
    {x:2,z:1,kind:'grain',name:'谷物'},{x:-3,z:1,kind:'tribe',name:'山部',r:2}
   ]};
@@ -132,4 +136,58 @@ test('近景、全图和临时关雾共用探索记录，未知地标及标签�
  assert.equal(draw(),2);
  assert.equal(chart.known(tribe),true);
  assert.equal(chart.explored(tribe),true);
+});
+
+test('恢复探索时重放两张图的足迹，原地扩视、停留和换队不揭开中间的迷雾',()=>{
+ const {chart,land,view,state,draw}=fixture(),[grain,tribe]=land.features;
+ land.founder={x:35,z:0};land.hub={x:34,z:1};land.homes=[];land.trail=[];
+ Object.assign(view,{depth:.77,rise:.64,revision:0});
+ const main=canvas(),ctx=main.getContext(),stamps=[];
+ ctx.clearRect=()=>{};
+ const prev=globalThis.document;
+ let fog;
+ try{
+  globalThis.document={createElement(){
+   const sheet=canvas(),ink=sheet.getContext();
+   ink.translate=(x,y)=>{ink.center=[x,y]};
+   ink.scale=(x,y)=>{ink.radius=[x,y]};
+   ink.createRadialGradient=()=>({addColorStop(){}});
+   ink.fillRect=()=>{if(ink.globalCompositeOperation==='destination-out')stamps.push([...ink.center,...ink.radius])};
+   return sheet;
+  }};
+  fog=createExploration(main,{view},land,chart);
+ }finally{
+  if(prev)globalThis.document=prev;
+  else delete globalThis.document;
+ }
+ const scout={x:2,z:1,id:1},other={x:-32,z:-4,id:6};
+ state.units=[scout,other];state.moved=0;
+ fog.update(state,true);
+ assert.ok(chart.known(grain)&&!chart.known(tribe));
+ assert.equal(chart.explored({x:-18,z:0}),false);
+ scout.x=9.214;
+ fog.update(state,false);draw(false);
+ chart.setLocal(false);
+ const saved=JSON.parse(JSON.stringify(chart.snapshot())),prior=stamps.slice();
+ assert.ok(chart.explored({x:7,z:1}));
+ scout.x=-45;fog.update(state,true);
+ assert.ok(chart.known(tribe));
+ stamps.length=0;
+ chart.restore(saved);scout.x=9.214;fog.update(state,true);
+ assert.equal(chart.isLocal,false);
+ assert.deepEqual(stamps,prior);
+ assert.deepEqual(chart.snapshot(),saved);
+ assert.ok(chart.known(grain)&&!chart.known(tribe));
+ assert.ok(chart.explored({x:7,z:1})&&chart.explored(other));
+ assert.ok(!chart.explored(tribe)&&!chart.explored({x:-18,z:1}));
+});
+
+test('换地图或探索记录损坏时拒绝读档，不改动原探索范围',()=>{
+ const {chart,land}=fixture();
+ chart.reveal(land.features[0],2);
+ const saved=chart.snapshot();
+ for(const broken of [{seed:'异地'},{local:'no'},{path:'X'},{path:'AAAA'},{path:'////'},{path:'AAAAAAAA'}]){
+  assert.throws(()=>chart.restore({...saved,...broken}),/探索记录/);
+  assert.deepEqual(chart.snapshot(),saved);
+ }
 });

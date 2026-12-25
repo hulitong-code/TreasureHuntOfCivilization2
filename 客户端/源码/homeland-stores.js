@@ -88,5 +88,5 @@ export function createStores(){
   ledger.rites=n+s.moved;
   ledger.influence=adults+children+5*n+Number(s.trail===1);
  }
- return {stores,collect,update,depletion};
+ return {stores,partial,collect,update,depletion};
 }

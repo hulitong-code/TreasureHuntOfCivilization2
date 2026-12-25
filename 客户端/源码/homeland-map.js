@@ -17,6 +17,7 @@ import {buildCountryside} from './homeland-landscape.js';
 import {createRoads} from './homeland-roads.js';
 import {createDetails} from './homeland-details.js';
 import {buildSites} from './homeland-sites.js';
+import {cradlePortrait} from './homeland-swaddle.js';
 import {createChildren} from './homeland-children.js';
 
 const {sin,cos}=Math, smooth=T.MathUtils.smoothstep;
@@ -84,7 +85,7 @@ function buildRegion(scene,land,wet,nature){
    }
    country.update(view);roads(state.roads);
    // 田地和水渠可能伸出所属村庄的可见范围，统一跟着实际地块更新。
-   farm.update(state);
+   farm.update(state,view);
    if(clearMeadow(patches,state))nature.invalidate();
    animateFelling(patches,state.felled,state.time,nature);
    const {x,z,w,h}=view;
@@ -102,6 +103,7 @@ function buildRegion(scene,land,wet,nature){
     outpost.hamlet(state);
     outpost.crowd(town.population,state.time,occupied,state,view);
    }
+   if(sites.sync(state.facilities,view))nature.invalidate();
    if(details.update(state))nature.invalidate();
    nature.update(patches,x,z,w,h,state.time,config.aniso);
    sites(state.time,state.facilities,state.houses);village(state,occupied,view);
@@ -131,6 +133,7 @@ export function createCamp(canvas,land){
  const scene=new T.Scene(),camera=new T.OrthographicCamera(-1,1,1,-1,.2,100);
  const lighting=valleyLight(renderer,scene),wet=createRiver(),mirror=riverMirror(wet,.016);
  camera.layers.enable(1);
+ const inspectInfant=cradlePortrait(renderer,scene,document.getElementById('camp-infant'));
  const nature=createScenery(scene);
  const ground=(x,z)=>land.ground(x,z);
  const actors=createActors(scene,ground,land.founder),residents=createResidents(scene,ground);
@@ -198,6 +201,7 @@ export function createCamp(canvas,land){
   actors.update(time,state.founded?null:state.party,selected==='chief',state.founded);
   residents.update(time,state.units,selected,view);
   wet.uniforms.sec.value=time;
+  inspectInfant(time);
   mirror.update(renderer,scene,camera,config.quality,region.patches);
   lighting.draw(camera,config.quality,time);
  }

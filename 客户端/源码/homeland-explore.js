@@ -146,5 +146,37 @@ export function createAutoExplore(land,state,chart,march,inform=()=>{}){
    if(error){stop(unit);inform('勘河人 · '+error,3)}
   }
  }
- return {start,stop,active,tick};
+ const point=p=>p?{x:p.x,z:p.z}:null;
+ function snapshot(){
+  return Array.from(plans,([unit,plan])=>({
+   key:unit.key,from:point(plan.from),heading:point(plan.heading),
+   visited:[...plan.visited],misses:plan.misses,retryAt:plan.retryAt??0,
+   goal:point(plan.goal),tip:plan.goal?point(plan.tip):null
+  }));
+ }
+ function restore(data){
+  if(!Array.isArray(data)||data.length>state.units.length)throw Error('自动探路记录无效');
+  const scouts=new Map(state.units.filter(u=>u.id===1).map(u=>[u.key,u]));
+  const pending=new Map();
+  const valid=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.z);
+  for(const row of data){
+   const u=scouts.get(row?.key);
+   if(!u||pending.has(u)||!valid(row.from)||!inside(row.from)||!valid(row.heading)||
+      !Number.isInteger(row.misses)||row.misses<0||row.misses>=4||!Number.isFinite(row.retryAt)||
+      !Array.isArray(row.visited)||row.visited.some(k=>typeof k!=='string'||!/^[-]?\d+,[-]?\d+$/.test(k))||
+      row.goal!==null&&(!valid(row.goal)||!inside(row.goal)||!valid(row.tip)||!inside(row.tip)))
+    throw Error('自动探路记录无效');
+   // 有手动命令时由行军系统接管，恢复探路本身不重发指令、不揭开目标处的雾。
+   if(u.job||u.target&&(!row.goal||distance(row.goal,u.target)>.001))continue;
+   const plan={from:point(row.from),heading:point(row.heading),goal:point(row.goal),tip:point(row.tip),
+    visited:new Set(row.visited),misses:row.misses,retryAt:row.retryAt};
+   // 尚在分帧搜索时，从已知区域重建迭代器。已经尝试的落点仍在 visited 中。
+   if(!plan.goal)plan.search=frontier(u,plan);
+   pending.set(u,plan);
+  }
+  plans.clear();
+  for(const unit of scouts.values())unit.autoExplore=pending.has(unit);
+  for(const [u,plan] of pending)plans.set(u,plan);
+ }
+ return {start,stop,active,tick,snapshot,restore};
 }

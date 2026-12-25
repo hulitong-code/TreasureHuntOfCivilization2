@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {peopleScale} from './homeland-scale.js';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {figures} from './homeland-villagers.js';
 
@@ -42,7 +43,7 @@ export function createBuilders(parent){
  const fist=limbs('营建 · 握持',new T.SphereGeometry(.042,8,6),skin);
  const people=[0xffffff,0xffd5ac,0xe9eaff].map((tint,i)=>{
   const pivot=new T.Group(),color=new T.Color(tint);
-  pivot.scale.setScalar([.465,.449,.47][i]);
+  pivot.scale.setScalar([.44,.432,.435][i]*peopleScale);
   body.setColorAt(i,color);
   for(const j of [i*2,i*2+1])sleeve.setColorAt(j,color);
   group.add(pivot);return pivot;

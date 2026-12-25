@@ -125,6 +125,40 @@ test('封闭地块不会向水中发令，全图已知后结束探路且只通�
  assert.equal(reads(),n);assert.equal(notices.length,1);
 });
 
+test('读档按编号找回勘河人，保留原行军命令，不提前探明目标前方，也不抢手动命令',()=>{
+ const {auto,scouts:[u],state}=setup();
+ assert.equal(auto.start(u),'');
+ const saved=JSON.parse(JSON.stringify(auto.snapshot()));
+ const unit=structuredClone(u),newState={...state,units:[unit]};
+ const march=createLocalMarch(plain(),()=>.2);
+ const seen=[];
+ const loaded=createAutoExplore(plain(),newState,{explored:p=>seen.push(p)},march);
+ const {target,path,ap}=unit;
+ loaded.restore(saved);loaded.tick();
+ assert.ok(loaded.active(unit)&&unit.autoExplore&&!loaded.active(u));
+ assert.equal(unit.target,target);assert.equal(unit.path,path);assert.equal(unit.ap,ap);
+ assert.deepEqual(loaded.snapshot(),saved);assert.deepEqual(seen,[]);
+ assert.throws(()=>loaded.restore([{...saved[0],key:9001}]),/探路记录/);
+ assert.ok(loaded.active(unit));
+ assert.equal(march.send(unit,4,0,newState),'');
+ loaded.restore(saved);
+ assert.ok(!loaded.active(unit)&&!unit.autoExplore);
+ assert.equal(unit.target.x,4);
+});
+
+test('勘河人尚在找迷雾边界时可以保存，恢复后从已知区域继续寻找下一段',()=>{
+ const land=plain((x,z)=>Math.abs(x)>1||Math.abs(z-3.2)<1);
+ const {auto,step,scouts:[u],reads,visible}=setup(land,p=>p.x<=4);
+ u.x=-7;
+ assert.equal(auto.start(u),'');assert.equal(u.target,null);
+ const saved=JSON.parse(JSON.stringify(auto.snapshot())),before=reads();
+ auto.stop(u);auto.restore(saved);
+ assert.equal(reads(),before);
+ assert.ok(u.autoExplore&&auto.active(u));
+ for(let i=0;i<30&&!u.target;i++)step();
+ assert.ok(u.target&&u.target.x>2&&visible(u.target));
+});
+
 test('勘河人预先排除路肩擦过山脊或穿过插值尖峰的短段，不触发全图绕行',()=>{
  const cliff=generateHomeland('渭水'),ledge=point(-99.72898813278952,-38.84742415848053);
  assert.ok(cliff.passable(ledge.x+2.6*80/84,ledge.z));

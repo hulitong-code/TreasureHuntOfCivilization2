@@ -68,5 +68,5 @@ export function createFamilies(state,towns,seed){
    }
   }
  }
- return {family,events,advance};
+ return {family,events,advance,progress,restoreProgress:(house,seconds)=>elapsed.set(house,seconds)};
 }

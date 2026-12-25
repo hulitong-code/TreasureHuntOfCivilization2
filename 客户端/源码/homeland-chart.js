@@ -1,6 +1,7 @@
 import {ridgeTitles} from './homeland-ridges.js';
 import {paintMist} from './exploration.js';
 import {paintRidges} from './homeland-atlas-relief.js';
+import {createSurvey} from './homeland-survey.js';
 
 // 小地图只显示真实探明的地点。隐藏迷雾可以临时看全图，不改变记录。
 const hues={plain:[188,172,114],forest:[87,109,69],marsh:[114,152,135],hill:[168,130,82],
@@ -60,19 +61,25 @@ export function createChart(canvas,land,camp){
  const map=layer(),fog=layer(true);
  const col=x=>(x-minX)*fog.canvas.width/worldW,row=z=>(z-minZ)*fog.canvas.height/worldH;
  paintLand(map,land);
- paintMist(fog,fog.canvas.width,fog.canvas.height);
- fog.fillStyle='#10272677';fog.fillRect(0,0,fog.canvas.width,fog.canvas.height);
- fog.globalCompositeOperation='destination-out';
  let ring=null;
- function reveal(p,r){
+ const survey=createSurvey(land.bounds);
+ function reset(){
+  ring=null;discovered.clear();
+  fog.globalCompositeOperation='source-over';
+  paintMist(fog,fog.canvas.width,fog.canvas.height);
+  fog.fillStyle='#10272677';fog.fillRect(0,0,fog.canvas.width,fog.canvas.height);
+  fog.globalCompositeOperation='destination-out';
+ }
+ function uncover(p,r){
   // 只有边界附近的迷雾变化时才需要重新采样，平移与缩放只改变投影。
   if(ring&&Math.abs(Math.hypot(p.x-ring.site.x,p.z-ring.site.z)-ring.r)<=r+1)ring=null;
   fog.beginPath();
   fog.arc(col(p.x),row(p.z),r*fog.canvas.width/worldW*.82,0,Math.PI*2);fog.fill();
   for(const site of locations){
-   if(!discovered.has(site)&&Math.hypot(site.x-p.x,site.z-p.z)<r*.86)discovered.add(site);
+   if(Math.abs(site.x-p.x)<r&&!discovered.has(site)&&Math.hypot(site.x-p.x,site.z-p.z)<r*.86)discovered.add(site);
   }
  }
+ survey.attach(reset,uncover);
 
  let local=true,drag=null,shown=null;
  function region(){
@@ -265,5 +272,14 @@ export function createChart(canvas,land,camp){
   return p.x>=minX&&p.x<maxX&&p.z>=minZ&&p.z<maxZ&&
    fog.getImageData(Math.floor(col(p.x)),Math.floor(row(p.z)),1,1).data[3]<128;
  }
- return {draw,reveal,known:p=>discovered.has(p),explored,setLocal,get isLocal(){return local}};
+ function snapshot(){
+  return {seed:land.seed,local,path:survey.snapshot()};
+ }
+ function restore(data){
+  if(!data||data.seed!==land.seed||typeof data.local!=='boolean')throw Error('探索记录与当前河谷不匹配');
+  survey.restore(data.path);
+  setLocal(data.local);
+ }
+ return {draw,reveal:survey.reveal,attachFog:survey.attach,snapshot,restore,
+  known:p=>discovered.has(p),explored,setLocal,get isLocal(){return local}};
 }

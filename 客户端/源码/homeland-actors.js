@@ -3,6 +3,7 @@ import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {readModel} from './assets.js';
 import {buildCompany} from './companies.js';
+import {adultHeight,fitCompany} from './homeland-scale.js';
 
 // 部件烘到同一份顶点色网格，模型下载期间也能立即选中河畔的人物。
 function sculpture(draw){
@@ -74,7 +75,7 @@ function pack(){
 
 // 给足底一层顺着河岸坡度渐隐的接触阴影。
 function contactShadow(ground,{x,z}){
-  const geometry=new T.CircleGeometry(1,24).rotateX(-Math.PI/2).scale(.29,1,.175);
+  const geometry=new T.CircleGeometry(1,24).rotateX(-Math.PI/2).scale(.105,1,.065);
   const p=geometry.attributes.position,y=ground(x,z);
   const color=new T.BufferAttribute(new Float32Array(p.count*4),4);
   for(let i=0;i<p.count;i++){
@@ -111,9 +112,10 @@ export function createActors(scene,ground,founder){
   chief.name='奠基者';
   chief.position.set(founder.x,ground(founder.x,founder.z),founder.z);
   body.add(fallback);
+  body.scale.setScalar(.33/1.1);
   let shadow=contactShadow(ground,founder);
   chief.add(body,shadow);
-  const crew=buildCompany(4,0xa63a20);
+  const crew=fitCompany(buildCompany(4,0xa63a20),adultHeight*1.03);
   crew.visible=false;
   scene.add(chief,crew);
   let disposed=false;
@@ -146,7 +148,7 @@ export function createActors(scene,ground,founder){
     if(disposed)return;
     chief.visible=!founded;
     body.rotation.y=.26+.032*Math.sin(.77*time)-(selected ? .16 : 0);
-    body.scale.y=1+Math.sin(time*2.21)*.005;
+    body.scale.y=body.scale.x*(1+Math.sin(time*2.21)*.005);
     crew.visible=!!party;
     if(!party)return;
     const {x,z,yaw,moving,kind,phase}=party;
@@ -154,8 +156,6 @@ export function createActors(scene,ground,founder){
     crew.position.set(x,ground(x,z),z);
     crew.rotation.y=yaw;
     crew.userData.walk(time,moving,18,ground,false);
-    // 远景替身身高 .44，近景身高 .58。切换前统一到相近的视觉尺寸。
-    crew.scale.setScalar(detail?.visible ? 1 : 1.25);
     // 复用工匠的步态，步态每帧重置胸骨姿势，劳动只叠加上身俯仰。
     if(detail?.visible){
       for(const [i,figure] of detail.children.entries()){

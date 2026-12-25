@@ -22,6 +22,7 @@ function placeProp(props,ground,random){
   // 复用已有朝向样本选择树种和山岩，不插入随机调用，不增减树位或改变伐木判定。
   const variety=(angle*7.19)%1;
   if(id==='oak'&&variety<.68)p.variant=variety<.18?'wildpear':'hackberry';
+  if(id==='willow'&&variety<.45)p.variant='willowbank';
   if(id==='pine'&&variety<.57)p.variant='mountainpine';
   if(id==='cliff'&&variety<.61)p.variant='limestone';
   if(id==='outcrop'&&variety<.67)p.variant='sandbank';

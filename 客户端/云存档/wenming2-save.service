@@ -1,0 +1,31 @@
+[Unit]
+Description=Wenming 2 cloud saves
+After=network.target cup-platform.service
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/wenming2-save
+ExecStart=/usr/bin/python3 -I -B /opt/wenming2-save/server.py
+Restart=on-failure
+RestartSec=3
+DynamicUser=yes
+StateDirectory=wenming2-save
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+ProtectKernelModules=yes
+RestrictAddressFamilies=AF_INET AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost
+CapabilityBoundingSet=
+TasksMax=20
+MemoryMax=768M
+
+[Install]
+WantedBy=multi-user.target

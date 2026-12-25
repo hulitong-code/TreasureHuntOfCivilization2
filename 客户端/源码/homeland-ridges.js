@@ -50,7 +50,10 @@ export function crestRocks(land,x0,z0){
   const flank=!earth&&side<.4;
   const id=flank?(cliff?'wananridge':'songwall'):kind;
   const stretch=(earth?1.1:cliff?1:.93)*rnd(.8,1.18)*(flank?.83:.8+.36*side);
-  rocks.push({id,webOnly:true,x,z,y:low-r*.065,angle,r,stretch,
+  // 主峰南坡可见浅色石英岩层，半埋在原有山脊内，不改变碰撞高度和通行隘口。
+  const bright=cliff&&!flank&&side>.79&&Math.cos(.62*x-.34*z)>.05;
+  rocks.push({id,variant:bright?'sunrock':undefined,webOnly:true,x,z,y:low-r*(bright?.16:.065),
+   angle,r,stretch:bright?stretch*.83:stretch,
    breadth:earth?.92:.64+.36*abs(sin(7.73*x-5.14*z)),value:rnd(.89,1.16)});
  }
  return rocks;

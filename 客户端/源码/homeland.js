@@ -1,3 +1,5 @@
+import {bindArchive} from './homeland-archive.js';
+import {growingCrops,restoreCrops} from './homeland-crops.js';
 import {dispatchFacility} from './homeland-dispatch.js';
 import {bindTownPanel} from './homeland-town-panel.js';
 import {facilities,facilityPanel,bindDeposits} from './homeland-deposits.js';
@@ -38,6 +40,7 @@ const text=(el,value)=>{if(el.textContent!==value)el.textContent=value};
 function newSeed(){
  return crypto.getRandomValues(new Uint32Array(1))[0].toString(36).toUpperCase().padStart(7,'0');
 }
+const archive=document.getElementById('delivery')?bindArchive():null;
 function play(root){
  root.innerHTML=`
   <canvas id="camp-map" aria-label="伊洛河谷，苇湾坐落在河畔平原"></canvas>
@@ -165,7 +168,7 @@ function play(root){
  const $=id=>root.querySelector('#'+id);
  const updateBar=bindResourceBar(root);
  const initial=new URLSearchParams(location.search).get('seed')?.trim().slice(0,32);
- let valley=generateHomeland(initial||newSeed());
+ let valley=generateHomeland(archive?.pending?.seed||initial||newSeed());
  const canvas=$('camp-map'),camp=createCamp(canvas,valley);
  const register=bindRegister(root,camp);
  const settlement=bindTownPanel(root,{
@@ -320,7 +323,7 @@ function play(root){
     button.setAttribute('aria-label','选中'+game.town(u.origin).name+title);
     buttons.set(key,button);root.append(button);
    }
-   const p=camp.screen(u),r=Math.max(11,p.scale*.327),color=tones[id];
+   const p=camp.screen(u),r=Math.max(11,p.scale*.21),color=tones[id];
    position(button,p);button.setAttribute('aria-pressed',String(key===selected));
    if(u.target){
     routes.beginPath();routes.moveTo(p.x,p.y);
@@ -535,7 +538,7 @@ function play(root){
   text(reset,resetUntil>s.time?'确认重开':'重开');
   crew.hidden=!job||s.founded;
   if(!crew.hidden){
-   position(crew,camp.screen(s.party,.83));
+   position(crew,camp.screen(s.party,.44));
    text(crew,job.kind==='move'&&job.phase==='work'?'护送第'+pieces[job.index]+'户':'劳作队');
   }
   fog.update(s,shrouded);
@@ -747,11 +750,33 @@ function play(root){
  $('camp-in').onclick=()=>camp.zoom(1.25);
  $('camp-out').onclick=()=>camp.zoom(.8);
  mist.onclick=()=>{shrouded=!shrouded;hud()};
- function restart(seed){
+ function snapshot(){
+  const {x,z,zoom}=camp.view;
+  return {version:1,seed:valley.seed,game:game.snapshot(),chart:chart.snapshot(),auto:explore.snapshot(),
+   seedlings:growingCrops(game.state),shrouded,origin,camera:{x,z,zoom}};
+ }
+ // 恢复时不前推离线时间。工地、单位和迷雾都重新关联到同一种子的新实例。
+ let used=false;
+ function begin(save){
+  if(used)restart(save?.seed||newSeed(),true);
+  used=true;
+  if(!save)return;
+  chart.restore(save.chart);
+  game.restore(save.game,local);
+  restoreCrops(game.state,save.seedlings);
+  explore.restore(save.auto);
+  origin=save.origin>=0&&save.origin<=game.state.outposts.length?save.origin:0;
+  shrouded=save.shrouded;setChart(chart.isLocal);
+  camp.zoom(save.camera.zoom/camp.view.zoom);
+  camp.place(save.camera.x,save.camera.z);
+  hud();
+ }
+ function restart(seed,entering=false){
   resetUntil=0;resetDrag();
   let next;
   try{next=generateHomeland(seed)}
   catch(error){inform(error.message);return}
+  if(!entering)archive?.reset();
   deposits.dispose();paving.close();homes.close();water.close();register.close();
   camp.reset(next);valley=next;
   ({local,chart,fog,game,deposits,paving,homes,water,explore,directory}=setup());
@@ -949,21 +974,31 @@ function play(root){
   camp.draw(game.state,selected);
  }
  return {
+  begin,snapshot,
   start(settings,loading){
    config=settings;active=true;suspended=!!loading;resize();schedule();
    if(loading)return prepare(loading);
-   if(new URLSearchParams(location.search).get('view')==='atlas')atlas.open(true);
+   if(!archive?.pending&&new URLSearchParams(location.search).get('view')==='atlas')atlas.open(true);
   },
-  suspend(flag){suspended=flag;schedule()},
-  leave(){active=false;resetUntil=0;schedule();camp.release()},
+  suspend(flag){suspended=flag;if(!flag)archive?.activate();schedule()},
+  leave(){archive?.leave();active=false;resetUntil=0;schedule();camp.release()},
   configure(settings){config=settings;resize()}
  };
 }
 
 let session;
 window.startHomeland=(settings,loading)=>{
- session??=play(document.getElementById('homeland'));
- return session.start(settings,loading);
+ try{
+  session??=play(document.getElementById('homeland'));
+  const result=session.start(settings,loading);
+  session.begin(archive?.pending);
+  archive?.start(session.snapshot,!!loading);
+  return result;
+ }catch(error){
+  session?.leave();
+  if(archive?.pending)archive.failure();
+  throw error;
+ }
 };
 window.suspendHomeland=flag=>session?.suspend(flag);
 window.leaveHomeland=()=>session?.leave();

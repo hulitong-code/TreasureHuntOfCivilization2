@@ -1,7 +1,9 @@
+import {wicker,babyBatch} from './homeland-swaddle.js';
 import * as T from 'three';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {ageSeconds,adultAge} from './homeland-family.js';
 import {civilianModels} from './homeland-civilian-models.js';
+import {peopleScale} from './homeland-scale.js';
 
 const {sin,cos,abs}=Math,limit=96;
 const skin=0xd18d5d,hair=0x2b211d,flax=0xf6d89a,bark=0x603821,reed=0xbc803c;
@@ -32,20 +34,17 @@ function models(group){
   group.add(mesh);
   return mesh;
  }
- // 柳条编成椭圆摇篮，外沿三圈篾条，襁褓贴着软垫。
- for(const side of [-1,1])oval(bark,side*.066,.016,0,.018,.016,.073);
- rod(reed,0,.048,0,.127,.096,.055,0,.61);
- for(let j=0;j<3;j++){
-  const r=.108+j*.011;
-  rod(j===1?flax:bark,0,.034+j*.019,0,r+.002,r,.007,0,.62);
- }
- oval(0xf6dca2,0,.071,0,.118,.02,.068);
- oval(0xbb5131,-.027,.098,0,.072,.036,.043);
- for(const x of [-.048,-.022])oval(flax,x,.099,0,.009,.037,.044,.19);
- oval(hair,.061,.11,-.007,.044,.043,.04);
- oval(skin,.058,.12,.007,.038,.036,.038);
- for(const s of [-1,1])oval(hair,.058+.015*s,.146,.029,.005,.004,.005);
+ wicker(part);
  const cradle=batch('摇篮');
+ // 网络载入和远景也保留襁褓的衣领、布带及黑发轮廓。
+ oval(0x993925,.028,.09,0,.069,.042,.046);
+ oval(0xe5ab61,.026,.09,0,.009,.043,.048,-.08);
+ oval(flax,-.018,.104,0,.024,.039,.046,-.36);
+ oval(hair,-.062,.112,-.004,.036,.033,.036);
+ oval(skin,-.056,.123,.004,.032,.029,.032);
+ for(const s of [-1,1])oval(hair,-.059,.149,.006+.012*s,.0016,.0017,.005);
+ const wrapped=batch('襁褓');
+ const baby=babyBatch(group,limit);
 
  function person(girl,teen){
   const cloth=girl?(teen?0xa94933:0xd4733b):(teen?0x376368:0x498b93);
@@ -95,7 +94,7 @@ function models(group){
  oval(0xbc4422,0,0,0,.066,.066,.066);
  rod(flax,0,0,0,.067,.067,.022);
  const toy=batch('布球');
- return {cradle,young,youth,arm,leg,toy};
+ return {cradle,baby,wrapped,young,youth,arm,leg,toy};
 }
 
 // 镜头从南侧俯视，优先选两侧山墙边，避免南面的树冠和门口队伍遮住摇篮。
@@ -144,13 +143,17 @@ export function createChildren(group,land){
   const ground=land.ground(x,z)+(p.dx===0?.025:.003);
   if(age<2){
    pivot.position.set(x,ground+.003,z);
-   pivot.scale.setScalar(.94+.06*age);
+   pivot.scale.setScalar(peopleScale*(.97+.06*age));
    pivot.rotation.set(.061*sin(cycle),-.37*p.dx,0);pivot.updateMatrix();
    cradle.setMatrixAt(cradle.count++,pivot.matrix);
+   if(!figures.baby(view,pivot.matrix)){
+    const wrap=figures.wrapped;
+    wrap.setMatrixAt(wrap.count++,pivot.matrix);
+   }
    return;
   }
   const teen=age>=12,body=(teen?youth:young)[child.sex];
-  const scale=.192+.239*(age-2)/(adultAge-2);
+  const scale=peopleScale*(.192+.239*(age-2)/(adultAge-2));
   const yaw=-.7*p.dx+.32*cos(cycle);
   const t=(time*.87+.5+.5*sin(phase))%1,flight=4*t*(1-t);
   const tone=child.sex==='women'?(teen?0xde7054:0xffb184):(teen?0x92c5cc:0x9ddbdd);

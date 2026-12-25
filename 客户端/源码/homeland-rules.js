@@ -7,6 +7,7 @@ import {houseRadius,houseDoor} from './homeland-march.js';
 import {crosses,lotReason,constructionTrees} from './homeland-lots.js';
 import {createFamilies} from './homeland-family.js';
 import {createCultivation} from './homeland-cultivation.js';
+import {createSnapshot} from './homeland-snapshot.js';
 import {createIrrigation,roadConflict} from './homeland-irrigation.js';
 export {residents} from './homeland-towns.js';
 
@@ -71,8 +72,9 @@ export function createHomeland(land,known=()=>false,explored=()=>true) {
   const {fieldReason,watered,planCanal:canalPlan,canalReason}=createIrrigation(land,state,towns,explored);
   const families=createFamilies(state,towns,land.seed);
   const cost=kind=>orders[kind].cost-(kind==='move'&&has(0)?1:0);
-  const {cultivate,cultivateBatch,pendingFields,stopCultivation,workField,nextFieldEvent}=
-    createCultivation(state,towns,fieldReason);
+  const cultivation=createCultivation(state,towns,fieldReason);
+  const {cultivate,cultivateBatch,pendingFields,stopCultivation,workField,nextFieldEvent}=cultivation;
+  const {snapshot,restore}=createSnapshot(land,state,orders,plans,warehouse,families,cultivation);
 
   // 关雾和舆图只供预览。两种建场入口与最终派工都读取实际探索记录。
   const deposits=(land.features||[]).filter(p=>Object.hasOwn(facilities,p.kind));
@@ -370,7 +372,7 @@ export function createHomeland(land,known=()=>false,explored=()=>true) {
     return error;
   }
   const houseTrees=site=>constructionTrees(land,state,'house',site).length;
-  return {state,issue,tick,reason,cost,buildSites,depositHint,houseTrees,roadPlan,stopRoad:u=>stopLine(u,'road'),workingRoad:u=>plans.get(u)?.road,
+  return {state,snapshot,restore,issue,tick,reason,cost,buildSites,depositHint,houseTrees,roadPlan,stopRoad:u=>stopLine(u,'road'),workingRoad:u=>plans.get(u)?.road,
     stopCanal:u=>stopLine(u,'canal'),workingCanal:u=>plans.get(u)?.canal,
     fieldReason,watered,canalPlan,canalReason,cultivate,cultivateBatch,pendingFields,stopCultivation,...towns,settle,family:families.family};
 }

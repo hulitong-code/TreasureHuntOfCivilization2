@@ -10,6 +10,7 @@ export const registerPanel=`
   <div class="camp-book-head"><strong></strong><button id="camp-book-close" aria-label="合上户籍">×</button></div>
   <div class="camp-book-count"></div>
   <p class="camp-pair"></p><div class="camp-birth"><i></i></div>
+  <canvas id="camp-infant" aria-label="婴儿与柳编摇篮近景" width="628" height="404" hidden></canvas>
   <div id="camp-children-list"></div>
   <p class="camp-book-rule">每名成人每分钟耗粮 ${adultRation} 份，孩童只需 ${childRation} 份。缺粮暂停生育，补足后继续计时。每栋新建居民屋增加 5 个名额，可住一对成年平民。有空位时每 ${birthSeconds} 秒生育一人，男孩、女孩各 50%。每 ${ageSeconds} 秒长一岁，${adultAge} 岁成年后可出队。</p>
  </aside>`;
@@ -19,10 +20,11 @@ export function bindRegister(root,camp){
  const toggle=$('camp-family'),panel=$('camp-roster'),list=$('camp-children-list');
  const title=panel.querySelector('strong'),counts=panel.querySelector('.camp-book-count');
  const pair=panel.querySelector('.camp-pair'),progress=panel.querySelector('.camp-birth i');
- let town=null;
+ const infant=$('camp-infant');
+ let town=null,inspected=null;
  function open(value){
   panel.hidden=!value;toggle.setAttribute('aria-expanded',String(value));
-  if(!value){list.replaceChildren();town=null}
+  if(!value){list.replaceChildren();town=null;inspected=null;infant.hidden=true}
  }
  toggle.onclick=()=>open(panel.hidden);
  $('camp-book-close').onclick=()=>open(false);
@@ -43,6 +45,7 @@ export function bindRegister(root,camp){
   text(pair,'居民屋 '+houses.length+'　成家 '+pairs+' 对　'+next);
   progress.style.width=(Number.isFinite(remaining)?100*(1-remaining/birthSeconds):0)+'%';
   const time=game.state.time;
+  infant.hidden=!(inspected&&t.children.includes(inspected)&&childAge(inspected,time)<2);
   // 出生按时间入册。点击条目可在保持户籍打开的同时查看这名孩子的住所。
   while(list.firstChild&&list.firstChild.dataset.child!==String(t.children[0]?.id))list.firstChild.remove();
   for(const [i,c] of t.children.entries()){
@@ -52,6 +55,7 @@ export function bindRegister(root,camp){
     row.innerHTML='<b></b><span></span><small></small><i></i>';
     row.title='定位居民屋';
     row.onclick=()=>{
+     inspected=c;
      const site=c.house.site;
      camp.zoom(2.1/camp.view.zoom);camp.place(site.x,site.z+.36);
     };

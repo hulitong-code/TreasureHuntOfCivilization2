@@ -1,8 +1,9 @@
 import * as T from 'three';
 import {gravelMap} from './earth.js';
 import {courtyards} from './homesteads.js';
+import {crosses} from './homeland-lots.js';
 
-const {sin,cos,PI}=Math;
+const {sin,cos,abs,PI}=Math;
 const timber=0x754126,dark=0x482814,reed=0xe2b16b,red=0xac391e;
 const up=new T.Vector3(0,1,0);
 function meshData(positions,colors,uv){
@@ -166,6 +167,58 @@ function furnishings({ground},town,angle,harvest,crew,houses){
  return meshData(pos,colors);
 }
 
+// 井栏、织架与晒网架是院外陈设，不占用建筑名额。玩家选址和规划不受影响，
+// 已经派工的地块优先，释放地块后仍可沿用原实例。
+function appointments(region,land,town,angle){
+ const objects=region.userData.objects??=[],props=[];
+ function add(id,base,u,v,r,yaw){
+  const x=base.x+u,z=base.z+v;
+  const y=Math.min(...[-1,1].flatMap(i=>[-1,1].map(j=>land.ground(x+i*r*.24,z+j*r*.24))));
+  const item={id,x,z,y:y-.007,r,angle:yaw,value:1,webOnly:true};
+  objects.push(item);
+  return item;
+ }
+ function inside(id,u,v,r,turn){
+  return add(id,town.site,u*cos(angle)+v*sin(angle),v*cos(angle)-u*sin(angle),r,angle+turn);
+ }
+ const side=town.index!==0;
+ // 陶釜口沿约到成人腰际，转向院道的一面露出灶膛与柴火。
+ if(side)inside('hearth',-.425,.655,.236,1.49).stretch=.82;
+ else{
+  props.push(add('xiawell',land.homes[2],-.827,.34,.43,-1.04));
+  // 小院右侧沿岸留有三处村民站位，织架避开取水和通行的位置。
+  const east=land.homes[0],u=.786;
+  const v=[.34,.055,-.252].find(d=>[-2.23,-1.37,-.734].every(z=>
+   Math.hypot(Math.min(.49,land.west(z)-.445)-east.x-u,z-east.z-d)>.303));
+  props.push(add('weaverack',east,u,v??.34,.391,-1.284));
+  const bank=-2.775;
+  props.push(add('dryingrack',{x:land.west(bank)-.632,z:bank},0,0,.626,-1.178));
+ }
+ // 集市随本邑首栋民屋落成。模型未到位或离开近景，条纹布棚仍可作替身。
+ const stall=side?inside('awning',.467,-.722,.46,1.44):inside('awning',.994,.762,.539,1.358);
+ stall.stretch=.746;
+ stall.cleared=true;
+ let signature='';
+ function update(state,houses){
+  let changed=stall.cleared===houses;
+  stall.cleared=!houses;
+  if(side)return changed;
+  const {roads=[],canals=[],plots=[]}=state;
+  const stamp=[state.houses.length,roads.length,canals.length,plots.length].join('/');
+  if(stamp===signature)return changed;
+  signature=stamp;
+  for(const item of props){
+   const {x,z,r}=item,w=.44*r;
+   const hidden=state.houses.some(h=>h.site&&Math.hypot(h.site.x-x,h.site.z-z)<.75+w)||
+    plots.some(p=>abs(p.x-x)<p.w/2+w&&abs(p.z-z)<p.d/2+w)||
+    roads.some(p=>crosses(x,z,p.path,w+.19))||canals.some(p=>crosses(x,z,p.path,w+.12));
+   if(!!item.cleared!==hidden){item.cleared=hidden;changed=true}
+  }
+  return changed;
+ }
+ return {update,stall};
+}
+
 // 只在建成、迁居和本邑生产进度跨过里程碑时重建。离开地图由 region 统一回收。
 export function createHamlet(region,land,town,lots){
  const group=new T.Group();
@@ -173,6 +226,7 @@ export function createHamlet(region,land,town,lots){
  region.add(group);
  const village=town.index?region.getObjectByName(town.name):null;
  const angle=village?.rotation.y??.045;
+ const furnishings3D=appointments(region,land,town,angle);
  const track=new T.Mesh(new T.BufferGeometry(),new T.MeshStandardMaterial({
   vertexColors:true,map:typeof document==='undefined'?null:gravelMap(),side:T.DoubleSide,
   roughness:.97,transparent:true,depthWrite:false
@@ -202,10 +256,13 @@ export function createHamlet(region,land,town,lots){
   const harvest=town.fields.reduce((n,p)=>n+Number(p===1),0);
   const crew=state.units.some(u=>!u.initial&&u.origin===town.index);
   const houses=state.houses.some(p=>p.progress===1&&p.origin===town.index);
-  const next=harvest*4+2*crew+Number(houses);
+  const changed=furnishings3D.update(state,houses);
+  const canopy=houses&&!furnishings3D.stall.modelReady;
+  const next=harvest*4+2*crew+Number(canopy);
   if(stage!==next){
    stage=next;
-   replace(objects,furnishings(land,town,angle,harvest,crew,houses));
+   replace(objects,furnishings(land,town,angle,harvest,crew,canopy));
   }
+  return changed;
  };
 }

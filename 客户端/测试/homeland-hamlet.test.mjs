@@ -45,6 +45,8 @@ test('分聚点仅响应本邑开田、人物到任或居民屋竣工，村路�
  buildSites(region,{...land,features:[site],fords:[]});
  const town={site,index:1,name:site.name,fields:[.95]};
  const update=createHamlet(region,land,town);
+ const hearth=region.userData.objects.find(p=>p.id==='hearth');
+ assert.ok(hearth.webOnly&&Math.hypot(hearth.x-site.x,hearth.z-site.z)<1);
  const g=region.getObjectByName(site.name+' · 村巷');
  update(state);
  const [road,objects]=g.children;

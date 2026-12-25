@@ -7,13 +7,16 @@ import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
 const sizes={cliff:8,outcrop:8,bank:9,reed:9,oak:6,pine:8,willow:4,millet:7,canoe:2,landing:1,cottage:8,tower:2,kiln:2,granary:2,council:1,
  farmstead:4,weavery:3,watchhut:1,waterwillow:4,elm:5,ridgepine:6,vitex:7,wildaster:10,foxtail:12,
  songwall:18,wananridge:18,mangbluff:16,logboat:2,limestone:5,sandbank:5,rivershingle:12,reedbed:9,riversedge:10,hackberry:5,wildpear:4,mountainpine:5,
- reedhouse:8,logcamp:3,rockcamp:3,granaryhut:4,lodge:6,milletsheaf:8,sluice:6,jarstack:6,fieldgrain:10};
-const buildings=new Set(['council','tower','cottage','kiln','granary','farmstead','weavery','watchhut','reedhouse','logcamp','rockcamp','granaryhut','lodge']);
-const woodland=new Set(['waterwillow','elm','ridgepine','hackberry','wildpear','mountainpine']);
-const meadow=new Set(['vitex','wildaster','foxtail','reedbed','riversedge','fieldgrain']);
-const crags=new Set(['songwall','wananridge','mangbluff']);
-const small=new Set(['milletsheaf','sluice','jarstack','rivershingle','fieldgrain']);
-const trees=new Set(['oak','pine','willow','reed','millet','reedbed','riversedge','fieldgrain',...woodland]);
+ reedhouse:8,logcamp:3,rockcamp:3,granaryhut:4,lodge:6,milletsheaf:8,sluice:6,jarstack:6,fieldgrain:10,
+ xiawell:3,weaverack:3,dryingrack:3,awning:3,hearth:5,harvestpair:6,
+ logpile:5,quarrystone:5,ochrebank:4,jadeboulder:4,malachite:4,
+ riveriris:6,goldrush:7,shadefern:8,sunrock:9,willowbank:4};
+const buildings=new Set(['awning','logpile','quarrystone','ochrebank','jadeboulder','malachite','council','tower','cottage','kiln','granary','farmstead','weavery','watchhut','reedhouse','logcamp','rockcamp','granaryhut','lodge']);
+const woodland=new Set(['willowbank','waterwillow','elm','ridgepine','hackberry','wildpear','mountainpine']);
+const meadow=new Set(['riveriris','goldrush','shadefern','vitex','wildaster','foxtail','reedbed','riversedge','fieldgrain']);
+const crags=new Set(['sunrock','songwall','wananridge','mangbluff']);
+const small=new Set(['xiawell','weaverack','dryingrack','hearth','harvestpair','milletsheaf','sluice','jarstack','rivershingle','fieldgrain']);
+const trees=new Set(['riveriris','goldrush','shadefern','oak','pine','willow','reed','millet','reedbed','riversedge','fieldgrain',...woodland]);
 const variants={willow:'waterwillow',oak:'elm',pine:'ridgepine'};
 const wind={value:0};
 // 以树脚为固定端，叶尖随风轻摆。阴影与水上倒影共用同一形变。
@@ -60,7 +63,7 @@ async function load(id,res){
  const size=bounds.getSize(new T.Vector3()),center=bounds.getCenter(new T.Vector3());
  const scale=1/(trees.has(id)?size.y:Math.max(size.x,size.z));
  // 倒伏时绕树根旋转，避免偏冠乔木的树干在地面上滑动。
- const pivot={hackberry:[-.045,-.002],mountainpine:[0,.056],wildpear:[.015,-.069]}[id];
+ const pivot={willowbank:[-.007,.04],hackberry:[-.045,-.002],mountainpine:[0,.056],wildpear:[.015,-.069]}[id];
  if(pivot){center.x+=pivot[0]*size.y;center.z+=pivot[1]*size.y}
  const origin=new T.Matrix4().makeTranslation(-center.x,-bounds.min.y,-center.z);
  // 各模型的正面与原点不同，统一将门、台阶和塔梯转向院门。
@@ -98,7 +101,8 @@ async function load(id,res){
    }
    geometry.computeVertexNormals();geometry.computeBoundingBox();geometry.computeBoundingSphere();
    material.metalness=0;material.roughness=1;
-   if(id==='mangbluff')material.color.multiply(new T.Color(.75,.94,1.26));
+   if(id==='sunrock')material.color.multiply(new T.Color(.68,.64,.57));
+   else if(id==='mangbluff')material.color.multiply(new T.Color(.75,.94,1.26));
    else material.color.multiplyScalar(1.04);
   }
   if(woodland.has(id)||meadow.has(id)){
@@ -126,7 +130,7 @@ async function load(id,res){
      `);
     };
    }
-   if(id==='waterwillow'){
+   if(id==='waterwillow'||id==='willowbank'){
     material.onBeforeCompile=shader=>{
      groveWind(shader);
      shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`

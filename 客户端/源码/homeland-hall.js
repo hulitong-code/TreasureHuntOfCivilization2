@@ -36,8 +36,7 @@ export function createFoundingVillage(region,land){
     });
    }
    details.update(state.time);
-   hamlet(state);
-   return changed;
+   return hamlet(state)||changed;
   },
   // 近景模型按镜头与加载进度分批更新。每次刷新后，再逐栋决定是否保留替身。
   updateFallbacks(){

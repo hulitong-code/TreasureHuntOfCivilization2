@@ -94,5 +94,6 @@ export function createCultivation(state,{town,has,bonus},fieldReason){
   if(job.waiting)return cost-state.ap;
   return (1-job.progress)*job.seconds/(1+bonus(u.origin)/100);
  }
- return {cultivate,cultivateBatch,pendingFields,stopCultivation,workField,nextFieldEvent};
+ const restoreQueue=(unit,plots,march)=>queues.set(unit,{plots,march});
+ return {cultivate,cultivateBatch,pendingFields,stopCultivation,workField,nextFieldEvent,restoreQueue};
 }

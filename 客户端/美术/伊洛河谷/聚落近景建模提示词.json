@@ -1,0 +1,98 @@
+{
+  "provider": "Tripo",
+  "options": {
+    "type": "text_to_model",
+    "texture": true,
+    "pbr": true,
+    "geometry_quality": "detailed",
+    "texture_quality": "detailed",
+    "delight": true
+  },
+  "models": {
+    "awning": {
+      "prompt": "One ancient China open market stall with wooden table holding baskets of yellow millet and brown pottery. One low faded terracotta and cream striped cloth awning over four unfinished poles. Visible front. No walls, no ground or floor. Photorealistic 3D historical strategy game model, authentic hand crafted materials, full object isolated, no background or ground plane, natural neutral lighting.",
+      "face_limit": 24500,
+      "negative_prompt": "text, logo, letters, signs, modern, metal tools, plastic, pedestal, display base, square ground, background scene, cartoon, humans, people, low poly"
+    },
+    "dryingrack": {
+      "prompt": "Single long simple ancient China A-frame wooden drying rack with loosely draped handmade tan woven flax fishing net and three small hanging dried fish. No boat. Visible rope knots. Photorealistic 3D historical strategy game model, authentic hand crafted materials, full object isolated, no background or ground plane, natural neutral lighting.",
+      "face_limit": 16500,
+      "negative_prompt": "text, logo, letters, signs, modern, metal tools, plastic, pedestal, display base, square ground, background scene, cartoon, humans, people, low poly"
+    },
+    "goldrush": {
+      "prompt": "Clump of natural cattails in a river marsh, long curved olive blades, three velvety dark brown upright seed spikes and two drooping dry leaves, all starting at ground level. Photorealistic 3D historical strategy game model, authentic hand crafted materials, full object isolated, no background or ground plane, natural neutral lighting.",
+      "face_limit": 16500,
+      "negative_prompt": "text, logo, letters, signs, modern, metal tools, plastic, pedestal, display base, square ground, background scene, cartoon, humans, people, low poly"
+    },
+    "harvestpair": {
+      "prompt": "Two small irregular leaning bundles of just harvested ripe golden foxtail millet stalks, tied at the waist with twisted straw rope, heavy graceful long drooping grain heads, a few curled leaves, standing on flat cut ends. Photorealistic 3D historical strategy game model, authentic hand crafted materials, full object isolated, no background or ground plane, natural neutral lighting.",
+      "face_limit": 16500,
+      "negative_prompt": "text, logo, letters, signs, modern, metal tools, plastic, pedestal, display base, square ground, background scene, cartoon, humans, people, low poly"
+    },
+    "hearth": {
+      "prompt": "Small ancient low clay outdoor cooking hearth, rough stone ring around glowing firewood with a tripod blackened terracotta li cooking pot on top. Three hollow pointed feet, small handles. No flames or smoke. Bronze Age China. Photorealistic 3D historical strategy game model, authentic hand crafted materials, full object isolated, no background or ground plane, natural neutral lighting.",
+      "face_limit": 16500,
+      "negative_prompt": "text, logo, letters, signs, modern, metal tools, plastic, pedestal, display base, square ground, background scene, cartoon, humans, people, low poly"
+    },
+    "jadeboulder": {
+      "prompt": "Small cluster of natural massive raw jadeite boulders with rough weathered pale cream outer rind and exposed cloudy celadon green jade stone patches. Irregular fractured edges. Uncut matte stone, no crystals. Photorealistic 3D historical strategy game model, authentic hand crafted materials, full object isolated, no background or ground plane, natural neutral lighting.",
+      "face_limit": 16500,
+      "negative_prompt": "text, logo, letters, signs, modern, metal tools, plastic, pedestal, display base, square ground, background scene, cartoon, humans, people, low poly"
+    },
+    "logpile": {
+      "prompt": "Low rectangular stockpile of freshly felled oak trunks with rough bark, lighter end grain, visible growth rings. Well ordered in three staggered layers, bound by thick twisted natural fiber rope. Photorealistic 3D historical strategy game model, authentic hand crafted materials, full object isolated, no background or ground plane, natural neutral lighting.",
+      "face_limit": 16500,
+      "negative_prompt": "text, logo, letters, signs, modern, metal tools, plastic, pedestal, display base, square ground, background scene, cartoon, humans, people, low poly"
+    },
+    "malachite": {
+      "prompt": "Low natural crag of dark oxidized copper ore streaked with small rusty native copper veins and vivid patinated blue green malachite deposits. Jagged and earthy, unpolished, no crystals. Photorealistic 3D historical strategy game model, authentic hand crafted materials, full object isolated, no background or ground plane, natural neutral lighting.",
+      "face_limit": 16500,
+      "negative_prompt": "text, logo, letters, signs, modern, metal tools, plastic, pedestal, display base, square ground, background scene, cartoon, humans, people, low poly"
+    },
+    "ochrebank": {
+      "prompt": "Low natural crumbling clay bank, compact asymmetrical mound of rusty orange river clay cut away exposing wavy ochre red sediment bands. Cracked dry top with scattered clay fragments and coarse sand. No vegetation. Photorealistic 3D historical strategy game model, authentic hand crafted materials, full object isolated, no background or ground plane, natural neutral lighting.",
+      "face_limit": 16500,
+      "negative_prompt": "text, logo, letters, signs, modern, metal tools, plastic, pedestal, display base, square ground, background scene, cartoon, humans, people, low poly"
+    },
+    "quarrystone": {
+      "prompt": "Cluster of angular broken large cream grey limestone boulders. Stacked thin flaky stratified layers, natural fractured and chipped edges, lichen and warm dusty ochre seams. Low irregular ground outcrop. Photorealistic 3D historical strategy game model, authentic hand crafted materials, full object isolated, no background or ground plane, natural neutral lighting.",
+      "face_limit": 16500,
+      "negative_prompt": "text, logo, letters, signs, modern, metal tools, plastic, pedestal, display base, square ground, background scene, cartoon, humans, people, low poly"
+    },
+    "riveriris": {
+      "prompt": "One clump of wild water iris plants. Few small lilac purple iris flowers and slender arching sword shaped light green blades emerging from one low tuft of roots. Sparse, upright and natural. Photorealistic 3D historical strategy game model, authentic hand crafted materials, full object isolated, no background or ground plane, natural neutral lighting.",
+      "face_limit": 16500,
+      "negative_prompt": "text, logo, letters, signs, modern, metal tools, plastic, pedestal, display base, square ground, background scene, cartoon, humans, people, low poly"
+    },
+    "shadefern": {
+      "prompt": "Small clump of graceful green ferns, unfurling leaf tips and feathery arching fronds. Cluster of delicate realistic woodland forest ferns. Photorealistic 3D historical strategy game model, authentic hand crafted materials, full object isolated, no background or ground plane, natural neutral lighting.",
+      "face_limit": 16500,
+      "negative_prompt": "text, logo, letters, signs, modern, metal tools, plastic, pedestal, display base, square ground, background scene, cartoon, humans, people, low poly"
+    },
+    "sunrock": {
+      "prompt": "Wide tapering cluster of weathered steep vertical banded rock spires of Songshan mountain, pale grey quartzite thin blade strata, dark weathered fissures with very sparse tufts of wild grass, natural erosion, no cut base, no large trees. Photorealistic 3D historical strategy game model, authentic hand crafted materials, full object isolated, no background or ground plane, natural neutral lighting.",
+      "face_limit": 24500,
+      "negative_prompt": "text, logo, letters, signs, modern, metal tools, plastic, pedestal, display base, square ground, background scene, cartoon, humans, people, low poly"
+    },
+    "swaddle": {
+      "prompt": "A single adorable sleeping newborn Chinese baby with exquisitely detailed natural round face, black soft hair, tiny closed eyes with lashes, eyebrows, petite nose, little rosy lips and full pink cheeks. Fully wrapped from chin down to feet in warm deep red woven swaddling blanket with folded ivory linen lapels, ocher braided sash with knot, subtle golden geometric stitching. Face clearly visible in front view. Baby only, tightly bundled, arms and feet hidden. Real human proportions. Photorealistic ancient China game character, high quality facial features, isolated full body.",
+      "face_limit": 32000,
+      "negative_prompt": "cradle, basket, pillow, bassinet, adult, doll, toy, plastic, writing, lettering, scenery, pedestal, cut off, multiple babies"
+    },
+    "weaverack": {
+      "prompt": "Single small primitive wooden handloom made of four lean wooden poles, cream linen warp with hand woven ochre horizontal decorative stripes, small wooden spindle, dangling threads. Free standing, ancient China. Photorealistic 3D historical strategy game model, authentic hand crafted materials, full object isolated, no background or ground plane, natural neutral lighting.",
+      "face_limit": 16500,
+      "negative_prompt": "text, logo, letters, signs, modern, metal tools, plastic, pedestal, display base, square ground, background scene, cartoon, humans, people, low poly"
+    },
+    "willowbank": {
+      "prompt": "One old weeping willow tree, beautifully gnarled curved single trunk, light airy crown of arching branches with cascades of yellow green leafy strands, Chinese river bank in summer. Visible roots and bark, no ground. Photorealistic 3D historical strategy game model, authentic hand crafted materials, full object isolated, no background or ground plane, natural neutral lighting.",
+      "face_limit": 24500,
+      "negative_prompt": "text, logo, letters, signs, modern, metal tools, plastic, pedestal, display base, square ground, background scene, cartoon, humans, people, low poly"
+    },
+    "xiawell": {
+      "prompt": "A low circular water well of irregular pale weathered stones, open mouth, one crooked wooden sweep support with a hemp rope and small wooden bucket hanging to the side. Bronze Age China. No canopy. Photorealistic 3D historical strategy game model, authentic hand crafted materials, full object isolated, no background or ground plane, natural neutral lighting.",
+      "face_limit": 16500,
+      "negative_prompt": "text, logo, letters, signs, modern, metal tools, plastic, pedestal, display base, square ground, background scene, cartoon, humans, people, low poly"
+    }
+  }
+}

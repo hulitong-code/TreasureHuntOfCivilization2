@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {gravelMap} from './earth.js';
+import {makePlot,cropMaterials,cropAge} from './homeland-crops.js';
 
 // 与地图每 0.1 世界单位一个采样点的地表三角形贴合，避免坡折处沟底被土坡盖住。
 function terrainHeight(sample,x,z){
@@ -43,67 +44,6 @@ function reveal(mesh,progress,step){
  const count=Math.floor(T.MathUtils.clamp(progress,0,1)*geo.index.count/step)*step;
  mesh.visible=count>0;
  geo.setDrawRange(0,count);
-}
-
-function makePlot(root,ground,plot,mud,leaf,seed){
- const {x,z,w,d,angle=0}=plot,cos=Math.cos(angle),sin=Math.sin(angle);
- const earth=surface(),plants=surface();
- const rows=Math.max(3,Math.round(d/.2)),across=10;
- const holes=Math.max(4,Math.round(w/.15)),cols=holes*6,stride=cols+1;
- const hollow=new T.Color(0x40281a),crest=new T.Color(0x91663e);
- const stem=new T.Color(0x425320),tip=new T.Color(0xafcf52);
- function random(){
-  seed=(Math.imul(seed,1664525)+1013904223)>>>0;
-  return seed/4294967296;
- }
- function sprout(px,py,pz){
-  const spin=random()*6.28,size=.081+.055*random();
-  for(let i=0;i<5;i++){
-   const a=spin+i*2.4,c=Math.cos(a),s=Math.sin(a);
-   const h=size*(1-i*.1),r=size*(.19+i*.15),b=.012+random()*.008;
-   const green=stem.clone().lerp(tip,.3+random()*.42);
-   const base=plants.point(px,py-.009,pz,stem);
-   const left=plants.point(px+c*r*.37-s*b,py+h*.75,pz+s*r*.37+c*b,green);
-   const right=plants.point(px+c*r*.37+s*b,py+h*.75,pz+s*r*.37-c*b,green);
-   const end=plants.point(px+c*r,py+h,pz+s*r,green.clone().lerp(tip,.64));
-   plants.triangle(base,left,right);
-   plants.triangle(right,left,end);
-  }
- }
- for(let j=0;j<=rows*across;j++){
-  const t=j/(rows*across)-.5;
-  const ridge=Math.sin(j*Math.PI/across)**2;
-  for(let i=0;i<=cols;i++){
-   const s=i/cols-.5;
-   const corner=Math.max(0,Math.abs(t)-.4)*(2*s)**3;
-   const u=s*(w-.038)-corner*.59+Math.sin(t*32)*.014+(random()-.5)*.012;
-   const v=t*(d-.046)+Math.sin(s*12+t*7)*.014+Math.cos(s*25)*.006+(random()-.5)*.01;
-   const px=x+cos*u+sin*v,pz=z-sin*u+cos*v;
-   const edge=Math.min(i,cols-i,j,rows*across-j);
-   const pit=Math.sin(i*Math.PI/6)**6*ridge*ridge;
-   const level=edge===1 ? .52 : ridge*(.84+random()*.19)-pit*.72;
-   const py=ground(px,pz)+(edge===0 ? -.002 : .011+.041*level+.006*random());
-   const soil=hollow.clone().lerp(crest,Math.min(1,.09+level*.98)).multiplyScalar(.57+.8*random());
-   earth.point(px,py,pz,soil);
-   if(j%across===across/2&&i%6===3&&random()>.085) sprout(px,py,pz);
-  }
- }
- // 一垄锄至尽头，掉头接着锄相邻的垄。
- for(let row=0;row<rows;row++){
-  for(let col=0;col<cols;col++){
-   const i=row%2?cols-1-col:col;
-   for(let j=0;j<across;j++){
-    const k=(row*across+j)*stride+i;
-    earth.quad(k,k+stride,k+1,k+stride+1);
-   }
-  }
- }
- const soilMesh=earth.build(root,mud),sprouts=plants.build(root,leaf);
- soilMesh.name='田垄';sprouts.name='禾苗';
- return p=>{
-  reveal(soilMesh,p,across*6);
-  sprouts.visible=p>=1;
- };
 }
 
 function makeDitch(root,ground,canal,mud,water){
@@ -172,9 +112,8 @@ export function createFarm(scene,sample){
    diffuseColor.rgb*=clamp(.24+dot(grit,vec3(1.15,2.,.59)),.37,1.84);
   `);
  };
- const leaf=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.84});
  const water=new T.MeshStandardMaterial({vertexColors:true,roughness:.28});
- const clock={value:0};
+ const clock={value:0},crops=cropMaterials(mud.map,clock);
  water.onBeforeCompile=shader=>{
   shader.uniforms.flowTime=clock;
   shader.vertexShader='varying vec2 channel;\n'+shader.vertexShader.replace('#include <begin_vertex>',
@@ -191,22 +130,33 @@ export function createFarm(scene,sample){
   `);
  };
  const live=new Map();
- let frame=0;
+ let frame=0,lod=2;
  // 正在行军的农耕者尚未破土。取消并移除中间田块时，其余田按对象复用网格。
- function show(item,progress,index){
+ function show(item,progress,view){
+  let entry=live.get(item),age=0;
+  if(!item.path){
+   age=cropAge(item,progress,clock.value);
+   if(view){
+    if(Math.abs(item.x-view.x)>view.w/2+.85)return;
+    const z=item.z-(view.depth?view.rise/view.depth*sample(item.x,item.z):0);
+    if(Math.abs(z-view.z)>view.h/2+1.12)return;
+   }
+   if(entry&&entry.lod!==lod){remove(item,entry);entry=null}
+  }
   if(!(progress>0))return;
-  let entry=live.get(item);
   if(!entry){
    const group=new T.Group();
    group.name=item.path?'引水沟':'农田';
    const draw=item.path?makeDitch(group,ground,item,mud,water)
-    :makePlot(group,ground,item,mud,leaf,926+index);
+    :makePlot(group,ground,item,crops,lod,surface);
    if(!draw)return;
    root.add(group);
-   entry={group,draw};live.set(item,entry);
+   entry={group,draw,lod};live.set(item,entry);
   }
   entry.frame=frame;
-  if(entry.progress!==progress){entry.draw(progress);entry.progress=progress}
+  if(entry.progress!==progress||entry.age!==age){
+   entry.draw(progress,age);entry.progress=progress;entry.age=age;
+  }
  }
  function remove(item,{group}){
   group.removeFromParent();
@@ -215,11 +165,14 @@ export function createFarm(scene,sample){
  }
  scene.add(root);
  return {
-  update(layout){
-   clock.value=layout.time;
+  update(layout,view){
+   clock.value=layout.time??0;
+   // 视野变化跨过缓冲区才切换细节，远离视野的田块立即释放几何体。
+   const span=view?.w??0;
+   lod=span<(lod===2?7.5:6.5)?2:span<(lod===0?16:18)?1:0;
    frame++;
    for(const t of [layout,...(layout.outposts??[])]){
-    for(let i=0;i<t.plots.length;i++)show(t.plots[i],t.fields[i],i);
+    for(let i=0;i<t.plots.length;i++)show(t.plots[i],t.fields[i],view);
    }
    for(const canal of layout.canals??[])show(canal,canal.progress);
    for(const [item,entry] of live)if(entry.frame!==frame)remove(item,entry);
@@ -227,7 +180,7 @@ export function createFarm(scene,sample){
   dispose(){
    root.removeFromParent();
    for(const [item,entry] of live)remove(item,entry);
-   mud.dispose();leaf.dispose();water.dispose();
+   mud.dispose();crops.soil.dispose();crops.leaf.dispose();water.dispose();
   }
  };
 }

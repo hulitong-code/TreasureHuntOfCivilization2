@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {createFarm} from '../源码/homeland-farm.js';
+import {cropAge,growingCrops,restoreCrops,maturity} from '../源码/homeland-crops.js';
+import {createDetails} from '../源码/homeland-details.js';
 import {clearMeadow} from '../源码/homeland-meadow.js';
 import {createChart} from '../源码/homeland-chart.js';
 
@@ -10,6 +12,20 @@ const ground=(x,z)=>.24+x*.012+z*.037;
 const plot=x=>({x,z:1,w:1.1,d:.8,custom:true,angle:0});
 const canal=()=>({origin:0,inlet:{x:.5,z:3},length:4,progress:0,
  path:[{x:1,z:3,length:0},{x:3,z:3,length:2},{x:5,z:3,length:4}]});
+
+test('续玩保留分邑的苗龄，田垄不因读档或离线时间提前成熟',()=>{
+ const p=plot(5);
+ const state={time:24,plots:[plot(1)],fields:[1],outposts:[{plots:[p],fields:[1]}]};
+ cropAge(p,.8,20);cropAge(p,1,21);
+ const save=growingCrops(state);
+ assert.deepEqual(save,[[1,0,3]]);
+ const resumed=structuredClone(state),field=resumed.outposts[0].plots[0];
+ restoreCrops(resumed,[...save,null,[1,7,0],[0,0,-1]]);
+ assert.equal(cropAge(field,1,24),3);
+ assert.equal(cropAge(resumed.plots[0],1,24),maturity);
+ resumed.time+=maturity;
+ assert.deepEqual(growingCrops(resumed),[]);
+});
 
 test('行军时不破土，取消中间田块只释放本田，分邑与苇湾的田垄各自生长',()=>{
  const scene=new T.Scene();
@@ -39,6 +55,75 @@ test('行军时不破土，取消中间田块只释放本田，分邑与苇湾�
  assert.equal(remote.parent,null);
  farm.dispose();
  assert.equal(scene.children.length,0);
+});
+
+test('苗叶和谷穗连续生长，转动田块不越界，切换远景与移回镜头不重置生长',()=>{
+ const scene=new T.Scene(),farm=createFarm(scene,ground),p={...plot(1),angle:.873};
+ const view={x:1,z:1,w:5,h:3,depth:.82,rise:.57};
+ const state={time:0,plots:[p],fields:[.6]};
+ const draw=()=>farm.update(state,view);
+ const crop=()=>scene.getObjectByName('禾苗');
+ const triangles=()=>scene.getObjectByName('农田').children.reduce((n,m)=>n+m.geometry.index.count/3,0);
+ draw();
+ assert.ok(!crop().visible);
+ state.time=3;state.fields[0]=1;draw();
+ assert.equal(crop().morphTargetInfluences[0],1);
+ const seedling=crop().geometry.morphAttributes.position[0],mature=crop().geometry.attributes.position;
+ const soil=scene.getObjectByName('田垄').geometry.attributes.position;
+ function tallest(pos){
+  let top=0;
+  const c=Math.cos(p.angle),s=Math.sin(p.angle);
+  for(let i=0;i<pos.count;i++){
+   const x=pos.getX(i),z=pos.getZ(i);
+   assert.ok(Math.abs(c*(x-p.x)-s*(z-p.z))<=p.w/2);
+   assert.ok(Math.abs(s*(x-p.x)+c*(z-p.z))<=p.d/2);
+   top=Math.max(top,pos.getY(i)-ground(x,z));
+  }
+  return top;
+ }
+ assert.ok(tallest(soil)<.032);
+ assert.ok(tallest(mature)>tallest(seedling)*1.7);
+ const detailed=triangles();
+ let disposed=false;
+ crop().geometry.addEventListener('dispose',()=>disposed=true);
+ state.time=7.5;view.w=12;draw();
+ assert.ok(disposed);
+ assert.ok(triangles()<detailed/2);
+ assert.equal(crop().morphTargetInfluences[0],.5);
+ view.w=23;draw();
+ assert.ok(triangles()<detailed/10);
+ assert.equal(crop().morphTargetInfluences[0],.5);
+ view.x=60;state.time=12;draw();
+ assert.ok(!crop());
+ view.w=5;view.x=1;draw();
+ assert.equal(crop().morphTargetInfluences[0],0);
+ assert.deepEqual(crop().geometry.attributes.position.array,mature.array);
+ farm.dispose();
+});
+
+test('谷捆只出现在成熟的畦角，邻田共享晒谷点，分邑和重开互不串用',()=>{
+ const region={userData:{objects:[]}},details=createDetails(region,ground);
+ const first={...plot(1),angle:Math.PI/2},next=plot(-.16),remote=plot(5);
+ const state={time:7,plots:[first,next],fields:[0,.5],houses:[],facilities:[],canals:[],
+  outposts:[{plots:[remote],fields:[1]}]};
+ assert.ok(details.update(state));
+ assert.equal(details.placed.size,1);
+ assert.equal(details.placed.get(remote).id,'milletsheaf');
+ state.fields=[1,1];
+ assert.ok(!details.update(state));
+ state.time+=8;assert.ok(!details.update(state));
+ state.time++;assert.ok(details.update(state));
+ assert.equal(details.placed.size,2);
+ const pair=details.placed.get(first);
+ assert.equal(pair.id,'harvestpair');
+ const dx=Math.abs(pair.x-first.x),dz=Math.abs(pair.z-first.z);
+ assert.ok(dx>.25&&dx+pair.r/2<=first.d/2);
+ assert.ok(dz>.35&&dz+pair.r/2<=first.w/2);
+ assert.equal(pair.angle,first.angle);
+ assert.ok(!details.update(state));
+ state.plots=[];state.fields=[];state.outposts=[];
+ assert.ok(details.update(state));
+ assert.equal(region.userData.objects.length,0);
 });
 
 test('开局不生成任何田垄沟渠，玩家选线后从水头贴坡挖到施工处，竣工后才通水',()=>{

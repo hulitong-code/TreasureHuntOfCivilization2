@@ -26,28 +26,29 @@ export function paintMist(ctx,width,height){
 
 // 记录在世界坐标里。镜头只裁切云图，平移、缩放和关闭迷雾均不算探索。
 export function createExploration(canvas,camp,land,chart){
- const ctx=canvas.getContext('2d'),seen=new Map();
+ const ctx=canvas.getContext('2d'),reveal=chart.reveal;
  const paper=document.createElement('canvas'),ink=paper.getContext('2d');
  const {depth:projectZ,rise:up}=camp.view;
  const {minX,maxX,minZ,maxZ}=land.bounds;
  const resolution=Math.min(20,4608/(maxX-minX+18)),x0=minX-9,y0=minZ*projectZ-9;
  paper.width=Math.ceil((maxX-minX+18)*resolution);
  paper.height=Math.ceil(((maxZ-minZ)*projectZ+18)*resolution);
- const prev=new WeakMap();
- let revision=-1,dirty=true;
- // 云纹重复平铺，避免大地图上纹理拉伸成模糊色块。
- for(let y=0;y<paper.height;y+=706)for(let x=0;x<paper.width;x+=932){
-  ink.save();ink.translate(x,y);
-  if(x/932%2){ink.translate(932,0);ink.scale(-1,1)}
-  if(y/706%2){ink.translate(0,706);ink.scale(1,-1)}
-  paintMist(ink,932,706);ink.restore();
+ let prev,revision=-1,dirty=true;
+ function reset(){
+  // 读档后重新跟踪队伍，旧位置到存档位置之间不能形成探索走廊。
+  prev=new WeakMap();dirty=true;
+  ink.globalCompositeOperation='source-over';
+  // 云纹重复平铺，避免大地图上纹理拉伸成模糊色块。
+  for(let y=0;y<paper.height;y+=706)for(let x=0;x<paper.width;x+=932){
+   ink.save();ink.translate(x,y);
+   if(x/932%2){ink.translate(932,0);ink.scale(-1,1)}
+   if(y/706%2){ink.translate(0,706);ink.scale(1,-1)}
+   paintMist(ink,932,706);ink.restore();
+  }
+  ink.globalCompositeOperation='destination-out';
  }
- ink.globalCompositeOperation='destination-out';
- function reveal(p,r){
-  const key=Math.round(p.x*5)+','+Math.round(p.z*5);
-  if((seen.get(key)??0)>=r)return;
-  seen.set(key,r);dirty=true;
-  chart.reveal(p,r);
+ function uncover(p,r){
+  dirty=true;
   ink.save();
   ink.translate((p.x-x0)*resolution,(p.z*projectZ-land.ground(p.x,p.z)*up-y0-.18)*resolution);
   ink.scale(r*resolution,r*resolution*.81);
@@ -66,6 +67,7 @@ export function createExploration(canvas,camp,land,chart){
   prev.set(p,{x:p.x,z:p.z});
   reveal(p,r);
  }
+ chart.attachFog(reset,uncover);
  reveal(land.founder,3.28);
  reveal(land.hub,2.66);
  for(const home of land.homes)reveal(home,1.68);

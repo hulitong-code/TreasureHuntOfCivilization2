@@ -166,6 +166,15 @@ function createRoute({minX,maxX,minZ,maxZ},step){
  };
 }
 
+// 行军版本随队伍保存。若下令后新屋才占地，读档后的第一帧仍需改道。
+const journeys=new WeakMap();
+export function marchSnapshot(unit){
+ const plan=journeys.get(unit);
+ if(!plan)return;
+ const {moved,houseCount}=plan;
+ return {moved,houseCount};
+}
+
 export function createLocalMarch({hub,homes,shelters,founder,trail,bounds,passable},ground){
  const plans=new WeakMap();
  const limits=bounds??{minX:-7.85,maxX:.46,minZ:-2.9,maxZ:2.48};
@@ -185,7 +194,11 @@ export function createLocalMarch({hub,homes,shelters,founder,trail,bounds,passab
  });
  function stop(unit){
   unit.moving=unit.resting=false;unit.target=null;unit.path=[];
-  plans.delete(unit);
+  plans.delete(unit);journeys.delete(unit);
+ }
+ function resume(unit,state,{moved,houseCount}){
+  const plan={state,moved,houseCount};
+  plans.set(unit,plan);journeys.set(unit,plan);
  }
  // 预览与下令共用同一套阻挡检查。查询不改变原有行军计划和人物状态。
  function query(unit,x,z,state,margin=0){
@@ -233,7 +246,7 @@ export function createLocalMarch({hub,homes,shelters,founder,trail,bounds,passab
   unit.target=goal;unit.path=path;
   unit.resting=unit.ap<=epsilon||!!unit.resting&&unit.ap<2;
   unit.moving=!unit.resting;
-  plans.set(unit,{state,moved:state.moved,houseCount:state.houses?.length});
+  resume(unit,state,{moved:state.moved,houseCount:state.houses?.length});
   return '';
  }
  function tick(unit,dt){
@@ -286,5 +299,5 @@ export function createLocalMarch({hub,homes,shelters,founder,trail,bounds,passab
   }
   unit.ap=Math.min(5,unit.ap+dt);
  }
- return {send,tick,stop,query,inside};
+ return {send,tick,stop,query,inside,resume};
 }

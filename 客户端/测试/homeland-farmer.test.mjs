@@ -65,15 +65,17 @@ test('近景农耕者共享贴图与几何体，步态和挥锄骨架独立，�
   assert.ok(Number.isFinite(height));
   return height;
  }
- assert.ok(bladeHeight()>.25);
+ // 门框高 .294，成人身高约 .27，工具离地高度按人物比例同步换算。
+ assert.ok(first.scale.y*.888>.25&&first.scale.y*.888<.28);
+ assert.ok(bladeHeight()>.25*first.scale.y);
  a.moving=true;a.z=.14;render(.2);
  assert.notEqual(one.skeleton.bones[2].rotation.x,two.skeleton.bones[2].rotation.x);
  a.moving=false;a.tilling={waiting:false};
  render(.76);
  assert.notEqual(one.skeleton.bones[1].rotation.x,two.skeleton.bones[1].rotation.x);
- assert.ok(Math.abs(bladeHeight())<.04);
+ assert.ok(Math.abs(bladeHeight())<.04*first.scale.y);
  render(1.53);
- assert.ok(bladeHeight()>.32);
+ assert.ok(bladeHeight()>.32*first.scale.y);
  render(1.8,45);
  assert.ok(fallback.visible&&!near(first).visible);
  render(2);

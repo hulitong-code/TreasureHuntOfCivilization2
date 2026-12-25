@@ -29,7 +29,7 @@ function fronds(){
 export function canopyDetail(id,geometry,material,frame,wind){
  const {position,uv,normal}=geometry.attributes;
  if(!material.map||!uv||!normal)return;
- const pine=id==='ridgepine'||id==='mountainpine',hanging=id==='waterwillow';
+ const pine=id==='ridgepine'||id==='mountainpine',hanging=id==='waterwillow'||id==='willowbank';
  const probe=document.createElement('canvas');
  probe.width=probe.height=256;
  const context=probe.getContext('2d');
@@ -39,13 +39,14 @@ export function canopyDetail(id,geometry,material,frame,wind){
  const p=new T.Vector3(),n=new T.Vector3(),coords=[],colors=[],uvs=[],index=[],normals=[],weights=[];
  let seed=35209;
  const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223|0)>>>0)/4294967296;
- for(let i=0;i<1800&&index.length<6*510;i++){
+ const sparse=id==='willowbank';
+ for(let i=0;i<(sparse?3400:1800)&&index.length<6*(sparse?690:510);i++){
   const k=Math.floor(rnd()*position.count);
   p.fromBufferAttribute(position,k).applyMatrix4(frame);
-  if(p.y<.24)continue;
+  if(p.y<(sparse?.34:.24))continue;
   n.fromBufferAttribute(normal,k).applyMatrix3(rot).normalize();
   const a=(Math.floor(uv.getX(k)*255)+256*Math.floor(uv.getY(k)*255))*4;
-  if(pine?albedo[a+1]<albedo[a]:albedo[a+1]<albedo[a]*.96||albedo[a+1]<albedo[a+2]*1.15)continue;
+  if(pine?albedo[a+1]<albedo[a]:albedo[a+1]<albedo[a]*(sparse?.87:.96)||albedo[a+1]<albedo[a+2]*1.15)continue;
   if(hanging&&n.y>.55)continue;
   const tile=hanging?0:pine?4+i%2:i%4;
   const start=coords.length/3,phi=Math.atan2(n.z,n.x)+rnd()*1.24-.62;
