@@ -68,6 +68,12 @@ async function run(){
  }
  const music='assets/shanhe-qianqiu.mp3';
  copy(music,music,__dirname);
+ fs.mkdirSync(path.join(output,'assets/xia-music'),{recursive:true});
+ const xiaTracks=['01','02','03','04','05'].map(id=>{
+  const file='assets/xia-music/'+id+'.mp3';
+  copy(file,file,__dirname);
+  return './'+file+'?v='+stamp(file);
+ });
  const leaders=read('leaders.html',__dirname).trim().replace(/\.\/(assets\/dayu-[\w.-]+)/g,(_,file)=>{
   copy(file,file,__dirname);
   return './'+file+'?v='+stamp(file);
@@ -82,7 +88,7 @@ async function run(){
  fs.writeFileSync(cachePath,JSON.stringify(images));
  let html=read('index.html')
   .replace("object-src 'none'", "media-src 'self'; object-src 'none'")
-  .replace('<body>',`<body>\n<audio id="menu-music" loop preload="none" src="./${music}?v=${stamp(music)}"></audio>`)
+  .replace('<body>',`<body>\n<audio id="menu-music" loop preload="none" src="./${music}?v=${stamp(music)}"></audio>\n<audio id="xia-music" preload="none" data-tracks="${xiaTracks.join('|')}"></audio>`)
   .replace('<div class="keys">','<button type="button" id="music-toggle" aria-label="播放《山河千秋》">山河千秋</button><div class="keys">')
   .replace('initial-scale=1','initial-scale=1,viewport-fit=cover')
   .replace('<title>利葛特的文明求索2</title>',`<title>利葛特的文明求索2 · 夏代伊洛河谷｜三剑客</title>

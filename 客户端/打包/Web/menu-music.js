@@ -1,67 +1,95 @@
-// 直达地图的入口也在 DOMContentLoaded 切页，等它们执行后再决定是否播放。
+// 直达链接在 DOMContentLoaded 切页，等入口执行后再决定播放哪一首。
 window.addEventListener('DOMContentLoaded',()=>{
  const $=id=>document.getElementById(id);
- const music=$('menu-music'),toggle=$('music-toggle');
- if(!music||!toggle)return;
- const slider=$('music-volume'),level=$('music-level'),dialog=$('settings');
- const leaders=$('leaders');
- const games=[$('homeland'),$('world')];
- const inStory=()=>!leaders.hidden&&leaders.dataset.phase==='loading';
- const inMenu=()=>!inStory()&&games.every(page=>page.hidden);
- const storage='wmqs2-menu-volume';
- let saved=Number(slider.defaultValue);
- try{
-  const value=localStorage.getItem(storage);
-  if(value!==null&&/^\d+$/.test(value)&&Number(value)<=100)saved=Number(value);
- }catch{}
- let stopped=false,preview=false,fade=0;
- slider.value=saved;
-
- // 部分移动浏览器锁定了媒体元素的音量，改用同源音轨的增益控制。
- music.volume=.5;
- let context,gain;
- if(music.volume!==.5&&window.AudioContext){
-  context=new AudioContext();
-  gain=context.createGain();
-  context.createMediaElementSource(music).connect(gain).connect(context.destination);
+ const music=$('menu-music'),xia=$('xia-music'),toggle=$('music-toggle');
+ const dialog=$('settings'),leaders=$('leaders'),games=[$('homeland'),$('world')];
+ const playlist=xia.dataset.tracks.split('|');
+ const names=['苇湾初渡','松影问途','夜疏旧汊','高岸尝新','三邑之盟'];
+ const note=$('xia-note'),hint=note.textContent;
+ let track=0,failed=0,stopped=false,preview=false,context;
+ // 游戏在加载页背后已经初始化，开始游戏后才能切换到夏朝配乐。
+ function current(){
+  if(document.hidden||(!leaders.hidden&&leaders.dataset.phase==='loading'))return null;
+  return games.some(page=>!page.hidden&&!page.inert)?xia:music;
  }
- function volume(value){
-  if(gain)gain.gain.value=value;
-  else music.volume=value;
+ function channel(audio,id,key){
+  const slider=$(id+'-volume'),level=$(id+'-level');
+  let saved=Number(slider.defaultValue),gain;
+  try{
+   const value=localStorage.getItem(key);
+   if(value!==null&&/^\d+$/.test(value)&&Number(value)<=100)saved=Number(value);
+  }catch{}
+  slider.value=saved;
+  // 部分移动浏览器锁定媒体元素音量，改用同源音轨的增益。
+  audio.volume=.5;
+  if(audio.volume!==.5&&window.AudioContext){
+   context??=new AudioContext();
+   gain=context.createGain();
+   context.createMediaElementSource(audio).connect(gain).connect(context.destination);
+  }
+  slider.addEventListener('input',()=>{
+   if(audio===music)preview=true;
+   sync();
+  });
+  return {
+   get value(){return slider.valueAsNumber},
+   volume(){
+    const value=this.value/100;
+    level.value=this.value+'%';
+    if(gain)gain.gain.value=value;
+    else audio.volume=value;
+   },
+   reset(){slider.value=slider.defaultValue},
+   restore(){slider.value=saved},
+   save(){
+    if(saved===this.value)return;
+    saved=this.value;
+    try{localStorage.setItem(key,String(saved))}catch{}
+   }
+  };
  }
+ const menu=channel(music,'music','wmqs2-menu-volume');
+ const game=channel(xia,'xia','wmqs2-xia-volume');
  function render(){
-  const action=music.paused?'播放':'暂停';
+  toggle.hidden=menu.value===0;
   toggle.dataset.playing=String(!music.paused);
-  toggle.title=action+'《山河千秋》';
+  toggle.title=(music.paused?'播放':'暂停')+'《山河千秋》';
   toggle.setAttribute('aria-label',toggle.title);
+  note.textContent=current()===xia?(game.value===0?'夏朝配乐已静音。':
+   !xia.paused?'正在播放《'+names[track]+'》':failed>=playlist.length?'配乐暂时无法载入，请检查网络。':hint):hint;
  }
  function sync(){
-  cancelAnimationFrame(fade);
-  const value=slider.valueAsNumber;
-  level.value=value+'%';
-  toggle.hidden=value===0;
-  if(document.hidden||inStory()||!value||(stopped&&!preview)){
-   music.pause();
-   volume(value/100);
-  }else if(!inMenu()){
-   if(music.paused)return;
-   const start=performance.now(),initial=gain?gain.gain.value:music.volume;
-   function step(now){
-    const remaining=Math.max(0,Math.min(1,1-(now-start)/450));
-    volume(initial*remaining);
-    if(remaining)fade=requestAnimationFrame(step);
-    else music.pause();
-   }
-   fade=requestAnimationFrame(step);
-  }else{
-   volume(value/100);
+  const active=current();
+  menu.volume();
+  game.volume();
+  const playMenu=active===music&&menu.value>0&&(!stopped||preview);
+  const playGame=active===xia&&game.value>0&&failed<playlist.length;
+  if(!playMenu)music.pause();
+  if(!playGame)xia.pause();
+  if(playMenu||playGame){
    if(context?.state==='suspended')context.resume().catch(render);
-   if(music.paused)music.play().catch(render);
+   if(active===xia&&(!xia.hasAttribute('src')||xia.error))xia.src=playlist[track];
+   if(active.paused)active.play().catch(render);
   }
   render();
  }
- music.addEventListener('play',render);
- music.addEventListener('pause',render);
+ function next(){
+  track=(track+1)%playlist.length;
+  // 同一个播放器播完再换曲，回到菜单时不再提前请求下一首。
+  xia.removeAttribute('src');
+  sync();
+ }
+ xia.addEventListener('playing',()=>{failed=0;render()});
+ xia.addEventListener('ended',next);
+ xia.addEventListener('error',()=>{
+  if(!xia.hasAttribute('src'))return;
+  if(++failed<playlist.length)next();
+  else render();
+ });
+ for(const el of [music,xia]){
+  el.addEventListener('play',render);
+  el.addEventListener('pause',render);
+ }
  toggle.addEventListener('click',()=>{
   stopped=!music.paused;
   if(music.error)music.load();
@@ -70,39 +98,32 @@ window.addEventListener('DOMContentLoaded',()=>{
  toggle.addEventListener('keydown',e=>{
   if(e.key==='Enter'||e.key===' ')e.stopPropagation();
  });
-
- // 自动播放被拦截时，在主菜单的首次操作中重试。页面导航先处理，避免进游戏时抢播。
+ // 按钮切页后仍在同一次用户手势内，可以在浏览器拦截自动播放后重试。
  function unlock(e){
-  if(e.target===toggle||!inMenu()||stopped||!slider.valueAsNumber)return;
-  if(music.paused||context?.state==='suspended')sync();
+  const active=current();
+  if(e.target!==toggle&&active&&(active.paused||context?.state==='suspended'))sync();
  }
  window.addEventListener('click',unlock);
  window.addEventListener('keydown',unlock);
  const observer=new MutationObserver(sync);
- for(const page of games)observer.observe(page,{attributes:true,attributeFilter:['hidden']});
- observer.observe(leaders,{attributes:true,attributeFilter:['data-phase']});
+ for(const page of games)observer.observe(page,{attributes:true,attributeFilter:['hidden','inert']});
+ observer.observe(leaders,{attributes:true,attributeFilter:['hidden','data-phase']});
  document.addEventListener('visibilitychange',sync);
-
- function audition(){
-  preview=true;
-  sync();
- }
- slider.addEventListener('input',audition);
+ window.addEventListener('online',()=>{failed=0;sync()});
  $('defaults').addEventListener('click',e=>{
   if($('sound-panel').hidden)return;
   e.stopImmediatePropagation();
-  slider.value=slider.defaultValue;
-  audition();
+  menu.reset();game.reset();
+  preview=true;
+  sync();
  },true);
  dialog.querySelector('form').addEventListener('submit',()=>{
-  if(!preview)return;
-  saved=slider.valueAsNumber;
-  stopped=false;
-  try{localStorage.setItem(storage,String(saved))}catch{}
+  menu.save();game.save();
+  if(preview)stopped=false;
  });
  dialog.addEventListener('close',()=>{
   preview=false;
-  slider.value=saved;
+  menu.restore();game.restore();
   sync();
  });
  sync();

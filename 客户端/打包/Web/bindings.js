@@ -80,7 +80,13 @@
     <output id="music-level" for="music-volume"></output>
    </div>
    <input type="range" id="music-volume" min="0" max="100" value="40" aria-describedby="music-note">
-   <p id="music-note">《山河千秋》循环播放，进入游戏后淡出。</p>
+   <p id="music-note">《山河千秋》在主菜单和领袖选择时循环播放。</p>
+   <div class="row">
+    <label for="xia-volume">夏朝配乐</label>
+    <output id="xia-level" for="xia-volume"></output>
+   </div>
+   <input type="range" id="xia-volume" min="0" max="100" value="40" aria-describedby="xia-note">
+   <p id="xia-note">进入地图后，从《苇湾初渡》起依次循环五首配乐。</p>
   </div>`);
  const graphics=form.querySelector('#graphics-panel'), keys=form.querySelector('#bindings-panel');
  graphics.append(...rows);

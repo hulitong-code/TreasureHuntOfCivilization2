@@ -16,9 +16,11 @@ async function run(){
    // 后续播放、解码、循环、音量和暂停均使用真实媒体元素。
    window.menuPlayAttempts=0;
    window.narrationAttempts=0;
+   window.xiaPlayAttempts=0;
    const play=HTMLMediaElement.prototype.play;
    HTMLMediaElement.prototype.play=function(){
     if(this.id==='leader-narration')++window.narrationAttempts;
+    if(this.id==='xia-music')++window.xiaPlayAttempts;
     if(this.id==='menu-music'&&++window.menuPlayAttempts===1){
      return Promise.reject(new DOMException('需要用户操作','NotAllowedError'));
     }
@@ -36,16 +38,24 @@ async function run(){
   const click=selector=>page.locator(selector).click();
   const audio=page.locator('audio#menu-music');
   const slider=page.locator('input[type=range]#music-volume');
+  const xia=page.locator('audio#xia-music');
+  const xiaSlider=page.locator('input[type=range]#xia-volume');
   const toggle='#home footer #music-toggle';
   const apply=()=>click('#settings [type=submit]');
   const stored=()=>page.evaluate(()=>localStorage.getItem('wmqs2-menu-volume'));
+  const xiaStored=()=>page.evaluate(()=>localStorage.getItem('wmqs2-xia-volume'));
   const paused=()=>page.waitForFunction(()=>document.querySelector('#menu-music').paused);
   const playing=percent=>page.waitForFunction(percent=>{
    const a=document.querySelector('#menu-music');
    return !a.paused&&!a.muted&&a.currentTime>0&&Math.abs(a.volume-percent/100)<.001;
   },percent);
-  async function sound(){
-   await click('#menu [data-cmd=settings]');
+  const xiaPlaying=(percent,track=1)=>page.waitForFunction(({percent,track})=>{
+   const a=document.querySelector('#xia-music');
+   return !a.paused&&!a.muted&&!a.loop&&a.currentTime>0&&Math.abs(a.volume-percent/100)<.001&&
+    new URL(a.currentSrc).pathname.endsWith('/assets/xia-music/0'+track+'.mp3');
+  },{percent,track});
+  async function sound(from='#menu'){
+   await click(from+' [data-cmd=settings]');
    await click('#sound-tab');
    await slider.waitFor();
   }
@@ -79,6 +89,7 @@ async function run(){
 
   await sound();
   await level(40);
+  assert.equal(await xiaSlider.inputValue(),'40','夏朝音乐默认音量');
   await slider.press('Home');
   await level(0);
   await click('#settings [data-cmd=close]');
@@ -133,8 +144,8 @@ async function run(){
    a.currentTime=10;
    window.audioOverlap=false;
    document.addEventListener('playing',()=>{
-    const voice=document.getElementById('leader-narration');
-    if(voice&&!voice.paused&&!a.paused)window.audioOverlap=true;
+    const tracks=[a,document.getElementById('leader-narration'),document.getElementById('xia-music')];
+    if(tracks.filter(el=>!el.paused).length>1)window.audioOverlap=true;
    },true);
   });
   const narration=page.locator('audio#leader-narration');
@@ -143,6 +154,7 @@ async function run(){
    await leaders.locator('#leader-confirm').waitFor();
    await playing(70);
    assert.ok(await narration.evaluate(a=>a.paused),'浏览领袖时不应播放旁白');
+   assert.ok(await xia.evaluate(a=>a.paused),'浏览领袖时不应播放夏朝音乐');
   }
   async function confirmLeader(){
    await click('#leader-confirm');
@@ -153,6 +165,8 @@ async function run(){
    });
    assert.ok(await narration.evaluate(a=>!a.loop&&a.duration>29&&a.duration<31),'只播放一遍大禹配乐旁白');
    assert.ok(await audio.evaluate(a=>a.paused),'旁白播放时主菜单音乐应停止');
+   await page.waitForFunction(()=>!document.querySelector('#leader-start').disabled);
+   assert.equal(await page.evaluate(()=>window.xiaPlayAttempts),0,'地图在后台就绪也应等到点击开始游戏才播放夏朝音乐');
   }
   await click('#menu [data-cmd=play]');
   await choosing();
@@ -176,10 +190,31 @@ async function run(){
   await page.locator('#homeland').waitFor();
   await paused();
   assert.ok(await narration.evaluate(a=>a.paused),'开始游戏后应停止旁白');
-  assert.equal(await page.evaluate(()=>window.audioOverlap),false,'主菜单音乐和旁白不应叠放');
+  await xiaPlaying(40);
+  // 静态服务器不一定支持 Range。模拟每首的结束事件，再等待下一首实际解码和播放。
+  for(const track of [2,3,4,5,1]){
+   await xia.dispatchEvent('ended');
+   await xiaPlaying(40,track);
+  }
   await page.keyboard.press('Escape');
+  await sound('#pause');
+  await xiaSlider.fill('25');
+  await xiaPlaying(25);
+  assert.equal(await slider.inputValue(),'70','预览夏朝音乐不改变主菜单音量');
+  await click('#settings [data-cmd=close]');
+  await xiaPlaying(40);
+  await sound('#pause');
+  await xiaSlider.fill('0');
+  await page.waitForFunction(()=>document.querySelector('#xia-music').paused);
+  await xiaSlider.fill('30');
+  await xiaPlaying(30);
+  await apply();
+  assert.equal(await xiaStored(),'30');
+  assert.equal(await stored(),'70');
   await click('#pause [data-cmd=home]');
   await playing(70);
+  assert.ok(await xia.evaluate(a=>a.paused),'返回菜单后停止夏朝音乐');
+  assert.equal(await page.evaluate(()=>window.audioOverlap),false,'菜单音乐、旁白和夏朝音乐不应叠放');
   assert.ok(await audio.evaluate((a,t)=>a.currentTime>=t,position),'回到主菜单应续播');
 
   await sound();
@@ -189,10 +224,12 @@ async function run(){
   await page.reload({waitUntil:'domcontentloaded'});
   await sound();
   await level(0);
+  assert.equal(await xiaSlider.inputValue(),'30','主菜单静音后仍独立保存夏朝音量');
   assert.equal(await page.evaluate(()=>window.menuPlayAttempts),0,'保存静音后刷新不应尝试播放');
   await click('#defaults');
   await apply();
   assert.equal(await stored(),'40');
+  assert.equal(await xiaStored(),'40','声音默认值也应恢复夏朝音量');
 
   for(const [view,id] of [['play','homeland'],['valley','world']]){
    url.searchParams.set('view',view);
@@ -200,13 +237,15 @@ async function run(){
    await page.locator('#'+id).waitFor();
    assert.ok(await leaders.isHidden(),view+' 直达应跳过领袖选择和加载画面');
    assert.equal(await page.evaluate(()=>window.narrationAttempts),0,view+' 直达不应触发旁白');
+   await page.mouse.click(3,3); // 兼容浏览器要求手势后才能播音的配置。
+   await xiaPlaying(40);
    await page.keyboard.press('Escape');
    await page.locator('#pause').waitFor();
    assert.equal(await page.evaluate(()=>window.menuPlayAttempts),0,view+' 直达不应尝试播放');
    assert.ok(await audio.evaluate(a=>a.paused));
   }
   assert.deepEqual(errors,[]);
-  console.log('通过主菜单手动播放、循环、音量预览与保存、按键独立设置、进出游戏及直达链接检查。');
+  console.log('通过主菜单循环、选人和加载旁白、夏朝五曲轮播、独立音量预览与保存、进出游戏及直达链接检查。');
  }finally{await browser.close()}
 }
 run().catch(error=>{console.error(error);process.exitCode=1});
