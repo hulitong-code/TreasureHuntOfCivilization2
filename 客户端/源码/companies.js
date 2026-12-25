@@ -12,8 +12,9 @@ const squads = [
 
 // Static equipment belongs to a single mesh. Each foot pivots at the hip so
 // the caller only changes group position and heading along the route.
-export function buildCompany(id, color) {
+export function buildCompany(id, color, solo=false) {
   const root = new T.Group();
+  const formation=solo?[[0,0]]:squads[id];
   root.name = names[id];
   const mat = new T.MeshStandardMaterial({vertexColors:true,roughness:.9,side:T.DoubleSide});
   const leather=0x513425, timber=0x86502a, edge=0xc2854b, braid=0xe1af5e, flax=0xffe4a2;
@@ -161,7 +162,7 @@ export function buildCompany(id, color) {
     }
   }
 
-  for(const [j,[x,z,size=1]] of squads[id].entries()){
+  for(const [j,[x,z,size=1]] of formation.entries()){
     scale=size;origin=[x,0,z];batch=torso;
     uniform(j);equipment(j);
     for(const s of [-1,1]){
@@ -180,7 +181,7 @@ export function buildCompany(id, color) {
   scale=1;origin=[0,0,0];batch=web?{vertices:[],tints:[]}:torso;
   // Lash the staff to one member's pack, keeping the route marker in the same
   // frame as the unit even when the group turns between hexes.
-  const bearer=[2,1,3,0,1][id], [bearerX,bearerZ]=squads[id][bearer];
+  const bearer=solo?0:[2,1,3,0,1][id], [bearerX,bearerZ]=formation[bearer];
   const px=bearerX-.052,pz=bearerZ-.056;
   post(px,.19,pz,.568,.011,timber,.008);
   for(const y of [.218,.284])rod([bearerX,y,bearerZ],[px,y,pz],.012,edge);
@@ -195,7 +196,7 @@ export function buildCompany(id, color) {
     }
   }
   const upper=complete(batch,root.name+(web?' · 队旗':' · 行装'));
-  const detail=web?companyModels(root,id,squads[id],upper,bearer):null;
+  const detail=web?companyModels(root,id,formation,upper,bearer):null;
   let walking=false,windTime=-1;
   root.userData.walk=(time,moving,span,ground,selected)=>{
     if(detail){

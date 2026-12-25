@@ -8,21 +8,24 @@ import {riverMirror} from './reflections.js';
 import {valleyLight} from './lighting.js';
 import {createFarm} from './homeland-farm.js';
 import {createActors} from './homeland-actors.js';
+import {createHall} from './homeland-hall.js';
+import {createResidents} from './homeland-residents.js';
 
 const point=(x,z)=>({x,z});
 const founder=point(0,0);
-const homes=[point(-1.17,-2.16),point(-2.88,-2.67),point(-4.16,-1.83)];
+const hub=point(-2.48,-1.7);
+const homes=[point(-.75,-1.86),point(-1.56,-3.34),point(-4.29,-1.87)];
 const shelters=[point(-6.82,-2.27),point(-7.26,-.56),point(-6.78,1.12)];
 const trail=[point(-.53,-.23),point(-1.83,-.55),point(-3.24,-.4),point(-4.58,-.63),point(-5.22,-.48),point(-5.93,-.22),point(-6.51,-.48)];
 const ditch=[point(-5.2,.65),point(-4.02,.72),point(-2.8,.77),point(-1.37,.69),point(-.24,.63),point(.65,.82),point(1.22,1.05)];
 const plots=[[-4.37,1.65,-.055],[-2.52,1.71,.02],[-.67,1.58,.09]].map(([x,z,angle])=>({x,z,w:1.64,d:1.21,angle}));
-export const valley={founder,homes,shelters,plots,trail,ditch};
+export const valley={founder,hub,homes,shelters,plots,trail,ditch};
 
 // 本关固定的河谷横断面。人物、农田、道路、水岸共用一个连续的高度函数。
 const {sin,cos}=Math, smooth=T.MathUtils.smoothstep;
 const west=z=>.95+.26*sin(z*1.16)+.17*sin(.59*z)-.078*cos(3*z);
 const east=z=>3.43+.36*sin(z*.95)+.32*cos(z*.53)+.129*sin(2*z);
-function ground(x,z){
+export function ground(x,z){
  const shore=Math.max(west(z)-x,x-east(z));
  const hill=smooth(-x+.095*sin(z*2)+.09*cos(z*3),4.84,6.54);
  const edge=smooth(Math.abs(z)+.4*cos(x*2.7),3.25,6.75)+smooth(x,4.3,6.8);
@@ -112,11 +115,11 @@ function populate(group,flora,lots){
  function random(){seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296}
  const plants=[],grass=[],objects=group.userData.objects=[...lots];
  const prop=(id,x,z,r,angle=0,y=ground(x,z)-.036)=>objects.push({id,x,z,y,r,angle,value:1});
- prop('willow',west(-3.14)-.33,-3.14,1.92,.9);
+ prop('willow',west(-3.58)-.27,-3.58,1.86,.9);
  prop('willow',east(1.34)+.31,1.34,1.74,2);
  prop('willow',west(4.5)-.36,4.5,1.52,1.2);
  prop('canoe',west(-1.1)+.52,-1.1,1.36,1.28,.008);
- prop('oak',-4.34,-3.52,1.74,1.07);
+ prop('oak',-4.72,-3.53,1.74,1.07);
  prop('oak',-5.43,3.73,1.43,2.2);
  prop('pine',-7.8,2.41,1.76,.7);
  prop('pine',-8.5,-1.53,2.07,.08);
@@ -133,10 +136,10 @@ function populate(group,flora,lots){
   const inside=x>-8.07&&x<1.21&&z>-3.61&&z<3.3;
   if(inside){
    if(x>-5.4&&x<.34&&z>-.96&&z<2.35)continue;
-   if([...homes,...shelters,founder].some(p=>Math.hypot(x-p.x,z-p.z)<.73))continue;
+   if(Math.hypot(x-hub.x,z-hub.z)<1.1||[...homes,...shelters,founder].some(p=>Math.hypot(x-p.x,z-p.z)<.73))continue;
   }
   grass.push({x,z,r:random()*.126+.073});
-  if(inside||random()<.73)continue;
+  if(inside||random()<.73||Math.hypot(x-homes[1].x,z-homes[1].z)<1.39)continue;
   const r=.87+random()*1.54;
   if(objects.some(o=>Math.hypot(x-o.x,z-o.z)<.72)||plants.some(p=>Math.hypot(x-p.x,z-p.z)<.61))continue;
   // 近岸的树冠在俯视镜头里会向上投影，不盖住田地和劳作队。
@@ -178,12 +181,13 @@ export function createCamp(canvas){
  camera.layers.enable(1);
  const nature=createScenery(scene),flora=createBotany();
  const lots=homes.map(({x,z},i)=>({id:'cottage',variant:i===1?'farmstead':'cottage',x,z,
-  y:ground(x,z)-.03,r:i===1?1.68:1.37,angle:[-.47,.23,.45][i],value:1}));
+  y:ground(x,z)-.03,r:i===1?1.54:1.25,angle:[-.29,.16,.31][i],value:1}));
  const {annexes}=buildHamlets({seed:'渭水',cells:[],sites:{},neighbors:[]},lots,true);
  const plants=populate(group,flora,lots);
  landscape(group,wet,plants);
  scene.add(group,annexes);
  const road=mountainRoad(scene),actors=createActors(scene,ground,founder);
+ const hall=createHall(scene,ground,hub),residents=createResidents(scene,ground);
  const farm=createFarm(scene,ground,plots,ditch);
  let config,moved=0,scale,width,height;
  const tilt=.86;
@@ -211,6 +215,19 @@ export function createCamp(canvas){
   const p=new T.Vector3(x,ground(x,z)+rise,z).project(camera);
   return {x:(1+p.x)*width/2,y:(1-p.y)*height/2,scale};
  }
+ // 正交镜头沿 z 轴俯视，同一屏幕像素对应固定的 x。
+ // 在地形高程范围内沿视线二分取交点，避免把高地上的指令投到山下。
+ function unproject(px,py){
+  const p=new T.Vector3(2*px/width-1,1-2*py/height,0).unproject(camera);
+  const slope=cos(tilt)/sin(tilt),base=p.z-p.y*slope;
+  let low=-.34,high=3;
+  for(let i=0;i<18;i++){
+   const y=(low+high)*.5;
+   if(ground(p.x,base+y*slope)>y)low=y;
+   else high=y;
+  }
+  return point(p.x,base+(low+high)*.5*slope);
+ }
  function draw(state,selected){
   const {time}=state;
   if(moved!==state.moved){
@@ -222,13 +239,16 @@ export function createCamp(canvas){
    });
    nature.invalidate();
   }
+  if(hall.sync(group.userData.objects,state.founded))nature.invalidate();
   nature.update(patches,-2,0,20,20,time,config.aniso);
+  hall.update(state);
   annexes.children.forEach((mesh,i)=>mesh.visible=!lots[i].modelReady);
   road(state.trail);farm.update(state.fields,state.drain,time);
-  actors.update(time,state.party,selected);
+  actors.update(time,state.party,selected==='chief');
+  residents.update(time,state.units,selected);
   flora.update(time);wet.uniforms.sec.value=time;
   mirror.update(renderer,scene,camera,config.quality,patches);
   lighting.draw(camera,config.quality,time);
  }
- return {resize,screen,draw,release(){lighting.release();mirror.dispose()}};
+ return {resize,screen,unproject,draw,release(){lighting.release();mirror.dispose()}};
 }

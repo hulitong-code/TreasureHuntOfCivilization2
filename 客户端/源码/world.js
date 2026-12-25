@@ -4,6 +4,7 @@ import {generateValley} from './valley.js';
 import {createMarch} from './march.js';
 import {buildLandscape,palette,topography} from './landscape.js';
 import {buildCompany} from './companies.js';
+import {paintMist} from './exploration.js';
 import {mountainTypes,mountainStyle,ridgeKinds} from './mountains.js';
 
 const tones=['#ffdb81','#86ede0','#ffad8e','#dbbafc','#bce985'];
@@ -29,7 +30,7 @@ function createWorld(){
     <button id="shuffle" title="换一张随机地图，重置队伍">随 机</button>
     <div class="w-space"></div>
     <button id="look" title="走近渡口 · V">观景</button>
-    <button id="mist" aria-pressed="false">迷雾</button>
+    <button id="mist" aria-pressed="true">迷雾</button>
     <button data-cmd="roster">人物志</button>
     <button data-cmd="settings">设置</button>
     <button data-cmd="pause" title="暂停菜单 · Esc">菜单</button>
@@ -175,7 +176,7 @@ function createWorld(){
  $('look').onclick=()=>sightseeing(true);$('returnOrders').onclick=()=>sightseeing(false);
  if(web)window.openScenery=view=>sightseeing(true,({river:5,forest:6,ford:3,dock:0})[view]??view);
  $('previousSpot').onclick=()=>visit(vista.index-1);$('nextSpot').onclick=()=>visit(vista.index+1);
- let running=false,covered=false,paused=false,mist=false, follow=false;
+ let running=false,covered=false,paused=false,mist=true, follow=false;
  let w,h,ratio,cx,cz,span,px,depth,xMax,zMax;
  let time=0,raf,prev,rangeKey='',hoverTime=0;
  const keys=new Set();
@@ -264,6 +265,7 @@ function createWorld(){
   roads=new Set(data.roads.flat());xMax=(data.width-1)*Math.sqrt(3);zMax=(data.height-1)*1.5;
   ridges=web?ridgeKinds(data,mountain):null;
   land=buildLandscape(data,scene,sample,march.pick,march.units,ridges);
+  mist=true;$('mist').setAttribute('aria-pressed','true');
   time=0;prev=0;hover=preview=dragging=null;endGuide();rangeKey='';
   $('seed').value=seed;
   setText($('district'),'渭河渡口');
@@ -288,13 +290,14 @@ function createWorld(){
  function inset(){
   const W=chart.width,H=chart.height,dx=W/xMax,dy=H/zMax;
   mini.drawImage(paper,0,0);
-  mini.fillStyle=mist?'#0a2227d9':'#0a222734';mini.fillRect(0,0,W,H);
+  mini.fillStyle=mist?'#102b30':'#0a222734';mini.fillRect(0,0,W,H);
   if(mist){
    mini.save();mini.beginPath();
    for(const i of march.seen){const c=data.cells[i];mini.rect(c.x*dx-dx,c.z*dy-dy,2*dx,2*dy)}
    mini.clip();mini.drawImage(paper,0,0);mini.restore();
   }
   for(const i of Object.values(data.sites)){
+   if(mist&&!march.seen.has(i))continue;
    const p=data.cells[i];mini.fillStyle='#802b1c';mini.fillRect(p.x*dx-4,p.z*dy-4,8,8);
   }
   for(const u of march.units){
@@ -342,7 +345,7 @@ function createWorld(){
     mask.beginPath();mask.ellipse(p.x*.5,p.y*.5,px*.58,px*.58*S,0,0,tau);mask.fill();
    }
    if(mist&&!guide){
-    ink.fillStyle='#102b32e5';ink.fillRect(0,0,W,H);
+    paintMist(ink,W,H);
     for(const i of march.seen)mark(i);
     ink.globalCompositeOperation='destination-out';ink.filter='blur('+Math.max(3,px*.17)+'px)';
     ink.drawImage(brush,0,0);ink.globalCompositeOperation='source-over';mask.clearRect(0,0,W,H);
@@ -410,6 +413,7 @@ function createWorld(){
   aim();
   // 放置地名时避开行军标志，尤其是聚落紧邻路口的小视角。
   for(const [name,id] of Object.entries(data.sites)){
+   if(mist&&!guide&&!march.seen.has(id))continue;
    const c=data.cells[id],p=project(c),f=clamp(1.02*px,37,144);
    const unitPoints=march.units.map(project);
    const offsets=[[0,-f],[0,f*.89],[-f*.9-32,0],[f*.9+32,0],[-f*.88,-f*.83],[f*.88,-f*.83]];
@@ -462,6 +466,7 @@ function createWorld(){
   }
   const at=unproject(hover.x,hover.y),index=march.pick(at.x,at.z),c=data.cells[index];
   if(!c){setText($('terrain'),'地图边界');return}
+  if(mist&&!guide&&!march.seen.has(index)){setText($('terrain'),'尚未探索');return}
   const where=ridges?.has(index)?mountainTypes[ridges.get(index)].label:kinds[c.kind];
   const location=[c.site||where,c.resource,roads.has(index)?'旧路':''].filter(Boolean).join(' · ');
   if(!selected){setText($('terrain'),location);return}

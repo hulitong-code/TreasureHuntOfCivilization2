@@ -175,3 +175,144 @@
  .w-hint::before{display:none}
  .w-hint #orderHint{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 }
+/* 聚点、人物生产与探索 */
+#camp-clouds,#camp-route{
+ position:absolute;inset:0;width:100%;height:100%;pointer-events:none;
+}
+#camp-route{z-index:1}
+#camp-mist[aria-pressed=true]{
+ color:#ffde99;border-color:#d8b87c;background:#ae80312b;box-shadow:inset 0 -2px #c29d58;
+}
+.camp-head,.camp-tally,.camp-bottom{z-index:5}
+#founder,#camp-crew,.camp-plot{z-index:2}
+.camp-plot{z-index:4}
+#camp-hub{
+ position:absolute;transform:translate(-50%,-1.28em);z-index:2;
+ width:calc(var(--scale)*1.78);height:calc(var(--scale)*1.26 + 1.5em);
+ min-width:62px;white-space:nowrap;
+}
+#camp-hub span{
+ position:absolute;top:-.7em;left:50%;transform:translateX(-50%);
+ display:flex;align-items:center;gap:.58em;color:#ffedbe;
+ padding:.33em 1.08em;background:linear-gradient(130deg,#162d28,#233a2e);
+ border:1px solid #edcd8e;box-shadow:0 3px 12px #0b160d80,inset 0 0 0 2px #11221c;
+}
+#camp-hub span:before,#camp-hub span:after{
+ position:absolute;content:'';width:.4em;height:.4em;border:1px solid #e3ba75;
+ background:#60452b;transform:rotate(45deg);left:-.27em;
+}
+#camp-hub span:after{right:-.27em;left:auto}
+#camp-hub b{font:normal 1.42em/1.15 Ma;letter-spacing:.14em}
+#camp-hub small{color:#f1dba4;font-size:.84em;padding-left:.61em;border-left:1px solid #d6b78675}
+#camp-hub i{position:absolute;height:3px;bottom:0;left:0;background:#ffcb73}
+#camp-hub:is(:hover,[aria-pressed=true]) span{background:linear-gradient(135deg,#62321f,#8c4529);border-color:#ffe1a6}
+#camp-hub:disabled{cursor:progress;pointer-events:none}
+.camp-resident{
+ position:absolute;width:max(27px,calc(var(--scale)*.68));height:max(34px,calc(var(--scale)*.9));
+ transform:translate(-50%,-78%);z-index:3;
+}
+.camp-resident span{
+ color:#ffecc2;position:absolute;bottom:102%;left:50%;transform:translateX(-50%);
+ padding:.22em .6em;background:#152923f2;border:1px solid var(--tone);white-space:nowrap;
+ font-size:.9em;letter-spacing:.06em;pointer-events:none;visibility:hidden;
+}
+.camp-resident:hover span,.camp-resident[aria-pressed=true] span,.camp-resident:focus-visible span{visibility:visible}
+.camp-resident[aria-pressed=true]{z-index:4}
+.camp-bottom{width:min(96vw,68em)}
+#camp-orders,#camp-production{grid-template-columns:repeat(5,minmax(0,1fr))}
+#camp-orders [data-order=found]{background:#9e713c3b;border-color:#e0af62a1}
+#camp-production,#camp-person{
+ pointer-events:auto;background:var(--camp-panel);border:1px solid var(--camp-line);
+ box-shadow:0 5px 23px #0a120e69;
+}
+#camp-production{display:grid;gap:.35em;padding:.45em;width:100%}
+#camp-production button{
+ position:relative;display:grid;align-items:center;text-align:left;grid-template-columns:auto 1fr;
+ gap:.2em .72em;padding:.8em .62em;border:1px solid #cda46559;
+ background:linear-gradient(90deg,#81745526,#92826b13);white-space:nowrap;
+}
+#camp-production img,#camp-person img{
+ width:clamp(48px,3.75vw,78px);aspect-ratio:1;object-fit:contain;
+ border-radius:50%;background:radial-gradient(ellipse at 61% 76%,#bc9760,#3d3f2e 67%,#19221d);
+ border:1px solid var(--tone,#f2ce8e);grid-row:1/4;
+}
+#camp-production strong,#camp-person strong{font:600 1.12em/1.26 var(--serif);letter-spacing:.08em}
+#camp-production small,#camp-person small{color:#d0d6be;font-size:max(11px,.83em)}
+#camp-production span{font-size:.87em;color:#f5ca80;font-variant-numeric:tabular-nums}
+#camp-production .camp-ready span{color:#bce9b1}
+#camp-production .camp-ready span:after{content:" · 选中"}
+#camp-production button:disabled:not(.camp-current){opacity:.64;cursor:default}
+#camp-production button:hover:enabled,#camp-production button.camp-current{
+ background:linear-gradient(120deg,#8c563193,#d39d462b);border-color:#f5d69c;
+}
+#camp-person{display:flex;align-items:center;gap:1em;padding:.69em 1.1em}
+#camp-person div{display:grid;gap:.34em;margin-right:1em}
+#camp-person button{border:1px solid var(--camp-line);padding:.62em 1em}
+#camp-person button:hover:enabled{background:#8e652c4d;border-color:#f7d599}
+#camp-person button:disabled{opacity:.52;cursor:default}
+@media (max-width:960px){
+ #camp-orders button{grid-template-columns:1.45em 1fr auto;padding:.6em .45em;gap:.26em}
+ #camp-orders svg{width:1.36em}
+ #camp-production button{gap:.18em .32em;padding:.68em .35em}
+ #camp-production img{width:38px}
+}
+@media(max-width:740px) and (min-height:531px){
+ #camp-production button,#camp-orders button{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:.3em;padding:.58em .12em}
+ #camp-orders svg{width:1.9em}
+ #camp-production,#camp-orders{gap:3px;padding:3px}
+ #camp-production strong,#camp-orders strong{font-size:clamp(12px,3.5vw,15px);letter-spacing:0}
+ #camp-production span{font-size:11px}
+ #camp-production small,#camp-orders small{font-size:11px;white-space:normal;line-height:1.25;min-height:2.5em;text-align:center;text-wrap:balance}
+ #camp-production img{width:42px}
+ #camp-production .camp-ready span:after{content:""}
+ #camp-production span{min-height:1.35em}
+ #camp-person{max-width:100%;gap:.5em;padding:.5em}
+ #camp-person img{width:36px}
+ #camp-person div{margin-right:0}
+ #camp-person button{white-space:nowrap;padding:.65em .4em}
+}
+@media(max-width:620px){
+ #camp-hub{transform:translate(-50%,-1.6em)}
+ #camp-hub span{gap:.33em;padding:.32em .69em}
+ #camp-hub b{font-size:1.23em}
+ .camp-head button{font-size:12px;padding:.61em .35em}
+ .camp-head{padding-inline:max(6px,var(--safe-l)) max(6px,var(--safe-r))}
+ .camp-ap{left:46%}
+ .camp-status{font-size:12px;min-height:39px}
+ .camp-status button,#camp-seconds{white-space:nowrap}
+ .camp-status button{font-size:12px;padding:.45em}
+ #camp-message{line-height:1.45}
+ #camp-message:before{display:none}
+ #camp-close{min-width:3em}
+ .camp-bottom{width:98vw}
+}
+@media(max-width:365px){
+ .camp-name h1{font-size:15px}
+ .camp-head nav{gap:2px}
+ .camp-head button{padding-inline:.23em}
+ #camp-person img{display:none}
+ #camp-production span{white-space:normal;letter-spacing:-.03em}
+ .camp-head:has(#camp-reset:focus) .camp-ap{left:41%}
+}
+@media (max-height:530px) and (orientation:landscape){
+ .camp-bottom{width:min(97vw,790px)}
+ #camp-orders button{display:flex;padding:.34em .16em;gap:.16em}
+ #camp-orders strong{font-size:13px;letter-spacing:0}
+ #camp-orders svg{width:1.32em}
+ #camp-production{gap:3px;padding:3px}
+ #camp-production button{padding:3px;gap:1px 4px}
+ #camp-production strong{font-size:13px;letter-spacing:0}
+ #camp-production img{width:31px;grid-row:1/3}
+ #camp-production small{display:none}
+ #camp-person{padding:3px 8px}
+ #camp-person img{width:36px}
+ #camp-person button{padding:.45em}
+ .camp-status{min-height:27px}
+ #camp-hub b{font-size:1.2em}
+}
+@media(max-height:365px) and (orientation:landscape){
+ #camp-production img,#camp-orders svg{display:none}
+ #camp-production button{display:flex;justify-content:space-evenly;align-items:center}
+ #camp-production span,#camp-production strong{font-size:11px}
+ .camp-bottom{gap:2px}
+}

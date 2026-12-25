@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createHomeland, orders} from '../源码/homeland-rules.js';
+import {createHomeland, orders, residents} from '../源码/homeland-rules.js';
 
 const point = (x,z) => ({x,z});
 const land = {
@@ -11,6 +11,15 @@ const land = {
   homes: [point(-.2,-1),point(-.6,-1),point(-1,-1)],
   shelters: [point(-4,-2),point(-4,-3),point(-5,-2)]
 };
+const camp={...land,hub:point(-2.48,-1.7)};
+
+function established(){
+  const game=createHomeland(camp);
+  assert.equal(game.issue('found'),'');
+  game.tick(game.state.job.remaining);
+  assert.ok(game.state.founded);
+  return game;
+}
 
 test('时间流逝不会自行开田，必须指定空地并付费',()=>{
   const {state,tick,reason,issue} = createHomeland(land);
@@ -104,7 +113,7 @@ test('先勘察再逐户转移，路径连续、无涉水和瞬移',()=>{
 });
 
 test('整帧越过任务与小步推进结果一致',()=>{
-  const a = createHomeland(land), b = createHomeland(land);
+  const a = createHomeland(camp), b = createHomeland(camp);
   for (const kind of Object.keys(orders)) {
     assert.equal(a.issue(kind,0),'');
     assert.equal(b.issue(kind,0),'');
@@ -114,4 +123,137 @@ test('整帧越过任务与小步推进结果一致',()=>{
     assert.deepEqual({...b.state,time:a.state.time},a.state);
     assert.equal(a.state.job,null);
   }
+});
+
+test('建立聚点需三点和一支劳作队，竣工后即可生产，不能重复建立',()=>{
+  const {state,issue,tick,produce}=createHomeland(camp);
+  assert.ok(createHomeland(land).issue('found'));
+  assert.ok(produce(0));
+  assert.equal(state.production,null);
+  assert.equal(state.ap,5);
+  state.ap=2.75;
+  assert.ok(issue('found'));
+  assert.equal(state.building,false);
+  assert.equal(state.job,null);
+  tick(.25);
+  assert.equal(issue('found'),'');
+  assert.equal(state.ap,0);
+  assert.equal(state.job.phase,'out');
+  assert.ok(state.building);
+  assert.equal(state.foundation,0);
+  tick(2);
+  assert.equal(state.job.phase,'work');
+  assert.ok(state.foundation>0&&state.foundation<1);
+  assert.equal(state.founded,false);
+  assert.ok(issue('found'));
+  assert.ok(issue('farm',0));
+  assert.ok(produce(1));
+  assert.equal(state.ap,2);
+  tick(state.job.remaining-.2);
+  assert.equal(state.job.phase,'back');
+  assert.equal(state.foundation,1);
+  assert.ok(state.founded&&!state.building);
+  assert.ok(issue('survey'));
+  assert.equal(produce(1),'');
+  tick(.25);
+  assert.equal(state.job,null);
+  assert.ok(issue('found'));
+  assert.equal(state.units.length,0);
+  assert.equal(state.production.id,1);
+});
+
+test('生产和劳作共享行动点但可以并行，生产槽唯一，取消只退实付点数',()=>{
+  const {state,issue,tick,produce,cancelProduction,productionReason}=established();
+  for(const id of [-1,5,1.5,'0',undefined,null])assert.ok(produce(id));
+  assert.equal(state.ap,5);
+  assert.equal(issue('drain'),'');
+  tick(.99);
+  assert.ok(productionReason(1));
+  assert.ok(produce(1));
+  assert.equal(state.production,null);
+  tick(.01);
+  assert.equal(produce(1),'');
+  assert.equal(state.ap,0);
+  tick(3);
+  assert.equal(state.production.progress,.75);
+  assert.equal(state.production.remaining,1);
+  assert.equal(state.job.kind,'drain');
+  const before=structuredClone(state);
+  assert.ok(produce(1));
+  assert.ok(produce(2));
+  assert.deepEqual(state,before);
+  cancelProduction();
+  assert.equal(state.ap,5);
+  assert.equal(state.production,null);
+  assert.deepEqual(state.job,before.job);
+  tick(12);
+  assert.equal(state.drain,1);
+  assert.deepEqual(state.units,[]);
+  assert.equal(produce(3),'');
+  tick(residents[3].seconds);
+  assert.equal(produce(1),'');
+  assert.equal(state.ap,4);
+  assert.equal(issue('farm',0),'');
+  cancelProduction();
+  cancelProduction();
+  assert.equal(state.ap,2);
+  tick(12);
+  assert.deepEqual(state.units.map(u=>u.id),[3]);
+  assert.equal(produce(4),'');
+  tick(3);
+  cancelProduction();
+  assert.equal(state.ap,5);
+});
+
+test('五类人物分开到任，重复生产不扣点，专长影响后续费用与工期',()=>{
+  const trained=established(),basic=established();
+  const {state,produce,tick,has,price}=trained;
+  assert.equal(residents.length,5);
+  for(const id of [3,1,0,2,4]){
+    const {cost,seconds}=residents[id];
+    const paid=cost-(has(3)?1:0);
+    assert.equal(price(id),paid);
+    assert.equal(produce(id),'');
+    assert.equal(state.ap,5-paid);
+    tick(seconds-.01);
+    assert.equal(has(id),false);
+    tick(.01);
+    assert.equal(state.production,null);
+    assert.equal(has(id),true);
+    assert.ok(produce(id));
+    assert.equal(state.ap,5);
+    const unit=state.units.at(-1);
+    assert.equal(unit.id,id);
+    assert.equal(unit.ap,5);
+    assert.ok(!unit.moving&&!unit.resting&&!unit.target);
+    for(const other of state.units.slice(0,-1))assert.ok(Math.hypot(unit.x-other.x,unit.z-other.z)>.51);
+  }
+  assert.equal(state.units.length,5);
+  for(const kind of ['survey','move','farm','drain']){
+    assert.equal(basic.issue(kind,0),'');
+    assert.equal(trained.issue(kind,0),'');
+    assert.equal(state.ap,basic.state.ap+(kind==='move'?1:0));
+    assert.equal(state.job.remaining*2,basic.state.job.remaining);
+    basic.tick(30);trained.tick(30);
+  }
+});
+
+test('长帧与逐帧结算的生产和劳作一致，中途到任不改变已派工期',()=>{
+  const a=established(),b=established();
+  for(const game of [a,b]){
+    assert.equal(game.produce(4),'');
+    game.tick(1);
+    assert.equal(game.issue('farm',0),'');
+  }
+  const duration=a.state.job.remaining;
+  a.tick(12);
+  for(let i=0;i<32;i++)b.tick(.125);
+  assert.ok(b.has(4));
+  assert.equal(b.state.job.remaining,duration-4);
+  for(let i=0;i<64;i++)b.tick(.125);
+  assert.deepEqual({...b.state,time:a.state.time},a.state);
+  assert.deepEqual(a.state.fields,[1,0,0]);
+  assert.deepEqual(a.state.units.map(u=>u.id),[4]);
+  assert.equal(a.state.production,null);
+  assert.equal(a.state.job,null);
 });

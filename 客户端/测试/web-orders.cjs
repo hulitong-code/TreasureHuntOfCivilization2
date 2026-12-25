@@ -41,6 +41,7 @@ async function run(){
   }
 
   await guardStatus('待命');
+  assert.equal(await page.getAttribute('#mist','aria-pressed'),'true');
   await page.click('#hold');
   await cleared();
   await rightClick(guardPoint);
@@ -62,7 +63,9 @@ async function run(){
   await apply();
   assert.match(await page.innerText('#orderHint'),/Q选队.*R行军.*C \/ B取消/);
   await page.mouse.click(...guardPoint);
-  await cleared();
+  // 此刻鼠标还悬停在可选人物上，悬停手形与是否选中无关。
+  assert.equal(await active.count(),0,'改绑后原左键不得选队');
+  assert.ok(await halt.isDisabled()&&await find.isDisabled());
   await page.keyboard.press('q');
   await selected(0);
   await rightClick(destination);
@@ -100,6 +103,8 @@ async function run(){
   await guardStatus('行军');
   await selected(0);
   assert.ok(await halt.isEnabled());
+  await page.click('#mist');
+  assert.equal(await page.getAttribute('#mist','aria-pressed'),'false');
   await page.click('#mist');
   await selected(0);
   assert.equal(await page.getAttribute('#mist','aria-pressed'),'true');

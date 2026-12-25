@@ -31,7 +31,7 @@ async function encode(input,file,options){
 }
 async function run(){
  const glbs=require('./models.cjs').models();
- for(const folder of ['assets/4k','assets/xia','assets/ground','licenses']){
+ for(const folder of ['assets/4k','assets/xia','assets/ground','assets/portraits','licenses']){
   fs.mkdirSync(path.join(output,folder),{recursive:true});
  }
  for(const file of glbs){
@@ -52,6 +52,9 @@ async function run(){
   await encode(path.join(__dirname,'ground',file),'assets/ground/'+file,{quality:89,chromaSubsampling:'4:4:4'});
  }
  copy('icon.png');
+ for(const id of ['guard','scout','settler','trader','artisan']){
+  copy('portraits/'+id+'.webp','assets/portraits/'+id+'.webp',__dirname);
+ }
  for(const file of ['world.css','figures.js'])copy(file);
  // 网页直接从场景源码打包，不覆盖离线客户端上一次发布的渲染脚本。
  const source=path.join(client,'源码');
@@ -72,19 +75,19 @@ async function run(){
  let html=read('index.html')
   .replace('initial-scale=1','initial-scale=1,viewport-fit=cover')
   .replace('<title>利葛特的文明求索2</title>',`<title>利葛特的文明求索2 · 夏代河谷｜三剑客</title>
-<meta name="description" content="从夏代河畔开始，派出劳作队勘察高地、开田、疏沟和迁居。另可探索随机河谷与夏代人物志。">
+<meta name="description" content="在夏代河畔建立苇湾聚点，生产人物，探索迷雾，派出劳作队勘察、开田、疏沟和迁居。">
 <link rel="icon" href="./icon.png">
 <link rel="canonical" href="https://3swordsmen.com/wenming2/">`)
   .replace('<script defer src="scene.js">','<link rel="stylesheet" href="./web.css">\n<link rel="stylesheet" href="./brand.css">\n<script defer src="brand.js"></script>\n<script defer src="scene.js">')
-  .replace('<main id="home">','<main id="home"><div class="web-brand"><a href="https://3swordsmen.com/">三剑客</a><span id="delivery">4K 模型 · 0.2.4</span><a id="river-link" href="?view=village">看村落</a></div>')
+  .replace('<main id="home">','<main id="home"><div class="web-brand"><a href="https://3swordsmen.com/">三剑客</a><span id="delivery">4K 模型 · 0.2.5</span><a id="river-link" href="?view=village">看村落</a></div>')
   .replace('<button data-cmd="world" class="selected">','<button data-cmd="play" class="selected"><span>正式游戏</span><em>河畔奠基</em></button>\n   <button data-cmd="world">')
   .replace('<main id="world"', '<main id="homeland" hidden aria-label="正式游戏 · 河畔奠基"></main>\n<main id="world"')
   .replace('行军暂停','游戏暂停').replace('继续行军','继续游戏')
   .replaceAll('画面设置','游戏设置')
-  .replace('本版可在随机河谷调动队伍','正式游戏已开放河畔奠基。点击奠基者派出劳作队，亲手选地开田，或先探明高地小路。还可在随机河谷调动队伍')
+  .replace('本版可在随机河谷调动队伍','点击奠基者建立苇湾聚点，生产人物，穿过迷雾探察高地。劳作队可同时开田、疏沟或护送住户。还可在随机河谷调动队伍')
   .replace('战役尚未开放。','后续时代尚未开放。')
   .replace('data-cmd="exit"><span>退出游戏','data-cmd="site"><span>返回官网')
-  .replaceAll('0.2.0','0.2.4').replaceAll('夏代预览版', '夏代网页版');
+  .replaceAll('0.2.0','0.2.5').replaceAll('夏代预览版', '夏代网页版');
  write('client.js',read('client.js').replace("home:'exit'",'home:null')
   .replace("'gallery', 'world']", "'gallery', 'world', 'homeland']")
   .replace("current === 'world' && !!modal()", "(current === 'world' || current === 'homeland') && !!modal()")

@@ -39,7 +39,7 @@ function pop(heap) {
 
 export function createMarch(data) {
   const {cells, neighbors, sites, roads} = data;
-  const seen = new Set(cells.filter(c=>c.known).map(c=>c.i));
+  const seen = new Set();
   const road = new Set(roads.flat());
   const occupied = new Set();
   function spawn(name) {
@@ -50,7 +50,7 @@ export function createMarch(data) {
         choices.push(i);
       }
       if (choices.length >= 8) break;
-      for (const j of neighbors[i]) if (seen.has(j) && !cells[j].blocked) queue.add(j);
+      for (const j of neighbors[i]) if (cells[j].known && !cells[j].blocked) queue.add(j);
     }
     // 北侧高屋会遮住旗手。优先站在聚落前方或两侧的开阔地和旧路上。
     const origin=cells[sites[name]];
@@ -290,5 +290,8 @@ export function createMarch(data) {
     if(!Number.isFinite(dt)||dt<=0)return;
     for(const u of units) advance(u,dt);
   }
+  // 地图生成器预留的开局区域用于挑选出生点。玩家只看见聚落和实际队伍的视野。
+  for(const cell of Object.values(sites))reveal({cell});
+  for(const unit of units)reveal(unit);
   return {units,range,route,go,stop,tick,seen,pick};
 }

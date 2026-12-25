@@ -12,10 +12,12 @@ test('五支队伍在不同的可通行地点集结，行动力各自独立',()=
   assert.deepEqual(m.units.map(u=>u.name),['河卫','勘河人','迁居队','渡口行商','治水工匠']);
   assert.equal(new Set(m.units.map(u=>u.cell)).size,5);
   assert.equal(new Set(m.units.map(u=>u.max)).size,5);
-  assert.deepEqual(m.seen,new Set(data.cells.filter(c=>c.known).map(c=>c.i)));
+  assert.ok(m.seen.size<data.cells.filter(c=>c.known).length);
+  for(const i of Object.values(data.sites))assert.ok(m.seen.has(i));
   for (const u of m.units) {
     const c=data.cells[u.cell];
     assert.ok(c.known&&!c.site&&!c.blocked);
+    assert.ok(m.seen.has(c.i)&&data.neighbors[c.i].every(i=>m.seen.has(i)));
     assert.equal(u.ap,u.max);
     assert.equal(m.pick(u.x,u.z),u.cell);
     assert.equal(m.range(u).get(u.cell),0);
