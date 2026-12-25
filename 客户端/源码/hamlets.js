@@ -1,9 +1,10 @@
 import * as T from 'three';
 
 // A local frame faces +Z. Reed Bay's main street and landing face the water.
-export function buildHamlets({seed, cells, sites, neighbors}) {
-  const group = new T.Group();
-  group.name = '河谷三邑';
+export function buildHamlets({seed, cells, sites, neighbors},lots=[],web=false) {
+  const villages=new T.Group(),annexes=new T.Group();
+  villages.name = '河谷三邑';
+  annexes.name = '村落 · 远景院舍';
   const mat = new T.MeshStandardMaterial({vertexColors:true, roughness:0.92, side:T.DoubleSide});
   const colors = new Map();
   const tau = Math.PI * 2;
@@ -15,8 +16,10 @@ export function buildHamlets({seed, cells, sites, neighbors}) {
   const turn = (x,y,z,a)=>[x*Math.cos(a)+z*Math.sin(a),y,z*Math.cos(a)-x*Math.sin(a)];
   const round = (x,y,z,r,a)=>[x+r*Math.cos(a),y,z+r*Math.sin(a)];
 
-  for(const [name,index] of Object.entries(sites)) {
-    const cell = cells[index], bank = neighbors[index].map(i=>cells[i]).find(c=>c.kind==='water');
+  const plans=Object.entries(sites).map(([name,index])=>({name,index}));
+  for(const lot of lots)plans.push({name:lot.id,lot});
+  for(const {name,index,lot} of plans) {
+    const cell = cells[index], bank = !lot&&neighbors[index].map(i=>cells[i]).find(c=>c.kind==='water');
     let state = 1;
     for(const s of String(seed)+name) state = Math.imul(state^s.charCodeAt(0),16777619)>>>0;
     function rnd() {
@@ -282,11 +285,33 @@ export function buildHamlets({seed, cells, sites, neighbors}) {
           round(x,.05+rnd()*.06,z,.05+rnd()*.042,a),j%2?0x889545:0x9ca14a);
       }
     }
-    fence([-.763,0,-.34],[-.483,0,-.516],6);
-    fence([-.387,0,-.63],[0,0,-.85],7);
-    fence([0,0,-.85],[.396,0,-.63],8);
-    for(const [x,z] of [[-.68,-.36],[.612,-.36],[-.707,.29],[.019,-.746],[-.276,-.636]])reeds(x,z);
-    if(name==='苇湾'){
+    if(!lot){
+      fence([-.763,0,-.34],[-.483,0,-.516],6);
+      fence([-.387,0,-.63],[0,0,-.85],7);
+      fence([0,0,-.85],[.396,0,-.63],8);
+      for(const [x,z] of [[-.68,-.36],[.612,-.36],[-.707,.29],[.019,-.746],[-.276,-.636]])reeds(x,z);
+    }
+    if(lot){
+      // 与精细模型共用地基、朝向和尺寸。载入前以及远景裁剪时仍保留完整院落。
+      if(name==='council'){
+        lodge(0,-.055,0,.836,.524,.228,.207);
+        box(0,.033,.28,.94,.075,.233,earth);
+        for(const u of [-.40,-.16,.16,.40])post(u,.067,.335,.22,.019,bark);
+        for(const sign of [-1,1])pole([.45*sign,.273,.35],[.45*sign,.382,.124],.018,wood);
+        panel([-.456,.38,.124],[-.456,.28,.375],[.456,.28,.375],[.456,.38,.124],straw);
+        pole([-.47,.28,.375],[.47,.28,.375],.02,strawDark);
+      }else if(name==='granary'){
+        silo(-.214,-.054,.188);silo(.205,.044,.14);
+      }else if(name==='tower'){
+        watch(0,-.047,0);
+      }else if(name==='kiln'){
+        post(.147,0,-.118,.28,.317,soil,.265);
+        post(.147,.28,-.118,.16,.265,earth,.14);
+        post(.147,.44,-.118,.014,.076,dark);
+        lodge(-.278,.041,0,.26,.403,.149,.11);
+        box(.147,.103,.168,.138,.186,.07,dark);
+      }else lodge(0,0,0,.498,.849,.262,.269);
+    }else if(name==='苇湾'){
       lodge(-.134,-.334,-.12,.657,.32,.216,.196);
       watch(.496,-.127,.19);
       lodge(-.472,.181,.36,.308,.214,.159,.126);
@@ -294,7 +319,7 @@ export function buildHamlets({seed, cells, sites, neighbors}) {
       logs(.397,.337);jar(-.232,.399,.98);jar(-.29,.467,.7);
       for(const [x,z] of [[-.367,.561],[-.261,.656],[.304,.581],[.386,.609]])reeds(x,z);
       worker(.073,.264,red);worker(-.108,.018,0x435656,false);
-      if(bank)landing(bank.elev-cell.elev);
+      if(bank&&!web)landing(bank.elev-cell.elev);
     }else if(name==='高岸'){
       silo(-.441,-.143,.183);silo(.012,-.427,.181);silo(.458,-.198,.151);
       lodge(.241,.263,-.27,.438,.235,.196,.141,true);
@@ -323,10 +348,18 @@ export function buildHamlets({seed, cells, sites, neighbors}) {
     geo.computeVertexNormals();
     const mesh = new T.Mesh(geo,mat);
     mesh.name = name;
-    mesh.position.set(cell.x,cell.elev,cell.z);
-    mesh.rotation.y=name==='苇湾'&&bank?Math.atan2(bank.x-cell.x,bank.z-cell.z):0;
     mesh.castShadow = mesh.receiveShadow = true;
-    group.add(mesh);
+    if(lot){
+      mesh.position.set(lot.x,lot.y,lot.z);
+      mesh.rotation.y=lot.angle;
+      mesh.scale.setScalar(lot.r*(lot.id==='tower'?1.52:1));
+      annexes.add(mesh);
+    }else{
+      mesh.position.set(cell.x,cell.elev,cell.z);
+      mesh.rotation.y=name==='苇湾'&&bank?Math.atan2(bank.x-cell.x,bank.z-cell.z):0;
+      if(web)mesh.scale.set(1.22,1.18,1.22);
+      villages.add(mesh);
+    }
   }
-  return group;
+  return {villages,annexes};
 }

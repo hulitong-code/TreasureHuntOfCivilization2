@@ -63,3 +63,20 @@ export function terrainSurface(){
  return mat;
 }
 export function gravelMap(){return field('gravelly_sand',false)}
+export function bedrock(){
+ const m=new T.MeshStandardMaterial({
+  map:field('cliff_side',false),normalMap:field('cliff_side',true),
+  normalScale:new T.Vector2(1.18,1.18),roughness:.93,vertexColors:true,
+ });
+ m.onBeforeCompile=shader=>{
+  shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+   vec3 sampleStone=texture2D(map,vMapUv).rgb;
+   float relief=dot(sampleStone,vec3(.28,.56,.16));
+   vec3 fine=texture2D(map,3.*vMapUv+vec2(.43,.15)).rgb;
+   float crevices=smoothstep(.023,.128,relief);
+   diffuseColor.rgb*=clamp(.06+relief*5.1+fine.g*1.28,.21,1.65)*mix(.71,1.,crevices);
+   diffuseColor.rgb+=fine.rrr*.04*crevices;
+  `);
+ };
+ return m;
+}

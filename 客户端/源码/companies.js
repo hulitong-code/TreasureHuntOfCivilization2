@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {companyModels} from './company-models.js';
 
 const names = ['河卫', '勘河人', '迁居队', '渡口行商', '治水工匠'];
 const squads = [
@@ -173,14 +174,18 @@ export function buildCompany(id, color) {
       legs.push({leg,s,size,phase:j*.46});
     }
   }
-  scale=1;origin=[0,0,0];batch=torso;
+  const web=typeof document!=='undefined' && !!document.documentElement.dataset.models;
+  // 近景队员和远景简模共用同一面旗，切换时保留队色和旗手位置。
+  const low=web?complete(torso,root.name+' · 远景'):null;
+  scale=1;origin=[0,0,0];batch=web?{vertices:[],tints:[]}:torso;
   // Lash the staff to one member's pack, keeping the route marker in the same
   // frame as the unit even when the group turns between hexes.
-  const [bearerX,bearerZ]=squads[id][[2,1,3,0,1][id]];
+  const bearer=[2,1,3,0,1][id], [bearerX,bearerZ]=squads[id][bearer];
   const px=bearerX-.052,pz=bearerZ-.056;
   post(px,.19,pz,.568,.011,timber,.008);
   for(const y of [.218,.284])rod([bearerX,y,bearerZ],[px,y,pz],.012,edge);
   post(px,.735,pz,.05,.019,flax,.002);
+  const clothStart=batch.vertices.length/3;
   const at=(t,v)=>[px+.305*t,.72-.158*v-.023*Math.sin(t*4),pz+.042*Math.sin(7*t)];
   for(let j=0;j<12;j++){
     const a=j/12,b=(j+1)/12,tip=t=>.38*Math.pow(t,7);
@@ -189,9 +194,30 @@ export function buildCompany(id, color) {
       quad(uv(a,u),uv(b,u),uv(b,v),uv(a,v),tint,1+.16*Math.sin(a*7));
     }
   }
-  const upper=complete(torso,root.name+' · 行装');
-  let walking=false;
-  root.userData.walk=(time,moving)=>{
+  const upper=complete(batch,root.name+(web?' · 队旗':' · 行装'));
+  const detail=web?companyModels(root,id,squads[id],upper,bearer):null;
+  let walking=false,windTime=-1;
+  root.userData.walk=(time,moving,span,ground,selected)=>{
+    if(detail){
+      if(time!==windTime){
+        windTime=time;
+        const p=upper.geometry.attributes.position;
+        for(let i=clothStart;i<p.count;i++){
+          const t=(p.getX(i)-px)/.305;
+          const gust=Math.sin(t*7-time*3.7+id)*.036+Math.sin(t*13-time*6.1)*.009;
+          p.setZ(i,pz+gust*t);
+        }
+        p.needsUpdate=true;
+        upper.geometry.computeVertexNormals();
+      }
+      const showLow=!detail(time,moving,span,ground,selected);
+      if(low.visible!==showLow){
+        low.visible=showLow;
+        for(const {leg} of legs)leg.visible=showLow;
+        if(showLow){upper.position.set(0,0,0);walking=true}
+      }
+      if(!showLow)return;
+    }
     if(!walking&&!moving)return;
     walking=!!moving;
     const t=time*11;
@@ -202,6 +228,7 @@ export function buildCompany(id, color) {
       leg.position.y=size*Math.max(.1375,.1375*Math.cos(angle)+heel*Math.sin(angle));
     }
     upper.position.y=walking?.008*Math.abs(Math.sin(t)):0;
+    if(low)low.position.y=upper.position.y;
   };
   return root;
 }

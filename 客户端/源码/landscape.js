@@ -2,7 +2,8 @@ import {readModel} from './assets.js';
 import {courtyards} from './homesteads.js';
 import {createBotany} from './botany.js';
 import {createRiver} from './river.js';
-import {terrainSurface,gravelMap} from './earth.js';
+import {terrainSurface,gravelMap,bedrock} from './earth.js';
+import {mountainTypes,ridgeGeometry} from './mountains.js';
 import {createScenery} from './scenery.js';
 import * as T from 'three';
 import {buildHamlets} from './hamlets.js';
@@ -72,20 +73,17 @@ async function villageFile(id){
  return stored.get(id)
 }
 
-export function buildLandscape(data,scene,sample,pick,units=[]){
+export function buildLandscape(data,scene,sample,pick,units=[],ridges=null){
  const staticGroup=new T.Group();scene.add(staticGroup);
  const {cells,seed,sites,roads,width:W,height:H}=data;
  const flora=createBotany(),nature=createScenery(scene);
  const fieldAt=(x,z)=>{
   const val=sample(x,z,null,true);
   if(!val)return 0;
-  for(const b of lots){
-   const d=(b.x-x)**2+(b.z-z)**2;
-   if(d<b.r*b.r*.4)return 0;
-  }
+  if(occupiedYard(x,z))return 0;
   return val;
  };
- const earth=terrainSurface(),wet=createRiver();
+ const earth=terrainSurface(),wet=createRiver(),strata=ridges?bedrock():null;
  const m=new T.MeshStandardMaterial({map:gravelMap(),roughness:1});
  m.onBeforeCompile=shader=>{
   shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
@@ -113,34 +111,68 @@ export function buildLandscape(data,scene,sample,pick,units=[]){
  }
  // 村落外围沿坡选址。避开渡口、队伍出生位置、山崖和已有建筑。
  const camps=units.map(u=>({x:u.x,z:u.z})),lots=[],spurs=[];
+ const centers=Object.values(sites).map(i=>cells[i]);
+ const roadPoints=[...roadsSet].map(i=>cells[i]);
+ const obstacles=cells.filter(c=>(c.kind==='mountain'||c.kind==='stone')&&
+   centers.some(s=>Math.abs(c.x-s.x)<8&&Math.abs(c.z-s.z)<8));
+ const web=!!document.documentElement.dataset.models;
  const siteRand=hash(seed+'-houses');
  function homestead(site,id,r){
   const c=cells[sites[site]];
+  const hall=id==='council', clearance=r*.76;
   let best=Infinity,where=null;
-  for(let j=0;j<96;j++){
-   const angle=j*2.39996+siteRand()*.19,d=1.48+.5*r+j*.016;
+  for(let j=0;j<(hall?224:150);j++){
+   const angle=j*2.39996+siteRand()*.19,d=1.23+clearance+j*.014;
    const x=c.x+Math.sin(angle)*d,z=c.z+Math.cos(angle)*d;
    const t=cells[pick(x,z)],y=sample(x,z);
    if(!t||t.blocked||t.site||t.kind==='ford'||y<.135||roadsSet.has(t.i))continue;
-   if(camps.some(p=>Math.hypot(p.x-x,p.z-z)<r*.52+.88))continue;
-   if(Object.values(sites).some(i=>Math.hypot(cells[i].x-x,cells[i].z-z)<r*.51+1.16))continue;
-   if(lots.some(b=>Math.hypot(b.x-x,b.z-z)<(r+b.r)*.62))continue;
-   const heights=[0,1.57,3.14,4.71].map(a=>sample(x+r*.43*Math.cos(a),z+r*.43*Math.sin(a)));
-   if(Math.min(...heights)<.084)continue;
-   const slope=Math.max(...heights)-Math.min(...heights);
-   const score=d+slope*5+(t.kind==='plain'?0:t.kind==='field'?.11:.59)+(z>c.z?.24:0);
-   if(score<best){best=score;where={x,z,y:Math.min(y,...heights)-.028,r,id,angle:Math.atan2(c.x-x,c.z-z),value:1.04}}
+   if(camps.some(p=>Math.hypot(p.x-x,p.z-z)<clearance+.76))continue;
+   if(centers.some(p=>Math.hypot(p.x-x,p.z-z)<clearance+1.18))continue;
+   if(obstacles.some(p=>Math.hypot(p.x-x,p.z-z)<clearance+(p.kind==='mountain'?1.46:.95)))continue;
+   if(lots.some(b=>Math.hypot(b.x-x,b.z-z)<clearance+b.clearance))continue;
+   // 先找通向村心的干燥短径，避开旧路、先建的院墙、河沟与石场。
+   if(roadPoints.some(p=>Math.hypot(p.x-x,p.z-z)<clearance+.19))continue;
+   const breaksPath=spurs.some(([a,b])=>{
+    const dx=b.x-a.x,dz=b.z-a.z,u=clamp(((x-a.x)*dx+(z-a.z)*dz)/(dx*dx+dz*dz),0,1);
+    return Math.hypot(a.x+u*dx-x,a.z+u*dz-z)<clearance+.06;
+   });
+   if(breaksPath)continue;
+   let blocked=false;
+   for(let u=.18;u<.86;u+=.09){
+    const X=c.x+u*(x-c.x),Z=c.z+u*(z-c.z);
+    if(sample(X,Z)<.09||lots.some(p=>Math.hypot(p.x-X,p.z-Z)<p.clearance+.06)){blocked=true;break}
+   }
+   if(blocked)continue;
+   const h=[y];
+   for(let k=0;k<8;k++)h.push(sample(x+r*.54*Math.sin(angle+k*Math.PI/4),z+r*.54*Math.cos(angle+k*Math.PI/4)));
+   h.sort((a,b)=>a-b);
+   const slope=h[8]-h[0];
+   if(h[0]<.097||slope>.20)continue;
+   const score=d+slope*7+(t.kind==='plain'?0:t.kind==='field'?.27:.42)+(z>c.z?.46:0)+
+    (hall?.6*(1+Math.cos(angle)):0);
+   if(score<best){
+    best=score;
+    // 夯土垫层承托建筑，朝向院门。屋脚略埋入台面，避免悬空或半截埋入斜坡。
+    where={x,z,y:h[7]+(hall?.04:.01),clearance,r,id,angle:Math.atan2(c.x-x,c.z-z),value:1.02+.11*Math.cos(3.7*x+z)};
+   }
   }
-  if(!where)return;
+  if(!where)return false;
   lots.push(where);
   spurs.push([c,where]);
+  return true;
  }
+ if(web&&!homestead('苇湾','council',1.83)&&!homestead('高岸','council',1.83))homestead('苇湾','council',1.49);
  homestead('高岸','granary',1.16);homestead('石滩','kiln',1.03);
  homestead('苇湾','cottage',1.06);homestead('高岸','tower',.8);
- for(const name of ['石滩','高岸','苇湾','石滩','高岸'])homestead(name,'cottage',.82+siteRand()*.29);
- const yards=courtyards(lots,sample,scene);
+ for(const name of ['石滩','高岸','苇湾','石滩','高岸'])homestead(name,'cottage',.79+siteRand()*.24);
+ const yards=courtyards(lots,sample,scene,centers);
+ const pads=[...lots,...centers.map(({x,z})=>({x,z,clearance:1.21}))];
+ function occupiedYard(x,z){
+  return pads.some(b=>Math.abs(b.x-x)<b.clearance&&
+    (b.x-x)**2+(b.z-z)**2<b.clearance*b.clearance);
+ }
  function busy(x,z){
-  return camps.some(c=>(c.x-x)**2+(c.z-z)**2<.56)||lots.some(b=>(b.x-x)**2+(b.z-z)**2<(b.r*.65)**2);
+  return camps.some(c=>(c.x-x)**2+(c.z-z)**2<.56)||occupiedYard(x,z);
  }
  function makePatch(ix,iz){
   const x0=ix*edge,z0=iz*edge,K=96,rand=hash(seed+'#'+ix+'_'+iz),group=new T.Group();
@@ -163,7 +195,7 @@ export function buildLandscape(data,scene,sample,pick,units=[]){
    river.geometry.setAttribute('bed',new T.BufferAttribute(bed,1));river.receiveShadow=true;
    group.add(river)
   }
-  const batches={},plants=[],grass=[],crops=[];
+  const batches={},plants=[],grass=[],crops=[],peaks=ridgeGeometry(T);
   const objects=group.userData.objects=lots.filter(p=>p.x>=x0&&p.x<x0+edge&&p.z>=z0&&p.z<z0+edge);
   const prop=(id,x,z,r,angle,y,value=.93+rand()*.15)=>objects.push({id,x,z,r,angle,y,value});
   if(bay.x>=x0&&bay.x<x0+edge&&bay.z>=z0&&bay.z<z0+edge&&shoreline){
@@ -225,11 +257,13 @@ export function buildLandscape(data,scene,sample,pick,units=[]){
     }
     if(kind==='mountain'||kind==='stone'){
      const big=kind==='mountain';
-     prop(big?'cliff':'outcrop',x,z,big?2.21+rand()*.81:1.53+rand()*.29,rand()*6.28,
-      sample(x,z)-(big?.56:.23));
+     const type=big&&ridges?.get(c.i);
+     if(type)peaks.peak(c,type,hash(seed+'-ridge-'+c.i),sample,objects,plants);
+     else prop(big?'cliff':'outcrop',x,z,big?2.21+rand()*.81:1.53+rand()*.29,rand()*6.28,
+       sample(x,z)-(big?.56:.23));
      for(let j=0;j<(big?6:5);j++){
       const a=rand()*6.28,r=rand()*1.08;
-      rock(x+Math.sin(a)*r,z+Math.cos(a)*r,(.12+rand()*.27)*(big?1.20-.54*r:.57),big?(rand()>.4?0x807e6c:0x999383):0xa4a18f);
+      rock(x+Math.sin(a)*r,z+Math.cos(a)*r,(.12+rand()*.27)*(big?1.20-.54*r:.57),type?mountainTypes[type].rock:big?(rand()>.4?0x807e6c:0x999383):0xa4a18f);
      }
     }
     if(kind==='ford'){
@@ -276,6 +310,13 @@ export function buildLandscape(data,scene,sample,pick,units=[]){
     mesh.instanceColor=new T.InstancedBufferAttribute(new Float32Array(batch.colors),3);
     mesh.castShadow=mesh.receiveShadow=true;group.add(mesh);
   }
+  const ridge=peaks.finish();
+  if(ridge){
+   const cliffs=new T.Mesh(ridge,strata);
+   cliffs.name='山脊';cliffs.castShadow=cliffs.receiveShadow=true;group.add(cliffs);
+  }
+  group.userData.ridges=!!ridge||objects.some(p=>p.stretch);
+  group.userData.trees=plants;
   flora.grow(group,plants,grass,crops,sample,seed+'#'+ix+'_'+iz,fieldAt,{x0,z0,edge});
   staticGroup.add(group);return group
  }
@@ -302,7 +343,8 @@ export function buildLandscape(data,scene,sample,pick,units=[]){
   g.setIndex(idx);g.computeVertexNormals();
   const strip=new T.Mesh(g,dirt);strip.receiveShadow=true;staticGroup.add(strip);
  }
- const villages=buildHamlets(data);staticGroup.add(villages);
+ const {villages,annexes}=buildHamlets(data,lots,web);
+ staticGroup.add(villages,annexes);
  let disposed=false,filter=4;
  for(const mesh of villages.children)mesh.position.y-=.012;
  const models=new Map(),asked=new Set();
@@ -334,12 +376,47 @@ export function buildLandscape(data,scene,sample,pick,units=[]){
    group.removeFromParent()
  }
  return {
+  council:lots.find(p=>p.id==='council'),
+  // 用附近树冠、房屋与山石的近似轮廓选出视线更通透的一侧。
+  portraitYaw(unit,facing){
+   const nearby=[];
+   function barrier(p,r,h){
+    const dx=p.x-unit.x,dz=p.z-unit.z;
+    if(dx*dx+dz*dz>15)return;
+    nearby.push({dx,dz,r,y:sample(p.x,p.z)-sample(unit.x,unit.z)+h});
+   }
+   for(const p of centers)barrier(p,1.05,1.1);
+   for(const p of lots)barrier(p,p.r*.48,p.r*.71);
+   for(const patch of patches.values()){
+    for(const p of patch.userData.trees)barrier(p,p.r*.3,p.r*.94);
+    for(const p of patch.userData.objects)if(['oak','pine','willow','outcrop','cliff'].includes(p.id))barrier(p,p.r*.39,p.r);
+   }
+   let best=Infinity,yaw=facing;
+   for(const offset of [.51,-.51,.29,-.29,1.03,-1.03,1.43,-1.43]){
+    const a=facing+offset,s=Math.sin(a),c=Math.cos(a);
+    let cost=Math.abs(Math.abs(offset)-.51);
+    for(const p of nearby){
+     const d=p.dx*s+p.dz*c;
+     if(d<=.14||p.y<=.11+d*.38)continue;
+     const overlap=p.r+.43-Math.abs(p.dx*c-p.dz*s);
+     if(overlap>0)cost+=overlap*Math.min(1,p.y-.11-d*.38)*3;
+    }
+    if(cost<best){best=cost;yaw=a}
+    if(!cost)break;
+   }
+   return yaw;
+  },
+  setRidges(next){
+   ridges=next;
+   for(const [key,p] of patches)if(p.userData.ridges){release(p);patches.delete(key)}
+   nature.invalidate();
+  },
   update(x,z,sw,sh,sec,aniso=4){
    if(filter!==aniso){
     filter=aniso;
     for(const model of models.values())applyFilter(model);
    }
-   yards.update(sec);flora.update(sec);wet.uniforms.sec.value=sec;refreshSettlements(x,z,sw);
+   flora.update(sec);wet.uniforms.sec.value=sec;refreshSettlements(x,z,sw);
    const keep=new Set();
    for(let j=Math.floor((z-sh*.5-3)/edge);j<=Math.floor((z+sh*.5+3)/edge);j++)
     for(let i=Math.floor((x-sw*.5-1)/edge);i<=Math.floor((x+sw*.5+1)/edge);i++){
@@ -347,13 +424,15 @@ export function buildLandscape(data,scene,sample,pick,units=[]){
     }
    for(const [k,p] of patches)if(!keep.has(k)){release(p);patches.delete(k)}
    nature.update(patches,x,z,sw,sh,sec,aniso);
+   for(let i=0;i<lots.length;i++)annexes.children[i].visible=!lots[i].modelReady;
+   yards.update(sec);
   },
   dispose(){
    disposed=true;for(const h of models.values())h.removeFromParent();
    villages.children[0]?.material.dispose();release(staticGroup);
    for(const o of Object.values(geos))o.dispose();
    flora.dispose();nature.dispose();yards.dispose();
-   for(const mat of [m,earth,dirt,wet])mat.dispose()
+   for(const mat of [m,earth,dirt,wet,strata])mat?.dispose()
   }
  }
 }

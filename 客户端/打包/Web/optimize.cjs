@@ -7,10 +7,10 @@ const { createHash } = require('node:crypto');
 const assert = require('node:assert/strict');
 const sharp = require('node:module').createRequire(path.resolve(__dirname,'../../源码/package.json'))('sharp');
 
-const input = path.resolve(__dirname, '../../app/assets');
+const {models}=require('./models.cjs');
 const output = path.resolve(__dirname, '../../../发布/Web构建缓存/模型');
 const people = new Set(['dayu', 'houyi', 'mi', 'zhu', 'ai', 'yi', 'tushan']);
-const towns = new Set(['weiwan', 'shitan', 'gaoan']);
+const towns = new Set(['weiwan', 'shitan', 'gaoan','council']);
 const profile = fs.readFileSync(__filename);
 const mib = bytes => (bytes / 1048576).toFixed(2);
 const padded = n => Math.ceil(n / 4) * 4;
@@ -128,7 +128,7 @@ async function optimize(file) {
   const id = path.parse(name).name.toLowerCase();
   const edge = people.has(id) ? 1536 : towns.has(id) ? 1024 : 768;
   const dst = path.join(output, name);
-  const raw = fs.readFileSync(path.join(input, file));
+  const raw = fs.readFileSync(file);
   const source = read(raw), roles = slots(source.doc);
   // 将源文件、压缩方案与依赖版本共同作为缓存键，换机器拷贝后也不依赖修改时间。
   const key = createHash('sha256').update(profile).update(sharp.versions.sharp).update(name).update(raw).digest('hex');
@@ -155,13 +155,12 @@ async function optimize(file) {
 }
 
 async function main() {
-  const files = fs.readdirSync(input, { recursive: true })
-    .filter(f => /\.glb$/i.test(f) && fs.lstatSync(path.join(input, f)).isFile()).sort();
+  const files = models();
   assert(files.length, '未发现客户端 GLB');
   assert.equal(new Set(files.map(f => path.basename(f).toLowerCase())).size, files.length,
     '有重复文件名，无法放入扁平的模型缓存目录');
   fs.mkdirSync(output, { recursive: true });
-  assert.notEqual(fs.realpathSync(output), fs.realpathSync(input));
+  for(const file of files)assert.notEqual(fs.realpathSync(output),fs.realpathSync(path.dirname(file)));
   let from = 0, to = 0, cached = 0;
   for (const file of files) {
     const result = await optimize(file);

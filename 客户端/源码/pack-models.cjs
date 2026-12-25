@@ -4,6 +4,7 @@
  *   node 客户端/源码/pack-models.cjs cliff oak      # 仅处理指定模型
  *   node 客户端/源码/pack-models.cjs --nature       # 仅处理十件自然资产
  *   node 客户端/源码/pack-models.cjs --buildings    # 仅处理四件建筑
+ *   node 客户端/源码/pack-models.cjs --web          # 为网页版编码五支队伍与议事大屋
  *   node 客户端/源码/pack-models.cjs --check         # 核对全部原件和运行文件，不写入
  *   node 客户端/源码/pack-models.cjs --force         # 从原件重新编码自然资产和建筑
  */
@@ -15,9 +16,10 @@ const sharp = require('sharp');
 const ARCHIVED = ['weiwan','shitan','gaoan','houyi','mi','zhu','ai','yi','tushan'];
 const NATURE = ['cliff','bank','oak','pine','reed','millet','canoe','landing','outcrop','willow'];
 const BUILDINGS = ['cottage','granary','kiln','tower'];
-const IDS = [...ARCHIVED,...NATURE,...BUILDINGS];
-const SOURCE = path.resolve(__dirname, '../../发布/模型原件-0.2.0');
-const OUTPUT = path.resolve(__dirname, '../app/assets');
+const web=process.argv.slice(2).includes('--web');
+const IDS = web ? require('../打包/Web/models.cjs').extras : [...ARCHIVED,...NATURE,...BUILDINGS];
+const SOURCE = path.resolve(__dirname, web?'../../发布/模型原件-网页0.2.1':'../../发布/模型原件-0.2.0');
+const OUTPUT = path.resolve(__dirname, web?'../打包/Web/assets':'../app/assets');
 const MIB = 1024 * 1024;
 const align = n => Math.ceil(n/4)*4;
 const u32 = (...list) => {
@@ -179,7 +181,8 @@ async function main(){
   if(args.includes('--nature'))selected.push(...NATURE);
   if(args.includes('--buildings'))selected.push(...BUILDINGS);
   const available=selected.length?selected:IDS;
-  const ids=[...new Set(args.filter(a=>!['--check','--force','--nature','--buildings'].includes(a)))];
+  if(web&&selected.length)throw Error('--web 不与 --buildings 或 --nature 混用');
+  const ids=[...new Set(args.filter(a=>!['--check','--force','--nature','--buildings','--web'].includes(a)))];
   assert(ids.every(x=>available.includes(x)), '可选模型为 '+available.join(', '));
   for(const id of ids.length?ids:available){
     try{await pack(id,{check,force})}

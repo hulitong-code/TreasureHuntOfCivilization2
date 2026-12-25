@@ -3,6 +3,7 @@ import {generateValley} from './valley.js';
 import {createMarch} from './march.js';
 import {buildLandscape,palette,topography} from './landscape.js';
 import {buildCompany} from './companies.js';
+import {mountainTypes,mountainStyle,ridgeKinds} from './mountains.js';
 
 const tones=['#ffdb81','#86ede0','#ffad8e','#dbbafc','#bce985'];
 const dyes=[0xba4930,0x206664,0xcf743c,0x684277,0x587f35];
@@ -14,6 +15,7 @@ const setText=(el,s)=>{if(el.textContent!==s)el.textContent=s};
 
 function createWorld(){
  const root=document.getElementById('world');
+ const web=!!document.documentElement.dataset.models;
  root.innerHTML=`
   <canvas id="valley" aria-label="河谷地形"></canvas>
   <canvas id="orders" aria-label="点选队伍，点击地面行军，拖动平移，滚轮缩放" tabindex="0"></canvas>
@@ -37,6 +39,13 @@ function createWorld(){
    <span>拖动环视　滚轮缩放　V 返回</span>
   </div>
   <div class="w-location"><span id="district"></span><span id="terrain"></span></div>
+  ${web?`<div class="ridge-tools" id="ridge-tools">
+    <label><svg viewBox="0 0 28 20" aria-hidden="true"><path d="M1 18 10 3l9 15H1Zm14-9 4-6 8 15h-5M7 9l3 2 3-2"/></svg>
+    <span>山形</span><select id="mountain-type" aria-label="山形" title="切换山形，保留行军进度">
+    ${Object.entries(mountainTypes).map(([id,item])=>'<option value="'+id+'">'+item.label+'</option>').join('')}
+    </select></label>
+    <button id="see-mountain" title="近看北麓山形">看山</button><button id="see-squad" title="环视选中队伍">看队伍</button>
+  </div>`:''}
   <div id="guide" hidden><button id="subject" data-cmd="roster"></button><span id="clue"></span><button id="nextClue">下一处</button><button id="endClue" aria-label="关闭导览">×</button></div>
   <div id="w-notice" role="status" hidden></div>
   <div class="w-chart">
@@ -60,6 +69,22 @@ function createWorld(){
  const models=dyes.map((d,i)=>buildCompany(i,d));
  scene.add(...models);
  let config, data, land, sample, march, roads,selected, guide, dragging,hover,preview, noticeTimer;
+ let mountain='mixed',ridges;
+ if(web){
+  try{mountain=mountainStyle(localStorage.getItem('wmqs2-ridges'))}catch{}
+  const select=$('mountain-type');
+  select.value=mountain;
+  select.onchange=()=>{
+   mountain=mountainStyle(select.value);ridges=ridgeKinds(data,mountain);
+   land.setRidges(ridges);drawAtlas();prev=0;
+   try{localStorage.setItem('wmqs2-ridges',mountain)}catch{}
+   if(vista?.at.peak)peakTitle();
+   if(!vista)notice('山形 · '+mountainTypes[mountain].label+'　点「看山」近观');
+   surface.focus({preventScroll:true});
+  };
+  $('see-mountain').onclick=()=>sightseeing(true,-1);
+  $('see-squad').onclick=()=>sightseeing(true,selected.id,true);
+ }
  const lens=new T.PerspectiveCamera(34,1,.03,150);
  let vista=null;
  function turnLens(){
@@ -71,34 +96,48 @@ function createWorld(){
   lens.position.set(at.x+flat*Math.sin(yaw),y+range*Math.sin(pitch),at.z+flat*Math.cos(yaw));
   lens.lookAt(at.x,y,at.z);
   scene.fog=new T.Fog(0xdfdfc9,range*1.02,range*2.18);
+  scene.background.copy(scene.fog.color);
+ }
+ function peakTitle(){
+  setText($('spot'),mountainTypes[ridges.get(vista.at.i)].label);
  }
  function visit(index){
   const bay=data.cells[data.start],high=data.cells[data.sites['高岸']],stone=data.cells[data.sites['石滩']];
   const direction=high.x>bay.x?1:-1;
   const near=kind=>data.cells.filter(c=>c.kind===kind).sort((a,b)=>distance(a,bay)-distance(b,bay))[0]||bay;
-  const spots=[
+  const peak=near('mountain');
+  const spots=vista.squads?march.units.map(unit=>({
+    x:unit.x,z:unit.z,name:unit.name,unit,
+    pitch:.36,raise:.34,size:Math.max(1.67,w/h*1.42)
+  })):[
    {...bay,name:'苇湾渡口',shift:1.09*direction,yaw:.83*direction,pitch:.63,raise:.28,size:6.3},
    {...high,name:'高岸粮仓',yaw:-.52*direction,pitch:.56,raise:.31,size:5.8},
    {...stone,name:'石滩作坊',yaw:.62*direction,pitch:.6,raise:.28,size:5.7},
    {...near('ford'),name:'浅滩水道',yaw:-.18,pitch:.54,raise:.14,size:7.5},
    {...near('field'),name:'河畔秋收',yaw:.29,pitch:.54,raise:.25,size:4.8},
-   {...near('mountain'),name:'北麓山林',yaw:-.36,pitch:.57,raise:.81,size:7.1}
+   ...(land.council?[{x:land.council.x,z:land.council.z,name:'议事大屋',yaw:land.council.angle+.37,
+     pitch:.46,raise:.54,size:Math.max(3.3,w/h*2.84)}]:[]),
+   {...peak,name:'北麓山林',peak:web,yaw:-.36,pitch:.51,raise:.71,size:Math.max(6.3,4.27*w/h)}
   ];
   vista.index=(index+spots.length)%spots.length;
   const at=spots[vista.index];at.x+=at.shift||0;
+  if(at.unit)at.yaw=land.portraitYaw(at.unit,models[at.unit.id].rotation.y);
   Object.assign(vista,{at,yaw:at.yaw,pitch:at.pitch});
-  setText($('spot'),at.name);center(at,at.size);turnLens();
+  models.forEach((m,i)=>m.visible=i===at.unit?.id);
+  root.querySelector(".w-vista").toggleAttribute("data-peak",!!at.peak);
+  if(at.peak)peakTitle();else setText($('spot'),at.name);
+  center(at,at.size);turnLens();
  }
- function sightseeing(on){
+ function sightseeing(on,start=0,squads=false){
   if(!!vista===on)return;
   resetInput();pen.clearRect(0,0,w,h);
   root.classList.toggle('viewing',on);root.querySelector('.w-vista').hidden=!on;
   models.forEach(m=>m.visible=!on);surface.focus({preventScroll:true});
   if(on){
-   vista={cx,cz,span,follow};follow=false;
-   visit(0);
+   vista={cx,cz,span,follow,squads};follow=false;
+   visit(start);
   }else{
-   const state=vista;vista=null;scene.fog=null;follow=state.follow;
+   const state=vista;vista=null;scene.fog=null;scene.background.setHex(0x627a6f);follow=state.follow;
    center({x:state.cx,z:state.cz},state.span);
   }
  }
@@ -136,7 +175,7 @@ function createWorld(){
   renderer.setSize(w,h,false);rangeKey='';if(span)frameView();
  }
  function frameView(){
-  span=vista?clamp(span,3.2,10.4):clamp(span,4.5,Math.min(45,39*w/h));px=w/span;depth=h/(S*px);
+  span=vista?clamp(span,vista.at.unit?Math.max(.97,w/h*.78):3.2,Math.max(10.4,w/h*4.5)):clamp(span,4.5,Math.min(45,39*w/h));px=w/span;depth=h/(S*px);
   cx=clamp(cx,span*.5+.1,xMax-span*.5-.1);
   cz=clamp(cz,depth*.5+.1,zMax-depth*.5-.1);
   const r=Math.max(span,depth)*(vista?1.14:.68)+2;
@@ -185,7 +224,8 @@ function createWorld(){
   const next=generateValley(seed,120,80);
   land?.dispose();data=next;sample=topography(data);march=createMarch(data);
   roads=new Set(data.roads.flat());xMax=(data.width-1)*Math.sqrt(3);zMax=(data.height-1)*1.5;
-  land=buildLandscape(data,scene,sample,march.pick,march.units);
+  ridges=web?ridgeKinds(data,mountain):null;
+  land=buildLandscape(data,scene,sample,march.pick,march.units,ridges);
   time=0;prev=0;hover=preview=dragging=null;endGuide();rangeKey='';
   $('seed').value=seed;
   setText($('district'),'渭河渡口');
@@ -203,7 +243,8 @@ function createWorld(){
   ctx.fillStyle='#34443c';ctx.fillRect(0,0,W,H);
   const dx=W/data.width,dy=H/data.height;
   for(const c of data.cells){
-   ctx.fillStyle=colors[c.kind];ctx.fillRect(c.x/xMax*W-dx*.6,c.z/zMax*H-dy*.56,dx*1.28,dy*1.24);
+   ctx.fillStyle=ridges?.has(c.i)?'#'+mountainTypes[ridges.get(c.i)].color.toString(16):colors[c.kind];
+   ctx.fillRect(c.x/xMax*W-dx*.6,c.z/zMax*H-dy*.56,dx*1.28,dy*1.24);
   }
  }
  function inset(){
@@ -336,7 +377,7 @@ function createWorld(){
    tag(c,name[0]+'  '+name[1],dy,dx);
   }
   for(const u of march.units){
-   const p=project(u),r=Math.max(13,px*.54),tone=tones[u.id],active=u===selected;
+   const p=project(u),r=Math.max(13,px*(web?.605:.54)),tone=tones[u.id],active=u===selected;
    if(active){
     ellipse(p,r+6,'#203426c9',3);ellipse(p,r+6,'#fff5c6',1.5);
     const y=p.y-r-12+Math.sin(time*3)*2;
@@ -381,7 +422,8 @@ function createWorld(){
   const at=unproject(hover.x,hover.y),index=march.pick(at.x,at.z),c=data.cells[index];
   if(!c){setText($('terrain'),'地图边界');return}
   preview=march.route(selected,at);
-  const location=[c.site||kinds[c.kind],c.resource,roads.has(index)?'旧路':''].filter(Boolean).join(' · ');
+  const where=ridges?.has(index)?mountainTypes[ridges.get(index)].label:kinds[c.kind];
+  const location=[c.site||where,c.resource,roads.has(index)?'旧路':''].filter(Boolean).join(' · ');
   const cost=preview.ok?'预计消耗 '+preview.cost.toFixed(1)+(preview.cost>selected.ap?'　途中休整':''):preview.reason;
   setText($('terrain'),location+'　'+cost);
  }
@@ -404,6 +446,11 @@ function createWorld(){
   const dt=Math.min(.4,elapsed*.001);prev=now;
   if(vista){
    vista.clock=(vista.clock??time)+dt;
+   if(vista.at.unit){
+    const u=vista.at.unit,m=models[u.id];
+    m.position.set(u.x,ground(u.x,u.z),u.z);
+    m.userData.walk(vista.clock,false,span,ground,true);
+   }
    const breadth=span*Math.max(1.95,1.8*h/w);
    land.update(cx,cz,breadth,breadth,vista.clock,config.aniso);
    renderer.render(scene,lens);return;
@@ -419,7 +466,7 @@ function createWorld(){
   for(const u of march.units){
    const m=models[u.id];m.position.set(u.x,ground(u.x,u.z),u.z);
    if(u.waypoints.length){const at=u.waypoints[0];m.rotation.y=Math.atan2(at.x-u.x,at.z-u.z)}
-   m.userData.walk(time,u.moving);
+   m.userData.walk(time,u.moving,span,ground,selected===u);
   }
   renderer.render(scene,camera);paint();
  }
@@ -454,7 +501,7 @@ function createWorld(){
   dragging.moved=true;
   if(vista){
    vista.yaw=dragging.yaw-dx*.006;
-   vista.pitch=clamp(dragging.pitch+dy*.003,.54,1.19);turnLens();return;
+   vista.pitch=clamp(dragging.pitch+dy*.003,vista.at.unit?.19:.42,1.19);turnLens();return;
   }
   follow=false;cx=dragging.cx-dx/px;cz=dragging.cz-dy/(px*S);frameView();
  };

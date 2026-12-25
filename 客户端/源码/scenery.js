@@ -3,7 +3,8 @@ import * as T from 'three';
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 // 近处使用 Meshy 原网格。远景保留分区内的林带、芦苇、田垄和碎岩。
-const sizes={cliff:8,outcrop:5,bank:9,reed:9,oak:6,pine:6,willow:4,millet:7,canoe:2,landing:1,cottage:8,tower:2,kiln:2,granary:2};
+const sizes={cliff:8,outcrop:8,bank:9,reed:9,oak:6,pine:8,willow:4,millet:7,canoe:2,landing:1,cottage:8,tower:2,kiln:2,granary:2,council:1};
+const buildings=new Set(['council','tower','cottage','kiln','granary']);
 const trees=new Set(['oak','pine','willow','reed','millet']);
 const dock=new Set(['canoe','landing']);
 const cache=new Map();
@@ -71,9 +72,10 @@ export function createScenery(scene){
   if(!batch)return;
   const {asset,meshes}=batch;
   for(const mesh of meshes){mesh.count=points.length;mesh.visible=points.length>0}
-  points.forEach(({x,y,z,angle,r,value},i)=>{
+  for(const p of points)if(buildings.has(id))p.modelReady=true;
+  points.forEach(({x,y,z,angle,r,value,stretch=1},i)=>{
    const bob=id==='canoe'?.004*Math.sin(time*1.75+i):0;
-   matrix.compose(v.set(x,y+bob,z),rot.setFromAxisAngle(up,angle),s.setScalar(r));
+   matrix.compose(v.set(x,y+bob,z),rot.setFromAxisAngle(up,angle),s.set(r,r*stretch,r));
    color.setRGB(value,value,value);
    for(const [j,mesh] of meshes.entries()){
     mesh.setMatrixAt(i,tmp.multiplyMatrices(matrix,asset.parts[j].frame));mesh.setColorAt(i,color);
@@ -85,13 +87,15 @@ export function createScenery(scene){
   }
  }
  return {
+  invalidate(){last=''},
   update(patches,cx,cz,w,h,time,aniso){
    const res=document.documentElement.dataset.models==='4k'||aniso>=16?4096:aniso>=8?2048:1024;
    const key=[res,cx,cz,w,h].join('-');
    if(key!==last){
+    if(visible)for(const id of buildings)for(const p of visible[id]||[])p.modelReady=false;
     last=key;visible={};missing=true;
     for(const group of patches.values())for(const p of group.userData.objects){
-     if(w>31&&!dock.has(p.id)&&!['tower','cottage','kiln','granary'].includes(p.id))continue;
+     if(w>31&&!dock.has(p.id)&&!buildings.has(p.id))continue;
      if(w>18&&p.id==='millet')continue;
      if(Math.abs(p.x-cx)>w*.5+p.r||Math.abs(p.z-cz)>h*.5+p.r+.8)continue;
      (visible[p.id]??=[]).push(p);
@@ -99,7 +103,7 @@ export function createScenery(scene){
     for(const [id,points] of Object.entries(visible)){
      const priority=p=>Math.hypot(cx-p.x,cz-p.z)/p.r;
      points.sort((a,b)=>priority(a)-priority(b));
-     points.length=Math.min(points.length,Math.ceil(sizes[id]*(aniso<=2?.45:1)));
+     points.length=Math.min(points.length,Math.ceil(sizes[id]*(aniso<=2&&!buildings.has(id)?.45:1)));
     }
     for(const id of batches.keys())if(!visible[id])render(id,[],time);
    }

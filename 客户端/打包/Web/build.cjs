@@ -15,19 +15,29 @@ const write=(file,text)=>fs.writeFileSync(path.join(output,file),text);
 const copy=(file,to=file,source=app)=>fs.copyFileSync(path.join(source,file),path.join(output,to));
 const stamp=filename=>createHash('sha256').update(fs.readFileSync(path.join(output,filename))).digest('hex').slice(0,12);
 async function run(){
- const glbs=fs.readdirSync(path.join(app,'assets')).filter(f=>f.endsWith('.glb'));
- if(glbs.length!==25)throw Error('运行版模型未全部准备好');
+ const glbs=require('./models.cjs').models();
  execFileSync(process.execPath,[path.join(__dirname,'optimize.cjs')],{stdio:'inherit'});
  for(const folder of ['assets/4k','assets/xia','assets/ground','licenses']){
   fs.mkdirSync(path.join(output,folder),{recursive:true});
  }
- for(const name of glbs){
+ for(const file of glbs){
+  const name=path.basename(file);
   copy(name,'assets/'+name,cache);
-  copy('assets/'+name,'assets/4k/'+name);
+  copy(name,'assets/4k/'+name,path.dirname(file));
  }
  for(const name of ['MaShanZheng-OFL.txt','Three.txt','PolyHaven.txt'])copy('licenses/'+name);
+ fs.appendFileSync(path.join(output,'licenses/PolyHaven.txt'),'\nCliff Side  https://polyhaven.com/a/cliff_side  (CC0)\n');
+ for(const kind of ['diff','nor_gl']){
+  const file='cliff_side_'+kind+'_2k.jpg';
+  await sharp(path.join(__dirname,'ground',file)).jpeg({quality:89,chromaSubsampling:'4:4:4'})
+   .toFile(path.join(output,'assets/ground',file));
+ }
  copy('icon.png');
- for(const file of ['world.css','scene.js','figures.js'])copy(file);
+ for(const file of ['world.css','figures.js'])copy(file);
+ // 网页直接从场景源码打包，不覆盖离线客户端上一次发布的渲染脚本。
+ const source=path.join(client,'源码');
+ requireSource('esbuild').buildSync({absWorkingDir:source,entryPoints:['scene.js'],bundle:true,minify:true,
+   outfile:path.join(output,'scene.js')});
  for(const file of ['web.css','brand.css','brand.js'])copy(file,file,__dirname);
  for(const file of ['river',...['yu','yi','tushan','houyi','mi','ai','zhu'].map(id=>'xia/'+id)]){
   await sharp(path.join(app,'assets',file+'.png')).webp({quality:file==='river'?92:88}).toFile(path.join(output,'assets',file+'.webp'));
@@ -44,7 +54,7 @@ async function run(){
   .replace('<script defer src="scene.js">','<link rel="stylesheet" href="./web.css">\n<link rel="stylesheet" href="./brand.css">\n<script defer src="brand.js"></script>\n<script defer src="scene.js">')
   .replace('<main id="home">','<main id="home"><div class="web-brand"><a href="https://3swordsmen.com/">三剑客</a><span id="delivery"></span><a id="models-link" href="./"></a></div>')
   .replace('data-cmd="exit"><span>退出游戏','data-cmd="site"><span>返回官网')
-  .replace('夏代预览版 <small>', '夏代网页预览版 <small>');
+  .replaceAll('0.2.0','0.2.1').replaceAll('夏代预览版', '夏代网页预览版');
  write('client.js',read('client.js').replace("home:'exit'",'home:null')
   .replace("localStorage.getItem('graphics-v1')","localStorage.getItem('wmqs2-graphics')")
   .replace("localStorage.setItem('graphics-v1'", "localStorage.setItem('wmqs2-graphics'")
@@ -53,7 +63,7 @@ async function run(){
  write('roster.css',read('roster.css').replaceAll('river.png','river.webp'));
  write('roster.js',read('roster.js').replace("'.png'","'.webp'"));
  // 字体裁剪仅用于网页。无 fonttools 环境时保留完整字体，保证可离线构建。
- const chars=[html,read('figures.js'),read('roster.js'),read('client.js'),read('world.css'),read('world.js',path.join(client,'源码'))].join('');
+ const chars=[html,read('figures.js'),read('roster.js'),read('client.js'),read('world.css'),read('world.js',source),read('mountains.js',source)].join('');
  const glyphs=[...new Set([...chars].filter(c=>c.codePointAt(0)>127))].join('');
  const font=spawnSync(process.env.PYTHON||'python3',['-m','fontTools.subset',path.join(app,'assets/title.ttf'),
    '--output-file='+path.join(output,'assets/title.woff2'),'--flavor=woff2','--text='+glyphs,'--unicodes=U+0020-007E']);
