@@ -6,46 +6,79 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' blob: data:; connect-src 'self' blob: data:; object-src 'none'; base-uri 'none'; frame-src 'none'">
 <title>利葛特的文明求索2</title>
 <link rel="stylesheet" href="./style.css">
-<script defer src="scene.js"></script><script defer src="client.js"></script>
+<link rel="stylesheet" href="./roster.css">
+<link rel="stylesheet" href="./world.css">
+<script defer src="scene.js"></script>
+<script defer src="figures.js"></script>
+<script defer src="roster.js"></script>
+<script defer src="client.js"></script>
 </head>
 <body>
-<div class="scenery"></div>
+<div class="scenery" aria-hidden="true"></div>
 <main id="home">
  <section class="landing">
- <header><div class="byline">利葛特的</div><h1>文明求索<sup>贰</sup></h1></header>
- <nav id="menu" aria-label="主菜单">
-  <button data-cmd="gallery" class="selected"><span>君主图鉴</span><em>夏 · 大禹</em></button>
-  <button data-cmd="settings"><span>画面设置</span></button>
-  <button data-cmd="about"><span>关于游戏</span></button>
-  <button data-cmd="exit"><span>退出游戏</span></button>
- </nav>
+  <header><div class="byline">利葛特的</div><h1>文明求索<sup>贰</sup></h1></header>
+  <nav id="menu" aria-label="主菜单">
+   <button data-cmd="world" class="selected"><span>河谷行军</span><em>随机地图</em></button>
+   <button data-cmd="roster"><span>夏代人物志</span></button>
+   <button data-cmd="gallery"><span>三维图鉴</span></button>
+   <button data-cmd="settings"><span>画面设置</span></button>
+   <button data-cmd="about"><span>关于游戏</span></button>
+   <button data-cmd="exit"><span>退出游戏</span></button>
+  </nav>
  </section>
- <footer><span>美术预览版 <small>0.1.0</small></span><div class="keys"><kbd>↑</kbd><kbd>↓</kbd> 选择　<kbd>Enter</kbd> 确认　<kbd>F11</kbd> 全屏</div></footer>
+ <footer><span>夏代预览版 <small>0.2.0</small></span><div class="keys"><kbd>↑</kbd><kbd>↓</kbd> 选择　<kbd>Enter</kbd> 确认　<kbd>F11</kbd> 全屏</div></footer>
 </main>
-<main id="gallery" hidden>
+<main id="roster" hidden></main>
+<main id="world" hidden></main>
+<main id="gallery" hidden aria-label="三维图鉴">
  <div class="haze"></div>
- <canvas id="model" aria-label="大禹君主三维模型"></canvas>
+ <canvas id="model" aria-label="大禹三维模型"></canvas>
  <div class="bar">
-  <button data-cmd="home" class="back"><b>‹</b> 返回主界面</button>
+  <button data-cmd="roster" class="back">返回人物志</button>
   <div class="tools"><button id="clay" aria-pressed="false">素模</button><button data-cmd="settings">画面设置</button></div>
  </div>
- <article>
-  <div class="era"><strong>夏</strong><span>君主图鉴</span></div>
-  <h2 id="name">大禹</h2>
+ <article aria-live="polite">
+  <div class="era"><strong>夏</strong><span id="identity"></span></div>
+  <h2 id="name"></h2>
   <div class="ruled"><i></i></div>
   <div id="bio">
-   <h3>大禹治水</h3>
-   <p>相传，禹踏遍山川，察看水势，疏通河道，引洪水入海。奔走治水多年，三过家门而不入。</p>
-   <p class="note">束发骨簪，佩玉系绳。衣襟与蔽膝上的水纹，取意于蜿蜒的河道。</p>
+   <h3 id="byline"></h3>
+   <p id="description"></p>
+   <small id="origin"></small>
   </div>
-  <div id="artifact" hidden><h3>双齿木耒</h3><p>木柄下分双齿，横木供脚踏。向下踩、向后扳，便能撬起湿土。</p><p class="note">手握处用皮革包裹，横木以双股麻绳绑牢。柄上缠有赭色纹饰。</p></div>
-  <small>传说题材 · 美术演绎</small>
+  <div id="artifact" hidden>
+   <h3>双齿木耒</h3>
+   <p>木柄下分双齿，横木供脚踏。向下踩、向后扳，便能撬起湿土。柄上缠有赭色纹饰，木齿以双股麻绳绑牢。</p>
+   <small>传说题材 · 美术演绎</small>
+  </div>
+  <nav id="heroStep" aria-label="切换人物">
+   <button data-cmd="prevHero" aria-label="上一位人物"></button>
+   <span id="heroPage"></span>
+   <button data-cmd="nextHero" aria-label="下一位人物"></button>
+  </nav>
  </article>
  <div class="inspector">
- <nav id="angles" aria-label="展示视角"><button data-view="body" aria-pressed="true">全身</button><button data-view="half">半身</button><button data-view="head">面部</button><button data-view="rear">背面</button><i></i><button data-view="tool">木耒</button></nav>
- <div class="usage">拖动旋转　滚轮缩放　右键平移　双击复位</div></div>
+  <nav id="angles" aria-label="展示视角">
+   <button data-view="body" aria-pressed="true">全身</button>
+   <button data-view="half">半身</button>
+   <button data-view="head">面部</button>
+   <button data-view="rear">背面</button>
+   <i></i><button data-view="tool">木耒</button>
+  </nav>
+  <div class="usage">拖动旋转　滚轮缩放　右键平移　双击复位</div>
+ </div>
  <div id="msg" role="status">正在载入模型…</div>
 </main>
+<dialog id="pause" aria-labelledby="pauseTitle">
+ <h2 id="pauseTitle">行军暂停</h2>
+ <nav aria-label="暂停菜单">
+  <button data-cmd="close" autofocus>继续行军</button>
+  <button data-cmd="settings">画面设置</button>
+  <button data-cmd="roster">夏代人物志</button>
+  <button data-cmd="home">返回主界面</button>
+ </nav>
+</dialog>
 <dialog id="settings" aria-labelledby="displayTitle">
  <form method="dialog">
  <h2 id="displayTitle">画面设置</h2>
@@ -58,14 +91,14 @@
 </dialog>
 <dialog id="about" aria-labelledby="aboutTitle">
  <h2 id="aboutTitle">利葛特的文明求索<span>贰</span></h2>
- <p>美术预览版　0.1.0</p>
+ <p>夏代预览版　0.2.0</p>
  <p>黄河流过村落，也流过一个个朝代。在这片河谷，上一代留下的水道、粮仓与约定，将改变下一代的开局。</p>
- <p>本版收录大禹与双齿木耒，供查看君主造型和调整画质。治水、经营和朝代交接尚未开放。</p>
- <small>造型参考与场景绘制 · OpenAI ImageGen<br>人物基础网格 · Meshy　　模型展示 · Three.js<br>题字字体 · 马善政毛笔楷书</small>
+ <p>本版可在随机河谷调动队伍，从人物志寻找渡点、林地和聚落，也可近看七位人物的三维造型。人物故事取材于传世文献，形象与地形为美术演绎。战役尚未开放。</p>
+ <small>人物与场景参考 · OpenAI ImageGen<br>基础网格 · Meshy　　三维展示 · Three.js<br>题字字体 · 马善政毛笔楷书</small>
  <div class="actions"><button data-cmd="close" class="accent">返回</button></div>
 </dialog>
-<dialog id="exit">
- <h2>退出游戏？</h2><p>已应用的画面设置会保存在这台设备上。</p><div class="actions"><button data-cmd="close" autofocus>取消</button><button class="accent" id="quit">退出</button></div>
+<dialog id="exit" aria-labelledby="exitTitle">
+ <h2 id="exitTitle">退出游戏？</h2><p>已应用的画面设置会保存在这台设备上。</p><div class="actions"><button data-cmd="close" autofocus>取消</button><button class="accent" id="quit">退出</button></div>
 </dialog>
 <div role="status" id="toast" hidden></div>
 </body>

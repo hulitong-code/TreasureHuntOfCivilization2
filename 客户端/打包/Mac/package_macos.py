@@ -12,6 +12,11 @@ import subprocess
 import tempfile
 
 VERSION = "45.8.2"
+EXCLUDED = {
+    "node_modules", ".npm", ".pnpm-store", ".yarn", ".ds_store", ".npmrc", ".yarnrc.yml",
+    "package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock", "bun.lockb",
+    "npm-debug.log", "yarn-debug.log", "yarn-error.log", "pnpm-debug.log",
+}
 # Cross-checked in electron's npm checksums.json and the GitHub release metadata.
 SHA256 = "4b70082b29acbb746d1a0d4f20290ca7f988f2c07a29a2082b2b3b88bac79b1e"
 ARCHIVE = f"electron-v{VERSION}-darwin-arm64.zip"
@@ -54,17 +59,31 @@ def runtime():
     return archive
 
 
+def app_files(directory):
+    # Skip developer directories before descent. npm creates symlinks under node_modules/.bin.
+    for path in sorted(directory.iterdir()):
+        if path.is_symlink():
+            raise SystemExit(f"Cannot package links: {path}")
+        name = path.name.casefold()
+        if name in EXCLUDED:
+            continue
+        if (name.startswith((".", "env.", "credentials.", "secrets."))
+                or name.endswith((".pem", ".p12", ".key", ".local", ".env"))):
+            raise SystemExit(f"Rejecting non-distributable file: {path}")
+        if path.is_dir():
+            yield from app_files(path)
+        elif path.is_file():
+            yield path
+        else:
+            raise SystemExit(f"Cannot package devices: {path}")
+
+
 def source_version():
     if SOURCE.is_symlink() or not SOURCE.is_dir():
         raise SystemExit(f"Expected a real directory at {SOURCE}")
-    for path in SOURCE.rglob("*"):
-        if path.is_symlink() or not (path.is_dir() or path.is_file()):
-            raise SystemExit(f"Cannot package links or devices: {path}")
-        name = path.name.lower()
-        if name.startswith((".env", "env.", ".git")) or name.endswith((".pem", ".p12", ".key", ".local")):
-            raise SystemExit(f"Rejecting non-distributable file: {path}")
+    files = set(app_files(SOURCE))
     for name in ("index.html", "main.cjs", "package.json", "icon.png"):
-        if not (SOURCE / name).is_file():
+        if SOURCE / name not in files:
             raise SystemExit(f"Missing {name} in {SOURCE}")
     data = json.loads((SOURCE / "package.json").read_text())
     if data.get("main") != "main.cjs":
@@ -110,7 +129,10 @@ def build(tmp, archive, version):
     app = tmp / "Electron.app"
     resources = app / "Contents/Resources"
     (resources / "default_app.asar").unlink(missing_ok=True)
-    shutil.copytree(SOURCE, resources / "app", ignore=shutil.ignore_patterns(".DS_Store"))
+    for source in app_files(SOURCE):
+        target = resources / "app" / source.relative_to(SOURCE)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, target)
     for license_name in ("LICENSE", "LICENSES.chromium.html"):
         shutil.copyfile(tmp / license_name, resources / license_name)
     make_icon(tmp, resources / "Client.icns")

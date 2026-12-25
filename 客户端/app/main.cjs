@@ -1,6 +1,12 @@
 const {app, BrowserWindow, Menu, ipcMain, session, screen} = require('electron');
 const fs=require('node:fs/promises');
 const path=require('node:path');
+const models=new Set([
+ 'Dayu.glb','Dayu_Leisi.glb','houyi.glb','mi.glb','zhu.glb','ai.glb','tushan.glb','yi.glb',
+ 'weiwan.glb','gaoan.glb','shitan.glb',
+ 'cliff.glb','bank.glb','oak.glb','pine.glb','reed.glb','millet.glb','canoe.glb','landing.glb','outcrop.glb','willow.glb',
+ 'cottage.glb','granary.glb','kiln.glb','tower.glb'
+]);
 app.setName('文明求索2');
 app.setAppUserModelId('com.ligert.wenmingqiusuo2');
 let win;
@@ -36,7 +42,7 @@ else {
     return fn(...args);
   });
   local('asset',name=>{
-   if(!['Dayu.glb','Dayu_Leisi.glb'].includes(name))throw new Error('Unknown model');
+   if(!models.has(name))throw new Error('Unknown model');
    return fs.readFile(path.join(__dirname,'assets',name))
   });
   local('display',flag=>{if(typeof flag==='boolean' && flag!==win.isFullScreen())win.setFullScreen(flag);return win.isFullScreen()});

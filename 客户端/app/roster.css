@@ -1,0 +1,104 @@
+#roster {
+  isolation:isolate;overflow:hidden;
+  background:radial-gradient(ellipse 40% 70% at 82% 30%, #283933 0%, #102223 77%, #0b191b 145%);
+  --rz-gold:#e6c186;--rz-seal:#a83b24;--rz-size:clamp(14px,min(1.32vw,2.24vh),26px);
+  font-family:var(--serif);
+}
+#roster::before {
+  content:"";position:absolute;inset:0;background:url(assets/river.png) right center/cover;mix-blend-mode:luminosity;opacity:.1;
+}
+#roster .rz-painting {
+  position:absolute;inset:0 auto 0 45%;width:clamp(43vw,77vh,58vw);transform:translateX(-50%);
+  mask-image:linear-gradient(to right,transparent,#000 23%,#000 76%,transparent);
+}
+#roster .rz-painting img {width:100%;height:100%;object-fit:cover;object-position:50% 11%;pointer-events:none}
+#roster .rz-painting::after {
+  content:"";position:absolute;inset:0;
+  background:linear-gradient(to top,#09161699,transparent 18%),linear-gradient(to right,#0d1d1cbb,transparent 26%,transparent 74%,#102121a3);
+}
+#roster .rz-directory {
+  position:absolute;left:3.75%;top:4vh;bottom:4vh;width:20.5%;display:flex;align-items:stretch;flex-direction:column;
+}
+#roster .rz-back {display:flex;align-items:center;font:500 clamp(14px,1.9vh,20px) var(--sans);letter-spacing:.1em;color:#efdec0;align-self:flex-start}
+#roster .rz-back {min-height:1.8em}
+#roster .rz-back::before {content:"";width:.51em;height:.51em;transform:rotate(45deg);border-left:2px solid var(--rz-gold);border-bottom:2px solid var(--rz-gold);margin:0 .75em 0 .2em}
+#roster .rz-back:hover {color:#ffdfaa}
+#roster .rz-directory h2 {
+  color:#f9e6bd;display:flex;align-items:center;gap:.44em;margin:3.3vh 0 2.5vh;
+  font:normal min(3.2vw,5.7vh)/1.1 Ma;letter-spacing:.14em;
+}
+#roster .rz-directory h2 span {
+  font:.55em/1 Ma;letter-spacing:0;color:#fff1cf;background:var(--rz-seal);outline:1px solid #c86447;outline-offset:2px;padding:.16em;
+}
+#roster .rz-filter {display:flex;justify-content:space-between;border-bottom:1px solid var(--line);margin-bottom:1.6vh}
+#roster .rz-filter button {
+  flex:1;position:relative;font:500 clamp(13px,min(1.25vw,1.94vh),22px) var(--serif);letter-spacing:.07em;padding:1.1vh 0 1.5vh;color:#d1cebc;
+}
+#roster .rz-filter button[aria-pressed=true],#roster .rz-filter button:hover {color:#ffdc9f}
+#roster .rz-filter button[aria-pressed=true]::after {
+  content:"";position:absolute;inset:auto 4% -1px;height:2px;background:#e8c389;box-shadow:0 0 9px #eaa75555;
+}
+#roster .rz-list {display:grid;grid-template-rows:repeat(7,minmax(0,1fr));height:61vh;flex-shrink:1;min-height:0}
+#roster .rz-list button {
+  position:relative;text-align:left;display:grid;align-items:center;grid-template-columns:auto 1fr auto;gap:1vw;
+  padding-inline:.55vw .85vw;white-space:nowrap;font:600 clamp(15px,min(1.47vw,2.43vh),29px) var(--serif);
+  color:#ece8d9;border-bottom:1px solid #e5ca9026;
+}
+#roster .rz-list button img {
+  width:min(5.95vh,3.78vw);aspect-ratio:1;object-fit:cover;object-position:center 19%;border:1px solid #c6af8173;border-radius:50%;
+}
+#roster .rz-list [data-person=yu] img {object-position:center 46%}
+#roster .rz-list button small {font:400 .7em var(--sans);color:#c6bdab;letter-spacing:.08em}
+#roster .rz-list button:hover {background:#cfb17916}
+#roster .rz-list button[aria-pressed=true] {
+  background:linear-gradient(90deg,#a9672e20,#bc8a4270 25%,#ca9a4a27);
+  color:#ffdd9e;box-shadow:inset 0 1px #efbc6869,inset 0 -1px #efbc6869;
+}
+#roster .rz-list button[aria-pressed=true] img {border-color:#ffde98;outline:1px solid #e6b973;outline-offset:2px}
+#roster .rz-list button[aria-pressed=true]::after {content:"";position:absolute;left:-.22em;width:.42em;height:.42em;transform:rotate(45deg);background:#efc678;box-shadow:0 0 10px #f6bb5f99}
+#roster .rz-list button[aria-pressed=true] small {color:#f3d298}
+#roster .rz-keys {color:#ccc7b5;font:400 clamp(12px,1.58vh,18px) var(--sans);margin-top:auto;padding-top:1.6vh;white-space:nowrap}
+#roster .rz-keys span {color:#e3bd83;letter-spacing:.1em}
+#roster .rz-details {
+  position:absolute;right:4.8%;width:27.5%;top:49.5%;transform:translateY(-50%);
+  color:#f4e7cc;font-size:var(--rz-size);text-shadow:0 1px 5px #0a1316a3;
+}
+#roster .rz-era {display:flex;align-items:center;gap:1em;color:var(--rz-gold);font-size:.92em;letter-spacing:.21em}
+#roster .rz-era i {width:.34em;height:.34em;transform:rotate(45deg);background:var(--rz-gold)}
+#roster .rz-story h2 {
+  color:#ffebbd;font:normal min(5.58vw,9.2vh)/1.17 Ma;letter-spacing:.09em;white-space:nowrap;margin:1.6vh 0 3.2vh -.04em;
+}
+#roster .rz-story h3 {
+  display:flex;align-items:center;gap:.85em;color:var(--rz-gold);font:600 1.23em var(--serif);letter-spacing:.17em;
+}
+#roster .rz-story h3::after {content:"";height:1px;flex:1;background:linear-gradient(90deg,#dbb879aa,transparent)}
+#roster .rz-details p {margin-top:1.45vh;font-weight:400;line-height:1.93;letter-spacing:.026em;text-align:justify;text-wrap:pretty}
+#roster .rz-source {margin-top:1.55vh;color:#b6bfaf;font:400 max(.76em,12px)/1.6 var(--sans);letter-spacing:.05em}
+#roster .rz-feature {margin-top:4vh;padding-top:3.4vh;border-top:1px solid var(--line)}
+#roster .rz-feature h3 {
+  display:flex;align-items:center;gap:1em;letter-spacing:.13em;color:#d7caab;font:500 .9em var(--serif);
+}
+#roster .rz-feature h3 span {font:normal 1.7em/1 Ma;letter-spacing:.13em;color:#f6d093}
+#roster .rz-feature p {font-size:.94em;line-height:1.68;color:#d5d9c7}
+#roster .rz-buttons {display:grid;grid-template-columns:1.33fr 1fr;gap:.7em;margin-top:3.6vh}
+#roster .rz-buttons button {
+  display:inline-flex;align-items:center;justify-content:center;gap:.55em;padding:.77em .75em;
+  font:600 1.05em/1.1 var(--serif);letter-spacing:.07em;
+  color:#142322;background:linear-gradient(100deg,#e2bb80,#f6dfab 57%,#e4bd85);border:1px solid #f5dfac;
+  outline:1px solid #80593277;outline-offset:-4px;white-space:nowrap;border-radius:2px;box-shadow:0 3px 18px #07131244;
+}
+#roster .rz-buttons button svg {width:1.12em;height:1.12em}
+#roster .rz-buttons button[data-roster=model] {background:#1122247d;border-color:#cfb281ad;color:#eed6aa;outline-color:transparent}
+#roster .rz-buttons button:hover {filter:brightness(1.15)}
+#roster .rz-buttons button:focus-visible {outline:2px solid #ffebbc;outline-offset:4px}
+@media(max-width:1100px),(max-aspect-ratio:4/3) {
+  #roster .rz-directory{left:3%;width:21.5%}
+  #roster .rz-details{right:3.1%;width:29.1%}
+  #roster .rz-buttons button{padding:.8em .4em}
+  #roster .rz-details p{letter-spacing:.025em;line-height:1.8}
+}
+@media(max-height:620px) {
+  #roster .rz-feature{margin-top:3vh;padding-top:2.7vh}
+  #roster .rz-details p{line-height:1.64}
+  #roster .rz-list{height:60vh}
+}

@@ -1,8 +1,14 @@
 {
   "name": "ligert-civilization-quest",
   "productName": "文明求索2",
-  "version": "0.1.0",
-  "description": "利葛特的文明求索2 · 君主图鉴预览版",
+  "version": "0.2.0",
+  "description": "利葛特的文明求索2 · 夏代人物与随机河谷预览版",
   "private": true,
-  "main": "main.cjs"
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "45.8.2"
+  }
 }

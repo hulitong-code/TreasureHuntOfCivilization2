@@ -1,0 +1,67 @@
+'use strict';
+const fs=require('node:fs');
+const path=require('node:path');
+const {spawnSync,execFileSync}=require('node:child_process');
+const {createRequire}=require('node:module');
+const {createHash}=require('node:crypto');
+const client=path.resolve(__dirname,'../..');
+const requireSource=createRequire(path.join(client,'源码/package.json'));
+const sharp=requireSource('sharp');
+const app=path.join(client,'app');
+const output=path.resolve(client,'../发布/wenming2');
+const cache=path.resolve(client,'../发布/Web构建缓存/模型');
+const read=(file,folder=app)=>fs.readFileSync(path.join(folder,file),'utf8');
+const write=(file,text)=>fs.writeFileSync(path.join(output,file),text);
+const copy=(file,to=file,source=app)=>fs.copyFileSync(path.join(source,file),path.join(output,to));
+const stamp=filename=>createHash('sha256').update(fs.readFileSync(path.join(output,filename))).digest('hex').slice(0,12);
+async function run(){
+ const glbs=fs.readdirSync(path.join(app,'assets')).filter(f=>f.endsWith('.glb'));
+ if(glbs.length!==25)throw Error('运行版模型未全部准备好');
+ execFileSync(process.execPath,[path.join(__dirname,'optimize.cjs')],{stdio:'inherit'});
+ for(const folder of ['assets/4k','assets/xia','assets/ground','licenses']){
+  fs.mkdirSync(path.join(output,folder),{recursive:true});
+ }
+ for(const name of glbs){
+  copy(name,'assets/'+name,cache);
+  copy('assets/'+name,'assets/4k/'+name);
+ }
+ for(const name of ['MaShanZheng-OFL.txt','Three.txt','PolyHaven.txt'])copy('licenses/'+name);
+ copy('icon.png');
+ for(const file of ['world.css','scene.js','figures.js'])copy(file);
+ for(const file of ['web.css','brand.css','brand.js'])copy(file,file,__dirname);
+ for(const file of ['river',...['yu','yi','tushan','houyi','mi','ai','zhu'].map(id=>'xia/'+id)]){
+  await sharp(path.join(app,'assets',file+'.png')).webp({quality:file==='river'?92:88}).toFile(path.join(output,'assets',file+'.webp'));
+ }
+ for(const file of fs.readdirSync(path.join(app,'assets/ground')).filter(f=>f.endsWith('.jpg'))){
+  await sharp(path.join(app,'assets/ground',file)).resize(1024).jpeg({quality:88,chromaSubsampling:'4:4:4'}).toFile(path.join(output,'assets/ground',file));
+ }
+ let html=read('index.html')
+  .replace('initial-scale=1','initial-scale=1,viewport-fit=cover')
+  .replace('<title>利葛特的文明求索2</title>',`<title>利葛特的文明求索2 · 夏代河谷｜三剑客</title>
+<meta name="description" content="在渭河渡口探索夏代传说，指挥五支队伍即时行军，近看七位人物与三座聚落。三剑客网页预览版。">
+<link rel="icon" href="./icon.png">
+<link rel="canonical" href="https://3swordsmen.com/wenming2/">`)
+  .replace('<script defer src="scene.js">','<link rel="stylesheet" href="./web.css">\n<link rel="stylesheet" href="./brand.css">\n<script defer src="brand.js"></script>\n<script defer src="scene.js">')
+  .replace('<main id="home">','<main id="home"><div class="web-brand"><a href="https://3swordsmen.com/">三剑客</a><span id="delivery"></span><a id="models-link" href="./"></a></div>')
+  .replace('data-cmd="exit"><span>退出游戏','data-cmd="site"><span>返回官网')
+  .replace('夏代预览版 <small>', '夏代网页预览版 <small>');
+ write('client.js',read('client.js').replace("home:'exit'",'home:null')
+  .replace("localStorage.getItem('graphics-v1')","localStorage.getItem('wmqs2-graphics')")
+  .replace("localStorage.setItem('graphics-v1'", "localStorage.setItem('wmqs2-graphics'")
+  .replace("saved.quality : defaults.quality", "saved.quality : (matchMedia('(pointer:coarse)').matches?1:2)")
+  .replace('请检查本地文件与显卡驱动','请检查网络与浏览器图形加速'));
+ write('roster.css',read('roster.css').replaceAll('river.png','river.webp'));
+ write('roster.js',read('roster.js').replace("'.png'","'.webp'"));
+ // 字体裁剪仅用于网页。无 fonttools 环境时保留完整字体，保证可离线构建。
+ const chars=[html,read('figures.js'),read('roster.js'),read('client.js'),read('world.css'),read('world.js',path.join(client,'源码'))].join('');
+ const glyphs=[...new Set([...chars].filter(c=>c.codePointAt(0)>127))].join('');
+ const font=spawnSync(process.env.PYTHON||'python3',['-m','fontTools.subset',path.join(app,'assets/title.ttf'),
+   '--output-file='+path.join(output,'assets/title.woff2'),'--flavor=woff2','--text='+glyphs,'--unicodes=U+0020-007E']);
+ if(font.status!==0)copy('assets/title.ttf');
+ const fontName=font.status===0?'title.woff2':'title.ttf';
+ write('style.css',read('style.css').replace('title.ttf',fontName).replaceAll('river.png','river.webp').replace('@font-face{','@font-face{font-display:swap;'));
+ html=html.replace(/(href|src)="(\.\/)?([\w.-]+\.(?:js|css))"/g,(_,attr,prefix,file)=>attr+'="./'+file+'?v='+stamp(file)+'"');
+ write('index.html',html);
+ console.log('网页已生成',output,glbs.length,'个双版本模型',fontName);
+}
+run().catch(err=>{console.error(err);process.exitCode=1});

@@ -17,6 +17,11 @@ TITLE = "文明求索2"
 EXE = TITLE + ".exe"
 RELEASE = HERE.parents[2] / "发布" / (TITLE + "-Windows-x64.zip")
 VERSION = "45.8.2"
+EXCLUDED = {
+    "node_modules", ".npm", ".pnpm-store", ".yarn", ".ds_store", ".npmrc", ".yarnrc.yml",
+    "package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock", "bun.lockb",
+    "npm-debug.log", "yarn-debug.log", "yarn-error.log", "pnpm-debug.log",
+}
 RUNTIME = f"electron-v{VERSION}-win32-x64.zip"
 # Checked against both npm electron@45.8.2/checksums.json and the GitHub release.
 RUNTIME_SHA = "995589212d0daceb6e37e828dcc565765c343aba9bf2b7acbc4f912c8b1be3b3"
@@ -70,19 +75,26 @@ def tools(cache, scratch):
     shutil.copyfile(HERE / "resources.mjs", scratch / "resources.mjs")
 
 
-def read_app():
-    check(APP.is_dir() and not APP.is_symlink(), "需要本地 app 目录")
-    items = {}
-    for p in sorted(APP.rglob("*")):
+def app_files(directory):
+    # Skip developer directories before descent. npm creates symlinks under node_modules/.bin.
+    for p in sorted(directory.iterdir()):
         check(not p.is_symlink(), "不打包符号链接 " + str(p))
-        if p.is_dir() or p.name == ".DS_Store":
+        name = p.name.casefold()
+        if name in EXCLUDED:
             continue
-        rel = p.relative_to(APP)
-        check(p.is_file() and not any(x.startswith(".") for x in rel.parts), "不支持此文件 " + str(rel))
-        check(not p.name.lower().startswith(("env.", "credentials.", "secrets."))
-              and p.suffix.lower() not in {".pem", ".p12", ".key", ".local", ".env"},
-              "不打包配置文件 " + str(rel))
-        items[rel.as_posix()] = p
+        check(not name.startswith((".", "env.", "credentials.", "secrets."))
+              and not name.endswith((".pem", ".p12", ".key", ".local", ".env")),
+              "不打包配置文件 " + str(p))
+        if p.is_dir():
+            yield from app_files(p)
+        else:
+            check(p.is_file(), "不支持此文件 " + str(p))
+            yield p
+
+
+def read_app():
+    check(not APP.is_symlink() and APP.is_dir(), "需要本地 app 目录")
+    items = {p.relative_to(APP).as_posix(): p for p in app_files(APP)}
     check(len({name.casefold() for name in items}) == len(items), "Windows 路径冲突")
     check({"index.html", "package.json", "main.cjs"} <= items.keys(), "缺少桌面客户端入口")
     package = json.loads(items["package.json"].read_text(encoding="utf8"))
@@ -202,7 +214,7 @@ def run():
                 z.writestr("启动说明.txt", ("文明求索2 · Windows x64\r\n\r\n"
                     "请先将整个压缩包解压到本地目录，再双击「文明求索2.exe」。\r\n"
                     "请保留同目录的 resources、locales 和所有运行库文件。\r\n"
-                    "这是离线美术预览版，含游戏主界面、君主模型展示和画质设置。"
+                    "这是离线美术预览版，可查看君主模型、夏代人物与随机河谷，并调整画质。"
                     "本版尚未开放战役玩法。\r\n").encode("utf-8-sig"))
             validate(built, items)
             built.replace(RELEASE)

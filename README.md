@@ -1,68 +1,63 @@
 # 利葛特的文明求索2
 
-<p align="center">
-  <img src="docs/screenshots/01-main-menu.png" alt="《文明求索2》主界面：河谷晨曦" width="100%">
-</p>
+[**在三剑客直接试玩**](https://3swordsmen.com/wenming2/) · [4K 模型版](https://3swordsmen.com/wenming2/?models=4k) · [画质对比与实机截图](docs/夏朝地图画质对比.md)
 
-以中国历史为背景的回合制文明经营教育游戏。玩家在七章、从夏到清的朝代段落中建城、修路、通商、处理地方争端，经营方式决定旧朝怎样失去统治，也决定新朝接手时还能做多少事。
+**夏代预览版 0.2.0**　网页版和离线桌面版共用 Three.js 场景。当前只开放夏朝的渭河渡口、人物志、三维图鉴和画面设置。经营、战争与朝代交接仍在设计中。
 
-当前版本：**美术预览版 0.1.0**（Electron + Three.js，君主图鉴与主界面可运行，战役玩法尚未开放）。
+![夏代预览版主界面](docs/screenshots/01-main-menu.png)
 
-## 游戏截图
+## 在渭河渡口试一次行军
 
-<table>
-  <tr>
-    <td width="50%"><img src="docs/screenshots/02-emperor-gallery.png" alt="君主图鉴：大禹" width="100%"></td>
-    <td width="50%"><img src="docs/screenshots/03-dayu-closeup.png" alt="大禹模型近景" width="100%"></td>
-  </tr>
-  <tr>
-    <td colspan="2"><img src="docs/screenshots/04-graphics-settings.png" alt="画面设置" width="100%"></td>
-  </tr>
-</table>
+从主界面进入「河谷行军」。初次打开使用种子「河洛」。选中河卫，点击对岸一处空地，观察他们如何绕开深水、从浅滩渡河。再派勘河人进山，两支队伍会同时移动。每支队伍有自己的行动力圆环，途中可以改道，体力不足时会自动休整。
 
-> 以上为美术预览版 0.1.0 的实机画面：主界面、君主图鉴（大禹 3D 模型可旋转缩放）、画面设置。
+![夏代河谷与行军路线](docs/screenshots/xia-march.png)
 
-## 仓库结构
+夏朝地图使用 120 × 80 的地形采样范围。地图连续显示，行军可以落在任意可通行的位置。「随机」重绘河流、山林、浅滩和聚落位置。输入相同种子可以重现同一张地图。
 
-| 目录 | 内容 |
+想走近渡口，点「观景」或按 V。拖动环视，滚轮或双指缩放，左右箭头切换六处景点。观景期间行军暂停，返回时恢复原视角。
+
+![从苇湾看向浅滩](docs/screenshots/xia-pier.png)
+
+## 夏代人物志
+
+![人物志七人合览](docs/screenshots/xia-people.png)
+
+大禹、伯益、涂山氏、有穷后羿、靡、女艾、杼分属不同的传说与历史叙事时期。人物志收录小传、典籍出处和地图导览入口。七人可分别进入三维图鉴，旋转模型或查看面部、背面和素模。造型、聚落和地图均为美术演绎。
+
+| 人物志 | 三维图鉴 |
 | --- | --- |
-| `客户端/` | Electron 客户端：`app/` 为可直接运行的版本，`源码/` 为可编辑的 Three.js 场景源码，`打包/` 为 Mac / Windows 打包脚本，`美术/` 为美术源文件 |
-| `君主/` | 君主 3D 模型与制作资料（大禹模型、木耒道具、参考图、提示词） |
-| `剧情设计.md` | 战役剧情、朝代交接与玩法设计 |
-| `王朝末局与传承设计.md` | 王朝末期与跨朝传承的具体机制设计 |
-| `docs/screenshots/` | README 展示用的实机截图 |
-| `发布/` | 打包产物（App、Windows 压缩包、预览截图）。**不入库**，见下方说明 |
+| ![有穷后羿小传](docs/screenshots/xia-roster.png) | ![有穷后羿三维展示](docs/screenshots/xia-gallery.png) |
 
-## 运行
+## 从源码运行
 
-- **Apple Silicon Mac**：从 [v0.1.0 Release](https://github.com/hulitong-code/TreasureHuntOfCivilization2/releases/tag/v0.1.0) 下载 `wenmingqiusuo2-v0.1.0-macos-arm64.zip`，解压后打开「文明求索2.app」。
-- **Windows x64**：从同一 Release 下载 `wenmingqiusuo2-v0.1.0-windows-x64.zip`，解压后双击「文明求索2.exe」，保留旁边的运行库与 `resources` 目录。
-- **开发**：进入 `客户端/app` 后运行 `npm start`（依赖 Electron）。
+建议使用 Node.js 24 与 npm。运行资源已在仓库内，无需建模密钥。首次安装依赖需要联网。
 
-操作、画质设置与构建方法详见 [客户端说明](客户端/说明.md)；模型资料见 [大禹模型说明](君主/大禹/模型说明.md)。
+```sh
+git clone https://github.com/hulitong-code/TreasureHuntOfCivilization2.git
+cd TreasureHuntOfCivilization2/客户端/app
+npm install
+npm start
+```
 
-## 关于 `发布/`
+本次的 Windows 和 macOS 压缩包保存在本地。GitHub [v0.1.0](https://github.com/hulitong-code/TreasureHuntOfCivilization2/releases/tag/v0.1.0) 为早期美术预览，包含大禹与木耒，不包含随机河谷和新人物。
 
-`发布/` 内的 App 与 Windows 压缩包含有 Electron 运行时，单文件超过 GitHub 的 100 MB 限制，因此不随仓库提交，已随 [v0.1.0 Release](https://github.com/hulitong-code/TreasureHuntOfCivilization2/releases/tag/v0.1.0) 发布。重新打包方法见 `客户端/说明.md`。
+## 开发与协作
 
-## 本地配置
-
-根目录的 `env.hlt.gen3d.local`（已被 `.gitignore` 排除）存放本地 API 密钥，需要调用生成类工具时从这里读取 `KEY=VALUE`：
-
-| 变量 | 用途 |
+| 路径 | 内容 |
 | --- | --- |
-| `TRIPO_API_KEY` | Tripo 3D 模型生成 |
-| `MESHY_API_KEY` | Meshy 3D 模型生成 |
-| `LUX3D_GLOBAL_API_KEY` | 3D 生成 |
-| `HYPER3D_API_KEY` | 3D 生成 |
-| `ELEVENLABS_API_KEY` | ElevenLabs 语音合成 |
-| `SUNO_API_KEY` | Suno 音乐生成 |
-| `GITHUB_KEY` | GitHub 访问（已保存在系统钥匙串） |
+| [客户端说明](客户端/说明.md) | 操作、画质、测试和打包方法 |
+| [客户端/app](客户端/app) | 桌面程序、界面、运行版模型及离线资源 |
+| [客户端/源码](客户端/源码) | 可编辑的渲染、地图生成、寻路和模型压缩工具 |
+| [网页版构建](客户端/打包/Web) | 构建三剑客网页，生成轻量及 4K 两套模型资源 |
+| [客户端/测试](客户端/测试) | 地图和行军自动测试 |
+| [人物与聚落提示词](客户端/美术/夏人物) | 新角色立绘与建模参考的美术说明 |
+| [大禹资料](君主/大禹/模型说明.md) | 大禹和双齿木耒的制作说明 |
+| [协作提示词](docs/协作提示词.md) | 给开发伙伴的仓库初始化与提交步骤 |
 
-**该文件严禁提交到任何仓库，也不要贴进日志、截图或公开文档。** 源文件、提示词与调用记录可以入库，密钥不行。
+协作者请使用自己的 GitHub 账号。请勿提交本地密钥、`env.hlt.gen3d.local`、`发布/` 或依赖目录。更新地图或模型展示代码后，按客户端说明重建并一并提交 `客户端/app/scene.js`。
 
-## 设计文档
+[剧情设计](剧情设计.md) 和 [王朝末局与传承设计](王朝末局与传承设计.md) 记录长期构想。当前客户端使用即时行军。
 
-- [剧情设计](剧情设计.md)
-- [王朝末局与传承设计](王朝末局与传承设计.md)
-- [客户端说明](客户端/说明.md)
+## 本地工具配置
+
+可选的素材制作工具沿用 `env.hlt.gen3d.local` 中的变量名。三维建模使用 `TRIPO_API_KEY`、`MESHY_API_KEY`、`LUX3D_GLOBAL_API_KEY` 或 `HYPER3D_API_KEY`，音频工具使用 `ELEVENLABS_API_KEY` 或 `SUNO_API_KEY`。GitHub 认证优先使用个人系统凭据或 SSH，旧脚本可能使用 `GITHUB_KEY`。这些配置均无需复制给协作者或网页服务器。
