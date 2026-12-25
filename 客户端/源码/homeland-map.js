@@ -15,6 +15,7 @@ import {createVillagers,createOutpostVillagers} from './homeland-villagers.js';
 import {buildCountryside} from './homeland-landscape.js';
 import {createRoads} from './homeland-roads.js';
 import {buildSites} from './homeland-sites.js';
+import {createChildren} from './homeland-children.js';
 
 const {sin,cos}=Math, smooth=T.MathUtils.smoothstep;
 const tilt=.88,depth=sin(tilt),rise=cos(tilt);
@@ -67,7 +68,7 @@ function buildRegion(scene,land,wet,nature){
  const {annexes}=buildHamlets({seed:land.seed,cells:[],sites:{},neighbors:[]},lots,true);
  const country=buildCountryside(region,land,wet,flora),{patches}=country;
  const sites=buildSites(region,land),roads=createRoads(region,land);
- const village=createVillagers(region,land),villages=new Map();
+ const village=createVillagers(region,land),villages=new Map(),children=createChildren(region,land);
  region.add(annexes);
  const road=mountainRoad(region,land),hall=createHall(region,ground,hub);
  const farm=createFarm(region,ground,plots,ditch);
@@ -102,6 +103,7 @@ function buildRegion(scene,land,wet,nature){
    }
    nature.update(patches,x,z,w,h,state.time,config.aniso);
    hall.update(state);sites(state.time,state.facilities,state.houses);village(state);
+   children(state,view);
    annexes.children.forEach((mesh,i)=>mesh.visible=!lots[i].modelReady);
    road(state.trail);farm.update(state.fields,state.drain,state.time);
    flora.update(state.time);

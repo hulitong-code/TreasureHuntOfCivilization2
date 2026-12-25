@@ -4,6 +4,7 @@ import {resourceBar,bindResourceBar} from './homeland-bar.js';
 import {createHomeland,orders,residents,household} from './homeland-rules.js';
 import {bindHousing,housingPanel} from './homeland-housing.js';
 import {bindDirectory,directoryPanel} from './homeland-directory.js';
+import {bindRegister,registerPanel,familyButton} from './homeland-register.js';
 import {sexName,housing} from './homeland-towns.js';
 import {valleySize} from './valley-size.js';
 import {createCamp} from './homeland-map.js';
@@ -71,6 +72,7 @@ function play(root){
    </div>
   </div>
   ${directoryPanel}
+  ${registerPanel}
   <aside id="camp-compass" aria-label="河谷舆图">
     <div class="camp-chart-frame">
      <div class="camp-caption">
@@ -130,7 +132,8 @@ function play(root){
     </nav>
     <div id="camp-growth" hidden>
      <div><b id="camp-capacity"></b><small id="camp-support"></small></div>
-     <div class="camp-bonus" title="每增加 4 人，后续劳作效率提高 5%"><b id="camp-efficiency"></b><small>每增 4 人提升 5%</small></div>
+     <div class="camp-bonus" title="每增加 4 名成年人，后续劳作效率提高 5%"><b id="camp-efficiency"></b><small>每增 4 名成人 +5%</small></div>
+     ${familyButton}
      <button id="camp-admit"><b>招纳住户 ＋2</b><small>2 点 · 5 秒</small></button>
     </div>
     <nav id="camp-production" aria-label="苇湾聚点 · 人物生产" hidden>
@@ -154,6 +157,7 @@ function play(root){
  const initial=new URLSearchParams(location.search).get('seed')?.trim().slice(0,32);
  let valley=generateHomeland(initial||newSeed());
  const canvas=$('camp-map'),camp=createCamp(canvas,valley);
+ const register=bindRegister(root,camp);
  const seedPanel=$('camp-seed-panel'),seedInput=$('camp-seed');
  let revision=-1;
  function setup(){
@@ -305,10 +309,12 @@ function play(root){
    const {men,women}=t.population;
    text($('camp-town-name'),t.name);
    text($('camp-count'),game.used(origin)+' / '+game.capacity(origin));
-   text($('camp-gender'),'男 '+men+'　女 '+women);
+   text($('camp-gender'),'男 '+men+'　女 '+women+'　童 '+t.children.length);
+   $('camp-gender').title='在村成年平民与未成年孩童，点击人口查看户籍';
    $('camp-switch').hidden=!s.outposts.length;
    text($('camp-workers'),'劳作队 '+company(6).length);
    if(selected==='hub'){
+    register.show(game,t);
     const reason=game.householdReason(origin),arriving=training?.id===household.id;
     const people=arriving?training.people:game.incoming(origin);
     const total=people.men+people.women;
@@ -433,7 +439,7 @@ function play(root){
   const done={survey:s.trail===1,drain:s.drain===1,move:s.moved===valley.homes.length,farm:fields===t.plots.length};
   const data={job:current()?.job?.kind||job?.kind||'',ap:Math.floor(ap),fields:count,localFields:fields,
    moved:s.moved,trail:+done.survey,drain:+done.drain,founded:+s.founded,population:game.count(origin),
-   capacity:game.capacity(origin),production:t.production?.id??'',units:s.units.length,selected:selected??'',
+   children:t.children.length,births:t.births,capacity:game.capacity(origin),production:t.production?.id??'',units:s.units.length,selected:selected??'',
    ...t.population,origin,used:game.used(origin),deployed:game.deployed(origin),towns:+s.founded+s.outposts.length,workers:company(6).length,
    housing:+homes.active,houses:s.houses.filter(h=>h.progress===1).length,
    paving:+paving.active,waypoints:paving.count,buildingSite:+deposits.active,
@@ -464,7 +470,7 @@ function play(root){
  }
  function select(id,index=origin){
   if(id==='chief'&&game.state.founded)return;
-  selected=id;picking=false;paving.close();deposits.close();homes.close();noticeUntil=0;
+  selected=id;picking=false;paving.close();deposits.close();homes.close();register.close();noticeUntil=0;
   origin=current()?.origin??(id==='chief'?0:index);
   revision=-1;
   canvas.style.cursor=current()?'crosshair':'grab';
@@ -597,7 +603,7 @@ function play(root){
   let next;
   try{next=generateHomeland(seed)}
   catch(error){inform(error.message);return}
-  deposits.dispose();paving.close();homes.close();
+  deposits.dispose();paving.close();homes.close();register.close();
   camp.reset(next);valley=next;
   ({local,chart,fog,game,deposits,paving,homes,directory}=setup());
   setChart(true);
@@ -713,14 +719,21 @@ function play(root){
    prev=lastFrame=now;
    const s=game.state,wasFounded=s.founded,t=localTown(),training=t.production;
    for(const unit of s.units)local.tick(unit,dt);
-   const job=current()?.job;
+   const job=current()?.job,births=t.births,adults=t.births-t.children.length;
    game.tick(dt);
+   if(!picking&&!paving.active&&!homes.active&&!deposits.active){
+    const born=t.births-births,grown=t.births-t.children.length-adults;
+    const news=[];
+    if(born)news.push(born===1&&t.children.length?'新生一名'+sexName(t.children.at(-1).sex)+'孩':born+' 名孩子出生');
+    if(grown)news.push(grown+' 人成年，可出队');
+    if(news.length)inform(t.name+' · '+news.join('，'),3);
+   }
    if(job&&!current().job){
     if(job.kind==='build'){
      const spec=facilities[job.index.kind];
      inform(spec.name+'建成 · '+spec.material+' +'+spec.rate+'/分');
     }
-    if(job.kind==='house')inform('居民屋建成 · '+t.name+'人口上限 +'+housing.capacity+'，可招纳住户');
+    if(job.kind==='house')inform('居民屋建成 · '+t.name+'人口上限 +'+housing.capacity+'，点聚点查看户籍');
     if(job.kind==='road')inform('道路完工 · 行军快 50% · 伐木 '+(job.felled||0)+' 棵');
    }
    if(!wasFounded&&s.founded){

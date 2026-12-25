@@ -654,3 +654,38 @@
 #camp-entries em{grid-row:1;grid-column:3;font:500 .88em var(--sans);color:#f2d490}
 #camp-entries span{position:absolute;bottom:0;left:0;height:2px;width:0;background:#aadf99}
 #camp-entries button[aria-pressed=true] span{background:#ffe193}
+
+/* 卷册显示成年人与孩童，阅览时钟照常推进。 */
+#camp-growth{width:min(100%,61em);gap:.72em}
+#camp-growth .camp-bonus{padding-left:.95em}
+#camp-growth #camp-family{
+ min-width:9.2em;justify-items:center;font-size:1em;border:1px solid #cba66c;
+ background:linear-gradient(145deg,#505337,#2e3f32);padding:.35em .75em
+}
+#camp-family:hover,#camp-family[aria-expanded=true]{filter:brightness(1.2)}
+#camp-family-next{font-variant-numeric:tabular-nums}
+#camp-roster{
+ position:absolute;left:1.7vw;top:calc(var(--safe-t) + clamp(57px,7.9vh,94px) + 4.75em);
+ width:23.4em;max-height:42vh;overflow:auto;overscroll-behavior:contain;z-index:6;
+ padding:.82em 1em .9em;border:1px solid #e2bc79aa;background:var(--camp-panel);
+ box-shadow:0 5px 23px #06140e8c;font-size:clamp(13px,1vw,18px);
+ font-variant-numeric:tabular-nums;scrollbar-color:#90784b #18261ce0;scrollbar-width:thin
+}
+.camp-book-head{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--camp-line);padding-bottom:.42em}
+.camp-book-head strong{font:600 1.25em var(--serif);color:#ffdd98;letter-spacing:.12em}
+#camp-book-close{font-size:1.4em;color:#ffde9d;padding-inline:.35em}
+#camp-book-close:hover{color:white}
+.camp-book-count,.camp-pair{margin:.62em 0;line-height:1.42}
+.camp-pair{font-size:.96em;color:#e7d19e}
+.camp-birth{background:#9c90653d;height:3px}
+.camp-birth i,#camp-children-list i{background:#dfbc70;display:block;height:100%}
+#camp-children-list{display:grid;gap:.36em;margin-top:.7em}
+#camp-children-list button{
+ display:grid;align-items:center;grid-template-columns:1fr 3.4em auto;position:relative;
+ text-align:left;padding:.68em .52em;border:1px solid #b1c9a350;background:#c3bd8b13
+}
+#camp-children-list button:hover{border-color:#f5d795;background:#9b7c3e55}
+#camp-children-list b{font:600 1.05em var(--serif);color:#ffdda6}
+#camp-children-list small{color:#d3dfcb;font-size:.88em}
+#camp-children-list i{position:absolute;bottom:0;left:0;height:2px;background:#9dce9f}
+.camp-book-rule{margin-top:.8em;line-height:1.65;font-size:.89em;color:#c4cdb7}

@@ -105,7 +105,7 @@ export function bindHousing(root,camp,game,chart,march,inform){
   if(!worker)return;
   box.hidden=false;
   const origin=worker.origin,reason=selected&&check(selected);
-  label(benefit,game.town(origin).name+' · 人口上限 +'+housing.capacity);
+  label(benefit,game.town(origin).name+' · 人口上限 +'+housing.capacity+' · 可成家');
   label(details,game.cost('house')+' 点 · 抵达后施工约 '+Math.ceil(housing.seconds/(1+game.bonus(origin)/100))+' 秒');
   confirm.disabled=!selected||!!reason;
   confirm.title=reason||(!selected?'先点选平地':'确认后扣除木材、石料和行动点');

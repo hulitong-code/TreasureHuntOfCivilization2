@@ -21,7 +21,7 @@ export function createStores(){
   const n=towns.length;
   let people=0,fields=0,crew=0,artisans=0;
   for(const town of towns){
-   people+=town.population.men+town.population.women;
+   people+=town.population.men+town.population.women+town.children.length;
    fields+=town.fields.filter(p=>p===1).length;
   }
   for(const u of s.units){

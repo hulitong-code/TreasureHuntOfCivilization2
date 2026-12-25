@@ -5,6 +5,7 @@ import {createStores} from './homeland-stores.js';
 import {createTowns,housing,residents} from './homeland-towns.js';
 import {houseRadius,houseDoor} from './homeland-march.js';
 import {crosses,lotReason} from './homeland-lots.js';
+import {createFamilies} from './homeland-family.js';
 export {residents,household} from './homeland-towns.js';
 
 // 河畔开局只有一支劳作队。行动点与队伍占用时间分别结算。
@@ -66,6 +67,7 @@ export function createHomeland(land) {
   state.stores=warehouse.stores;
   const plans=new WeakMap();
   const towns=createTowns(state,land),{has,bonus,train,town}=towns;
+  const families=createFamilies(state,towns,land.seed);
   const cost=kind=>orders[kind].cost-(kind==='move'&&has(0)?1:0);
   const reserved=(index,origin=0)=>!origin&&state.job?.kind==='farm'&&state.job.index===index||
     state.units.some(u=>u.origin===origin&&(u.tilling?.index===index||u.job?.kind==='farm'&&u.job.index===index));
@@ -299,11 +301,12 @@ export function createHomeland(land) {
         working(unit);
         if(unit.tilling&&!unit.target)until((1-unit.tilling.progress)*unit.tilling.seconds/(1+bonus(unit.origin)/100));
       }
-      advanceTime(step);
+      const events=families.events(until);
+      advanceTime(step,events);
       dt-=step;
     }
   }
-  function advanceTime(dt){
+  function advanceTime(dt,events){
     warehouse.collect(dt);
     state.time += dt;
     const points = Math.min(5,state.ap+dt);
@@ -315,6 +318,7 @@ export function createHomeland(land) {
       if(u.job)advance(u,u,dt);
     }
     if(state.job)advance(state,state.party,dt);
+    families.advance(events,dt);
     warehouse.update(state);
   }
   function advance(owner,party,dt){
@@ -371,5 +375,5 @@ export function createHomeland(land) {
     if(!error)warehouse.update(state);
     return error;
   }
-  return {state,issue,tick,reason,cost,roadPlan,stopRoad,workingRoad:u=>plans.get(u)?.road,available,cultivate,stopCultivation,...towns,settle};
+  return {state,issue,tick,reason,cost,roadPlan,stopRoad,workingRoad:u=>plans.get(u)?.road,available,cultivate,stopCultivation,...towns,settle,family:families.family};
 }

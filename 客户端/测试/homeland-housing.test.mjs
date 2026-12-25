@@ -100,7 +100,7 @@ test('同一宅地从派工到竣工始终排他，两支劳作队可以在不�
  reject(game,west,march,other,/住宅|工地/);
 });
 
-test('完工只加五个名额，住户须招纳，最后一个名额不能多招一人',()=>{
+test('完工先加五个名额，首次出生前可招纳，最后一个名额不能多招一人',()=>{
  const {game,march,state,crew}=start();
  assert.equal(game.admit(),'');
  game.tick(household.seconds);

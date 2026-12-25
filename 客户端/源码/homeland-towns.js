@@ -36,13 +36,13 @@ function villagePlots(land,site,houses){
 }
 
 export function createTowns(state,land){
- Object.assign(state,{index:0,name:'苇湾',site:land.hub,plots:land.plots,outposts:[]});
+ Object.assign(state,{index:0,name:'苇湾',site:land.hub,plots:land.plots,outposts:[],children:[],births:0});
  const town=(index=0)=>index===0?state:state.outposts[index-1];
  const has=(id,origin=0)=>state.units.some(unit=>unit.origin===origin&&unit.id===id);
  const price=(id,origin=0)=>residents[id].cost-(has(3,origin)?1:0);
  const count=(origin=0)=>{
   const {men,women}=town(origin).population;
-  return men+women;
+  return men+women+town(origin).children.length;
  };
  // 生产是把在村居民转为在外单位，不释放人口名额。每座聚点自带的首队免占名额。
  const deployed=(origin=0)=>state.units.reduce((n,u)=>n+Number(u.origin===origin&&!u.initial),0);
@@ -53,7 +53,7 @@ export function createTowns(state,land){
   const rooms=state.houses.filter(h=>h.origin===origin&&h.progress===1).length*housing.capacity;
   return 12+rooms+n*(!origin&&state.drain===1?6:4)+(origin?0:state.moved*2);
  };
- const bonus=(origin=0)=>Math.floor(Math.max(0,used(origin)-10)/4)*5;
+ const bonus=(origin=0)=>Math.floor(Math.max(0,used(origin)-town(origin).children.length-10)/4)*5;
  function capacityHint(origin=0){
   if(used(origin)<capacity(origin))return '生产时居民转为在外单位，仍占人口名额';
   if(town(origin).fields.some(n=>n<1)){
@@ -90,7 +90,7 @@ export function createTowns(state,land){
   if(deployed(origin)>=capacity(origin))return '在外单位已达人口上限';
   if(t.production)return '聚点正在生产';
   const {sex}=residents[id];
-  if(t.population[sex]<1)return '缺少'+sexName(sex)+'居民，请先招纳';
+  if(t.population[sex]<1)return '缺少'+sexName(sex)+'居民，'+(t.children.some(c=>c.sex===sex)?'请等孩子成年或招纳住户':'请先招纳');
   if(state.ap<price(id,origin))return '需要 '+price(id,origin)+' 点行动点';
   return '';
  }
@@ -176,7 +176,7 @@ export function createTowns(state,land){
   const plots=villagePlots(land,site,state.houses);
   state.ap-=3;
   state.outposts.push({index:state.outposts.length+1,name:site.name,site,plots,fields:plots.map(()=>0),
-   population:{men:5,women:5},production:null});
+   population:{men:5,women:5},children:[],births:0,production:null});
   addUnit(6,state.outposts.length,true);
   return '';
  }
