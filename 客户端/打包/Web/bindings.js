@@ -77,16 +77,34 @@
   <div id="sound-panel" role="tabpanel" aria-labelledby="sound-tab" hidden>
    <div class="row">
     <label for="music-volume">主菜单音乐</label>
+    <input type="range" id="music-volume" min="0" max="100" value="40" aria-describedby="music-note">
     <output id="music-level" for="music-volume"></output>
+    <p id="music-note">《山河千秋》在主菜单和领袖选择时循环播放。</p>
    </div>
-   <input type="range" id="music-volume" min="0" max="100" value="40" aria-describedby="music-note">
-   <p id="music-note">《山河千秋》在主菜单和领袖选择时循环播放。</p>
    <div class="row">
     <label for="xia-volume">夏朝配乐</label>
+    <input type="range" id="xia-volume" min="0" max="100" value="40" aria-describedby="xia-note">
     <output id="xia-level" for="xia-volume"></output>
+    <p id="xia-note">进入地图后，从《苇湾初渡》起轮播五首配乐。</p>
    </div>
-   <input type="range" id="xia-volume" min="0" max="100" value="40" aria-describedby="xia-note">
-   <p id="xia-note">进入地图后，从《苇湾初渡》起依次循环五首配乐。</p>
+   <div class="row">
+    <label for="ambience-volume">环境声</label>
+    <input type="range" id="ambience-volume" min="0" max="100" value="35" aria-describedby="ambience-note">
+    <output id="ambience-level" for="ambience-volume"></output>
+    <p id="ambience-note">随镜头切换河水、林风、急流、虫鸣和火塘声。</p>
+   </div>
+   <div class="row">
+    <label for="effects-volume">动作音效</label>
+    <input type="range" id="effects-volume" min="0" max="100" value="60" aria-describedby="effects-note">
+    <output id="effects-level" for="effects-volume"></output>
+    <p id="effects-note">队伍行进、营建和收粮时的声音。</p>
+   </div>
+   <div class="row">
+    <label for="click-volume">点击音效</label>
+    <input type="range" id="click-volume" min="0" max="100" value="35" aria-describedby="click-note">
+    <output id="click-level" for="click-volume"></output>
+    <p id="click-note">点击按钮、选中人物或下达指令时的木筹声。</p>
+   </div>
   </div>`);
  const graphics=form.querySelector('#graphics-panel'), keys=form.querySelector('#bindings-panel');
  graphics.append(...rows);

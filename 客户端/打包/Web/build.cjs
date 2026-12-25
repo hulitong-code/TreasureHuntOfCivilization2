@@ -63,8 +63,17 @@ async function run(){
    outfile:path.join(output,'scene.js')});
  for(const file of ['web.css','brand.css','brand.js','leaders.css','leaders.js'])copy(file,file,__dirname);
  fs.appendFileSync(path.join(output,'web.css'),'\n'+read('homeland.css',__dirname)+'\n'+read('town.css',__dirname)+'\n'+read('bindings.css',__dirname));
- for(const file of ['bindings.js','menu-music.js']){
-  fs.appendFileSync(path.join(output,'brand.js'),'\n'+read(file,__dirname));
+ const sounds={};
+ fs.mkdirSync(path.join(output,'assets/xia-sound'),{recursive:true});
+ for(const id of ['river','forest','rapids','field','hearth','paddle','dock','leaves',
+                  'branch','stake','wade','grain','lid','tally','chime','click']){
+  const file='assets/xia-sound/'+id+'.mp3';
+  copy(file,file,__dirname);
+  sounds[id]='./'+file+'?v='+stamp(file);
+ }
+ for(const file of ['bindings.js','xia-sound.js','menu-music.js']){
+  const script=read(file,__dirname).replace('/*SOUND_FILES*/{}',JSON.stringify(sounds));
+  fs.appendFileSync(path.join(output,'brand.js'),'\n'+script);
  }
  const music='assets/shanhe-qianqiu.mp3';
  copy(music,music,__dirname);

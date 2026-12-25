@@ -12,6 +12,13 @@ const tones=['#ffdb81','#86ede0','#ffad8e','#dbbafc','#bce985'];
 const dyes=[0xba4930,0x206664,0xcf743c,0x684277,0x587f35];
 const symbols=['卫','勘','迁','商','工'];
 const kinds={plain:'平原',field:'粟田',hill:'丘陵',forest:'林地',mountain:'峭壁',water:'急流',ford:'浅滩',sand:'沙洲',stone:'石场',marsh:'沼泽'};
+const valleySounds={苇湾:'river',高岸:'field',石滩:'hearth',water:'rapids',ford:'rapids',sand:'river',marsh:'river',forest:'forest',hill:'forest',mountain:'forest',stone:'forest'};
+const spotSounds={
+ 苇湾渡口:['river','dock'],泊舟听水:['river','paddle'],柳岸人家:['river'],
+ 浅滩水道:['rapids','wade'],石滩作坊:['hearth','stake'],议事大屋:['hearth','chime'],
+ 苇湾农舍:['hearth','lid'],村落织棚:['hearth'],高岸望楼:['forest'],
+ 高岸粮仓:['field','grain'],河畔秋收:['field'],秋林深处:['forest','branch'],北麓山林:['forest']
+};
 const clamp=T.MathUtils.clamp, angle=.88, S=Math.sin(angle), C=Math.cos(angle), tau=Math.PI*2;
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const setText=(el,s)=>{if(el.textContent!==s)el.textContent=s};
@@ -101,6 +108,40 @@ function createWorld(){
  const lens=new T.PerspectiveCamera(34,1,.03,150);
  camera.layers.enable(1);lens.layers.enable(1);
  let vista=null;
+ let ambience, candidate, nextListen=0;
+ function terrainSound(index){
+  const c=data.cells[index];
+  if(!c||(mist&&!guide&&!march.seen.has(index)))return 'river';
+  return valleySounds[c.site||c.kind]||'field';
+ }
+ function listen(now){
+  if(now<nextListen)return;
+  nextListen=now+180;
+  const at=unproject(w/2,h/2),sound=terrainSound(march.pick(at.x,at.z));
+  // 镜头快速扫过地形边缘时，等连续两次采样一致再换声。
+  if(sound!==ambience&&(!ambience||candidate===sound)){
+   window.xiaSound?.ambience(sound);ambience=sound;
+  }
+  candidate=sound;
+ }
+ const footsteps=new WeakMap();
+ function stepSound(u){
+  const last=footsteps.get(u);
+  if(u.moving){
+   if(last===u.cell)return;
+   footsteps.set(u,u.cell);
+  }else{
+   if(last===undefined)return;
+   footsteps.delete(u);
+   if(last===u.cell)return;
+  }
+  const p=project(u),edge=Math.max(Math.abs(2*p.x/w-1),Math.abs(2*p.y/h-1));
+  if(edge>1)return;
+  const c=data.cells[u.cell];
+  const sound=c.kind==='ford'?'wade':c.site==='苇湾'?'dock':
+   c.kind==='forest'&&data.cells[last]?.kind!=='forest'?'branch':'leaves';
+  window.xiaSound?.effect(sound,(1-.65*edge)*clamp(15/span,.6,1));
+ }
  function turnLens(){
   const {yaw,pitch,at}=vista;
   const range=span/(2*Math.tan(17*Math.PI/180)*(w/h));
@@ -160,6 +201,11 @@ function createWorld(){
   root.querySelector(".w-vista").toggleAttribute("data-peak",!!at.peak);
   if(at.peak)peakTitle();else setText($('spot'),at.name);
   center(at,at.size);turnLens();
+  window.xiaSound?.cut();
+  const [sound,cue]=spotSounds[at.name]??[terrainSound(at.unit?.cell??at.i)];
+  window.xiaSound?.ambience(sound);
+  if(cue)window.xiaSound?.effect(cue);
+  ambience=candidate=null;nextListen=0;
  }
  function sightseeing(on,start=0,squads=false){
   if(!!vista===on)return;
@@ -170,6 +216,7 @@ function createWorld(){
    vista={cx,cz,span,follow,squads};follow=false;
    visit(start);
   }else{
+   window.xiaSound?.cut();
    const state=vista;vista=null;scene.fog=null;scene.background.setHex(0x627a6f);follow=state.follow;
    center({x:state.cx,z:state.cz},state.span);
   }
@@ -480,6 +527,7 @@ function createWorld(){
   if(!selected)return;
   const plan=march.go(selected,destination);
   if(!plan.ok){notice(plan.reason);return}
+  window.xiaSound?.click();
   endGuide();preview=null;
   hover=null;const waiting=plan.cost>selected.ap;
   setText($('orderHelp'),selected.name+' · 预计消耗 '+plan.cost.toFixed(1)+(waiting?'，途中自动休整':''));
@@ -515,9 +563,11 @@ function createWorld(){
    const down=k=>Number(keys.has(k));
    cx+=(down('d')-down('a'))*span*dt*.52;cz+=(down('s')-down('w'))*span*dt*.52;frameView();
   }else if(follow&&selected&&(selected.x!==cx||selected.z!==cz))center(selected);
+  listen(now);
   if(now-hoverTime>105||!hoverTime){inspect();hoverTime=now}
   land.update(cx,cz,span,depth,time,config.aniso);
   for(const u of march.units){
+   if(!paused)stepSound(u);
    const m=models[u.id];m.position.set(u.x,ground(u.x,u.z),u.z);
    if(u.waypoints.length){const at=u.waypoints[0];m.rotation.y=Math.atan2(at.x-u.x,at.z-u.z)}
    m.userData.walk(time,u.moving,span,ground,selected===u);
@@ -548,23 +598,23 @@ function createWorld(){
   if(!action||vista||!running||covered||document.querySelector('dialog[open]'))return false;
   if(action==='clear'){
    if(!selected)return false;
-   dragging=null;select(null);return true;
+   dragging=null;select(null);window.xiaSound?.click();return true;
   }
   if(dragging||!pt)return false;
   if(target===chart){
    const box=chart.getBoundingClientRect();
    const at={x:(pt.x-box.left)*xMax/box.width,z:(pt.y-box.top)*zMax/box.height};
    if(action==='march')order(at);
-   else{follow=false;center(at)}
+   else{follow=false;center(at);window.xiaSound?.click()}
    return true;
   }
   if(target!==surface)return false;
   if(action==='march')order(unproject(pt.x,pt.y));
   else{
    const unit=identify(pt);
-   if(unit)select(unit.id);
+   if(unit){select(unit.id);window.xiaSound?.click()}
    else if(action==='tap')order(unproject(pt.x,pt.y));
-   else if(selected)select(null);
+   else if(selected){select(null);window.xiaSound?.click()}
   }
   return true;
  }
@@ -666,6 +716,7 @@ function createWorld(){
  return {
   start(c,subject){
    running=true;covered=false;resetInput();settings(c);
+   ambience=candidate=null;nextListen=0;
    if(!data){
     let saved;
     try{saved=JSON.parse(localStorage.getItem('valley-v2'))}catch{}

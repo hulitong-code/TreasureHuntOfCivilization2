@@ -1,6 +1,7 @@
 import {bindArchive} from './homeland-archive.js';
 import {growingCrops,restoreCrops} from './homeland-crops.js';
 import {dispatchFacility} from './homeland-dispatch.js';
+import {createHomelandSound} from './homeland-sound.js';
 import {bindTownPanel} from './homeland-town-panel.js';
 import {facilities,facilityPanel,bindDeposits} from './homeland-deposits.js';
 import {pavingPanel,pavingButtons,createPaving} from './homeland-paving.js';
@@ -194,10 +195,11 @@ function play(root){
   }
  });
  const seedPanel=$('camp-seed-panel'),seedInput=$('camp-seed');
- let revision=-1;
+ let revision=-1,listen;
  function setup(){
   const local=createLocalMarch(valley,valley.ground);
   const chart=createChart($('camp-chart'),valley,camp);
+  listen=createHomelandSound(valley,camp,chart);
   const fog=createExploration($('camp-clouds'),camp,valley,chart);
   root.dataset.seed=valley.seed;
   text($('camp-seed-open').querySelector('b'),valley.seed);
@@ -857,6 +859,7 @@ function play(root){
     const key=item.dataset.map;
     if(key==='hub'||key.startsWith('town-'))select('hub',key==='hub'?0:Number(key.slice(5)));
     else select(key==='chief'?key:Number(key));
+    window.xiaSound?.click();
    }
   }else if(action==='march'||action==='tap'){
    const unit=current();
@@ -867,7 +870,7 @@ function play(root){
     deposits.close();
     const {x,z}=camp.unproject(point.x,point.y);
     const error=local.send(unit,x,z,game.state);
-    if(error)inform(error);else{explore.stop(unit,false);noticeUntil=0}
+    if(error)inform(error);else{explore.stop(unit,false);noticeUntil=0;window.xiaSound?.click()}
     hud();
    }else if(action==='tap')select(null);
   }
@@ -946,6 +949,7 @@ function play(root){
     inform(wasShort?'口粮恢复供应，符合条件的家庭继续生育':'粮食耗尽，各聚点暂停生育。派农耕者开田增产',5);
    }
    hud();explore.tick();camp.draw(s,selected);
+   listen(s,shrouded,dt===0);
   }
   frame=requestAnimationFrame(render);
  }

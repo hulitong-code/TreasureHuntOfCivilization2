@@ -21,8 +21,8 @@ window.addEventListener('DOMContentLoaded',()=>{
   }catch{}
   slider.value=saved;
   // 部分移动浏览器锁定媒体元素音量，改用同源音轨的增益。
-  audio.volume=.5;
-  if(audio.volume!==.5&&window.AudioContext){
+  if(audio)audio.volume=.5;
+  if(audio&&audio.volume!==.5&&window.AudioContext){
    context??=new AudioContext();
    gain=context.createGain();
    context.createMediaElementSource(audio).connect(gain).connect(context.destination);
@@ -30,6 +30,7 @@ window.addEventListener('DOMContentLoaded',()=>{
   slider.addEventListener('input',()=>{
    if(audio===music)preview=true;
    sync();
+   if(!audio)window.xiaSound.preview(id);
   });
   return {
    get value(){return slider.valueAsNumber},
@@ -37,7 +38,7 @@ window.addEventListener('DOMContentLoaded',()=>{
     const value=this.value/100;
     level.value=this.value+'%';
     if(gain)gain.gain.value=value;
-    else audio.volume=value;
+    else if(audio)audio.volume=value;
    },
    reset(){slider.value=slider.defaultValue},
    restore(){slider.value=saved},
@@ -50,6 +51,10 @@ window.addEventListener('DOMContentLoaded',()=>{
  }
  const menu=channel(music,'music','wmqs2-menu-volume');
  const game=channel(xia,'xia','wmqs2-xia-volume');
+ const ambience=channel(null,'ambience','wmqs2-ambience-volume');
+ const effects=channel(null,'effects','wmqs2-effects-volume');
+ const click=channel(null,'click','wmqs2-click-volume');
+ const channels=[menu,game,ambience,effects,click];
  function render(){
   toggle.hidden=menu.value===0;
   toggle.dataset.playing=String(!music.paused);
@@ -60,8 +65,8 @@ window.addEventListener('DOMContentLoaded',()=>{
  }
  function sync(){
   const active=current();
-  menu.volume();
-  game.volume();
+  for(const control of channels)control.volume();
+  window.xiaSound.sync(active===xia,{ambience:ambience.value,effects:effects.value,click:click.value});
   const playMenu=active===music&&menu.value>0&&(!stopped||preview);
   const playGame=active===xia&&game.value>0&&failed<playlist.length;
   if(!playMenu)music.pause();
@@ -113,17 +118,18 @@ window.addEventListener('DOMContentLoaded',()=>{
  $('defaults').addEventListener('click',e=>{
   if($('sound-panel').hidden)return;
   e.stopImmediatePropagation();
-  menu.reset();game.reset();
+  for(const control of channels)control.reset();
   preview=true;
   sync();
  },true);
  dialog.querySelector('form').addEventListener('submit',()=>{
-  menu.save();game.save();
+  for(const control of channels)control.save();
   if(preview)stopped=false;
  });
  dialog.addEventListener('close',()=>{
   preview=false;
-  menu.restore();game.restore();
+  window.xiaSound.stopPreview();
+  for(const control of channels)control.restore();
   sync();
  });
  sync();
