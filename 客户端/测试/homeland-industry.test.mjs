@@ -11,7 +11,7 @@ const features=[
 const land={seed:'夯土',features,fords:[],ground:(x,z)=>.23+.016*Math.cos(x+z)};
 const jobs=features.map((site,origin)=>({site,origin,progress:1}));
 
-test('五种资源各有近景模型，远景和未加载时回退，开工及完工不再显示料堆',()=>{
+test('五种资源各有近景模型，远景和未加载时回退，开工及完工不再显示原始资源',()=>{
  const group=new Group(),all=[...features,
   {x:3,z:-4,kind:'clay',name:'黏土'},{x:0,z:1,kind:'copper',name:'铜矿'},
   {x:-2,z:3,kind:'jade',name:'玉石'}];
@@ -48,6 +48,61 @@ test('五种资源各有近景模型，远景和未加载时回退，开工及�
  assert.ok(objects.every(p=>!p.cleared));
  assert.deepEqual(original.map(m=>m.visible),[true,true,false,false,false]);
  assert.ok(!group.getObjectByName('采石厂').visible&&!group.getObjectByName('伐木场').visible);
+});
+
+test('原料、成品、吊架、工棚独立切换，动画连续，远景回退，拆除还原原产地',()=>{
+ const group=new Group(),placed=new Map(),update=buildSites(group,land,placed),view={w:10};
+ const objects=group.userData.objects;
+ const originals=objects.slice();
+ const work=jobs.map(j=>({...j,progress:.8}));
+ update.sync(work,view);update(2,work);
+ const pieces=objects.slice(originals.length);
+ assert.deepEqual(pieces.map(p=>p.id),['logpile','splitstump','quarrystone','ashlar','stonehoist']);
+ assert.ok(objects.every(p=>p.cleared));
+ assert.ok(update.sync(jobs,view));
+ update(3,jobs);
+ for(const [i,site] of features.entries()){
+  const mesh=group.getObjectByName(i?'采石厂':'伐木场');
+  const size=()=>mesh.geometry.groups.reduce((n,g)=>n+g.count,0);
+  const total=mesh.geometry.attributes.position.count;
+  assert.equal(size(),total);
+  let reduced=total;
+  for(const p of i?pieces.slice(2):pieces.slice(0,2)){
+   const offset=Math.hypot(site.x-p.x,site.z-p.z);
+   assert.ok(!p.cleared&&p.webOnly&&offset>.45&&offset<.8&&p.r>0&&p.r<1);
+   assert.ok(Math.hypot(site.x-p.x,site.z+.85-p.z)>p.r/2+.36);
+   p.modelReady=true;update(4,jobs);
+   assert.ok(size()<reduced,p.id+' 就绪时只移除对应替身');
+   reduced=size();
+  }
+  placed.set(site,{modelReady:true});update(5,jobs);
+  assert.ok(size()>0&&size()<reduced);
+  const moving=mesh.geometry.attributes.position.array;
+  const rest=moving.slice(-90);
+  update(6,jobs);
+  if(i){
+   assert.notDeepEqual(moving.slice(-90),rest,'石料吊索继续摆动');
+   // 绳索顶端应接在模型的绳结下方，且移开镜头后回到替身横梁。
+   const crane=pieces.find(p=>p.id==='stonehoist');
+   const x=crane.x-site.x,z=crane.z-site.z,c=Math.cos(mesh.rotation.y),s=Math.sin(mesh.rotation.y);
+   const mount=[x*c-z*s+.006*crane.r,crane.y+.555*crane.r*crane.stretch,x*s+z*c+.235*crane.r];
+   const nearMount=()=>{
+    for(let j=0;j<moving.length;j+=3){
+     if(Math.hypot(moving[j]-mount[0],moving[j+1]-mount[1],moving[j+2]-mount[2])<.014)return true;
+    }
+    return false;
+   };
+   assert.ok(nearMount());
+   crane.modelReady=false;update(7,jobs);
+   assert.ok(!nearMount());
+   crane.modelReady=true;update(8,jobs);
+   assert.ok(nearMount());
+  }
+ }
+ assert.ok(update.sync(jobs,{w:34}));
+ assert.ok(pieces.every(p=>p.cleared&&!p.modelReady));
+ assert.ok(update.sync([],view));
+ assert.ok(pieces.every(p=>p.cleared)&&originals.every(p=>!p.cleared));
 });
 
 for(const [index,name] of ['伐木场','采石厂'].entries()){

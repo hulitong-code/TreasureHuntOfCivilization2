@@ -1,3 +1,4 @@
+import {finishModel} from './surfaces.js';
 import {readModel} from './assets.js';
 import './world.js';
 import * as T from 'three';
@@ -83,6 +84,7 @@ async function loadPart(hero, request, file, height) {
   const bytes = await readModel(file);
   if (pending !== request) return null;
   const {scene:model} = await loader.parseAsync(bytes, '');
+  finishModel(model,file.replace(/\.glb$/i,''));
   collect(model, hero);
   const pivot = new T.Group();
   hero.group.add(pivot);

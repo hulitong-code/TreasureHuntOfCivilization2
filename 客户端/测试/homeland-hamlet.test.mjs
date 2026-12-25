@@ -71,3 +71,52 @@ test('分聚点仅响应本邑开田、人物到任或居民屋竣工，村路�
   assert.equal(last,objects.geometry);
  }
 });
+test('台基、篱架、门幡和陶器共用同一张细节图，混合器物按面标记材质',()=>{
+ const {region,gate}=fixture();
+ const {craft,position}=gate.geometry.attributes;
+ assert.equal(craft.count,position.count);
+ assert.deepEqual([...new Set(craft.array)].sort(),[1,2,3]);
+ const wall=region.getObjectByName('村落 · 台基与陶器');
+ assert.equal(wall.geometry.attributes.craft.count,wall.geometry.attributes.position.count);
+ const rail=region.getObjectByName('村落 · 围栏与晒谷架');
+ let texture;
+ for(const {material} of [gate,wall,rail]){
+  const shader={...T.ShaderLib.standard,uniforms:{}};
+  material.onBeforeCompile(shader);
+  assert.match(shader.fragmentShader,/varying vec3 craftUV;\s+uniform sampler2D craftGrain;/);
+  const map=shader.uniforms.craftGrain.value;
+  assert.ok(map.isDataTexture&&map.generateMipmaps);
+  assert.equal(map.image.data.length,256*256*4);
+  texture??=map;
+  assert.equal(texture,map);
+ }
+});
+test('陶罐随建村，粮囷随首块田落成。两个模型独立交替，镜头移远立刻恢复替身',()=>{
+ const {region,state,tick,gate}=fixture();
+ const at=id=>region.userData.objects.find(o=>o.id===id);
+ const jars=at('kilnjars'),silo=at('milletbin');
+ assert.ok(jars.webOnly&&!jars.cleared&&silo.webOnly&&silo.cleared);
+ assert.ok(Math.abs(silo.y-land.ground(silo.x,silo.z))<.05);
+ assert.equal(jars.y,land.ground(state.site.x,state.site.z)+.05);
+ assert.ok(Math.hypot(jars.x-silo.x,jars.z-silo.z)>(silo.r+jars.r)/2);
+ const count=()=>gate.geometry.attributes.position.count;
+ const original=count();
+ state.fields.push(.99);
+ assert.equal(tick(state),false);assert.equal(count(),original);
+ state.fields[0]=1;
+ assert.equal(tick(state),true);assert.ok(!silo.cleared);
+ const complete=count();assert.ok(complete>original);
+ const current=gate.geometry;
+ assert.equal(tick(state),false);tick.updateFallbacks();
+ assert.equal(gate.geometry,current);
+ silo.modelReady=true;tick.updateFallbacks();
+ assert.equal(count(),original);
+ jars.modelReady=true;tick.updateFallbacks();
+ const minimum=count();assert.ok(minimum<original);
+ silo.modelReady=false;tick.updateFallbacks();
+ assert.equal(count(),complete-original+minimum);
+ jars.modelReady=false;tick.updateFallbacks();
+ assert.equal(count(),complete);
+ state.fields.pop();
+ assert.equal(tick(state),true);assert.ok(silo.cleared);assert.equal(count(),original);
+});

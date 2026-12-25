@@ -52,7 +52,7 @@ test('近景村民、开拓者随行平民和孩童共用网格，转身与成�
  const line=root.getObjectByName('开拓者 · 随行平民').getObjectByName('近景 · 男村民');
  assert.equal(line.count,2);assert.equal(line.geometry,men().geometry);assert.equal(line.material,men().material);
  assert.notDeepEqual(men().instanceColor.array.slice(0,3),men().instanceColor.array.slice(3,6));
- assert.equal(line.material.map.image.width,1024);assert.equal(line.material.normalMap.image.width,512);
+ assert.equal(line.material.map.image.width,2048);assert.equal(line.material.normalMap.image.width,1024);
  for(const mesh of [line,men(),women(),kid()]){
   const p=position(mesh),b=new T.Box3().setFromBufferAttribute(mesh.geometry.attributes.position);
   assert.ok(Math.abs(p.y-land.ground(p.x,p.z))<1e-5);

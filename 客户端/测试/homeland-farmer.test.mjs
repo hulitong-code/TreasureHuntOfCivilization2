@@ -65,8 +65,7 @@ test('近景农耕者共享贴图与几何体，步态和挥锄骨架独立，�
   assert.ok(Number.isFinite(height));
   return height;
  }
- // 门框高 .294，成人身高约 .27，工具离地高度按人物比例同步换算。
- assert.ok(first.scale.y*.888>.25&&first.scale.y*.888<.28);
+ assert.equal(first.scale.y,1,'可操作的农耕者保持原尺寸');
  assert.ok(bladeHeight()>.25*first.scale.y);
  a.moving=true;a.z=.14;render(.2);
  assert.notEqual(one.skeleton.bones[2].rotation.x,two.skeleton.bones[2].rotation.x);

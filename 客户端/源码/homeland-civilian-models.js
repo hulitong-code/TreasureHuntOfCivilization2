@@ -1,3 +1,4 @@
+import {finishSurface} from './surfaces.js';
 import * as T from 'three';
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {readModel} from './assets.js';
@@ -84,6 +85,7 @@ async function load(file){
   for(const material of [].concat(node.material)){
    material.metalness=0;
    material.onBeforeCompile=dye;
+   finishSurface(material,file);
    for(const texture of Object.values(material))if(texture?.isTexture)maps.add(texture);
   }
   const pos=geometry.attributes.position;
@@ -100,10 +102,10 @@ async function load(file){
   const v=box.getCenter(new T.Vector3());
   return box.isEmpty()?{x:i?.065:-.065,y:0,z:0}:{x:v.x,y:box.min.y,z:v.z};
  });
- // 原版文件保留完整贴图。近景小人物只需 1024 像素底色和 512 像素表面细节。
+ // 原版文件保留完整贴图。近景居民共用 2048 像素底色与 1024 像素法线、粗糙度贴图。
  const resized=new Map();
  for(const map of maps){
-  const image=map.image,size=map.colorSpace===T.SRGBColorSpace?1024:512;
+  const image=map.image,size=map.colorSpace===T.SRGBColorSpace?2048:1024;
   if(Math.max(image.width,image.height)>size){
    const k=size/Math.max(image.width,image.height);
    if(!resized.has(image))resized.set(image,await createImageBitmap(image,{
@@ -112,7 +114,7 @@ async function load(file){
    }));
    map.image=resized.get(image);
   }
-  map.anisotropy=4;map.needsUpdate=true;
+  map.anisotropy=8;map.needsUpdate=true;
  }
  for(const image of resized.keys())image.close?.();
  return {parts,soles};

@@ -3,7 +3,7 @@ import {animateFelling} from './homeland-felling.js';
 import * as T from 'three';
 import {createBotany} from './botany.js';
 import {createScenery} from './scenery.js';
-import {gravelMap} from './earth.js';
+import {packedEarth,groundFiltering} from './earth.js';
 import {createRiver} from './river.js';
 import {riverMirror} from './reflections.js';
 import {valleyLight} from './lighting.js';
@@ -54,9 +54,7 @@ function surveyTrail(scene,{ground,trail}){
  geo.setAttribute('color',new T.Float32BufferAttribute(colors,4));
  geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
  geo.setIndex(indices);geo.computeVertexNormals();
- const path=new T.Mesh(geo,new T.MeshStandardMaterial({
-  vertexColors:true,map:gravelMap(),roughness:1,transparent:true,depthWrite:false
- }));
+ const path=new T.Mesh(geo,packedEarth());
  path.receiveShadow=true;scene.add(path);
  return progress=>geo.setDrawRange(0,24*Math.round(progress*length));
 }
@@ -100,7 +98,7 @@ function buildRegion(scene,land,wet,nature){
      });
     }
     const outpost=villages.get(town);
-    outpost.hamlet(state);
+    if(outpost.hamlet(state))nature.invalidate();
     outpost.crowd(town.population,state.time,occupied,state,view);
    }
    if(sites.sync(state.facilities,view))nature.invalidate();
@@ -109,6 +107,7 @@ function buildRegion(scene,land,wet,nature){
    sites(state.time,state.facilities,state.houses);village(state,occupied,view);
    children(state,view,occupied);
    founding.updateFallbacks();
+   for(const {hamlet} of villages.values())hamlet.updateFallbacks();
    road(state.trail);
    flora.update(state.time);
   },
@@ -164,6 +163,7 @@ export function createCamp(canvas,land){
  function home(){scaleTo(1);place(-2.81,-.19)}
  function resize(settings){
   config=settings;
+  groundFiltering(Math.min(renderer.capabilities.getMaxAnisotropy(),config.aniso??4));
   width=canvas.clientWidth;height=canvas.clientHeight;
   if(!width||!height)return;
   // 高分屏限制超采样，保证 4K 下仍可用接触阴影和抗锯齿。

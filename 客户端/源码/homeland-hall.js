@@ -40,6 +40,7 @@ export function createFoundingVillage(region,land){
   },
   // 近景模型按镜头与加载进度分批更新。每次刷新后，再逐栋决定是否保留替身。
   updateFallbacks(){
+   hamlet?.updateFallbacks();
    annexes?.children.forEach((mesh,i)=>mesh.visible=!buildings[i].modelReady);
   }
  };

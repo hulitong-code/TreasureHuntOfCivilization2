@@ -4,6 +4,17 @@ import * as T from 'three';
 // 将地貌、海拔、坡度作为混合依据，避免重复的纹理边缘。
 const layers=['aerial_grass_rock','gravelly_sand','rocky_terrain_02'];
 const library=new Map();
+let filtering=4;
+// 两种地图共用同一组纹理。包括注入着色器的岩屑、沙土等副贴图。
+export function groundFiltering(aniso=4){
+ if(filtering===aniso)return;
+ filtering=aniso;
+ for(const tex of library.values()){
+  if(tex.isDataTexture||tex.anisotropy===aniso)continue;
+  tex.anisotropy=aniso;
+  if(tex.image)tex.needsUpdate=true;
+ }
+}
 // 复用地表实际发出的请求。可选高清模型继续按镜头位置流式载入。
 const groundLoads=[];
 export async function waitForGround(onProgress){
@@ -41,7 +52,7 @@ function field(id,normal){
   const map=groundTexture('assets/ground/'+name+revision);
   map.wrapS=map.wrapT=T.RepeatWrapping;
   if(!normal)map.colorSpace=T.SRGBColorSpace;
-  map.anisotropy=4;
+  map.anisotropy=filtering;
   library.set(name,map);
  }
  return library.get(name);
@@ -96,21 +107,27 @@ export function terrainSurface(valley=false){
    .replace('#include <map_fragment>',`
     // 地形块的纹理坐标与切线基一致，正 v 指向世界 -z。
     vec2 groundPos=vec2(terrain.x,-terrain.z);
+    float footprint=max(fwidth(groundPos.x),fwidth(groundPos.y));
+    float closeUp=1.-smoothstep(.006,.029,footprint);
     const mat2 meadowRot=mat2(.96,.28,-.28,.96);
     const mat2 stoneRot=mat2(.8,-.6,.6,.8);
     vec4 regions=texture2D(fieldCover,meadowRot*groundPos*.053)-.5;
     vec4 local=texture2D(fieldCover,stoneRot*groundPos*.135+.41)-.5;
     vec2 groundWarp=groundPos+regions.rg*.38+local.rg*.082;
     vec2 grassUV=meadowRot*groundWarp*.151;
-    vec2 rockUV=stoneRot*groundWarp*.191;
+    // 岩面加入垂直投影分量，让陡坡表面的石层随高差展开。
+    vec2 rockUV=stoneRot*(groundWarp+vec2(.32,.48)*terrain.y)*.191;
     vec2 sandUV=groundWarp*.362;
     vec3 herb=texture2D(map,grassUV).rgb;
     vec3 stones=texture2D(scree,rockUV).rgb;
     vec3 dust=texture2D(grit,sandUV).rgb;
-    vec3 flecks=texture2D(map,stoneRot*groundPos*.66).rgb;
+    vec2 fleckUV=stoneRot*groundPos*.66;
+    vec3 flecks=texture2D(map,fleckUV).rgb;
+    vec4 tufts=texture2D(fieldCover,meadowRot*groundPos*.68+regions.gb*.032)-.5;
     float relief=clamp(dot(herb,vec3(2.93,4.13,.87)),.50,1.78);
     float fine=clamp(6.65*(flecks.g-.117),-.46,.91);
-    float scuff=.55*regions.b+.26*regions.a+.27*local.b+.23*fine;
+    float scuff=.55*regions.b+.26*regions.a+.27*local.b+.23*fine
+       +(.17*tufts.b+.12*tufts.a)*closeUp;
     float patches=regions.r+.38*regions.g+.46*local.r+.58*scuff;
 
     // 草甸边缘与裸土互相穿插。沿陡坡露出岩屑，沿低岸冲出浅色沙砾。
@@ -139,11 +156,15 @@ export function terrainSurface(valley=false){
 
     vec3 meadow=mix(vec3(.050,.130,.048),vec3(.213,.197,.063),drying);
     meadow=mix(meadow,vec3(.108,.201,.055),.45*smoothstep(-.28,.33,local.r));
+    // 低矮草丛的深色根部、干茎与地表碎屑。小于两个像素后平滑退回底色。
+    float litter=smoothstep(.22,.61,tufts.g+.38*tufts.r+.32*fine);
+    meadow=mix(meadow,vec3(.276,.184,.072),litter*closeUp*.59);
+    meadow*=1.+closeUp*(.32*tufts.b+.25*tufts.a);
     meadow*=clamp(1.+1.11*(relief-1.)+.29*fine+.20*scuff,.41,1.89);
     vec3 stoneHue=mix(vec3(.132,.115,.096),vec3(.27,.262,.215),clamp(.63*relief-.28*regions.g,0.,1.));
     vec3 exposed=stoneHue*clamp(.48+4.89*stones.g+.22*fine,.52,1.69);
     vec3 loam=dust*mix(vec3(.73,.91,.79),vec3(1.21,1.58,1.74),shore);
-    loam*=1.+.28*scuff+.15*fine;
+    loam*=1.+.28*scuff+.15*fine+closeUp*(.23*tufts.b+.22*tufts.a);
     vec3 pigment=mix(mix(meadow,exposed,rocks),loam,sediment);
 
     #ifdef YILUO_MEADOW
@@ -153,7 +174,7 @@ export function terrainSurface(valley=false){
       float ochre=smoothstep(-47.,-39.,terrain.z)*(1.-smoothstep(-14.,-8.,terrain.z))
         *smoothstep(-73.,-62.,terrain.x)*(1.-smoothstep(107.,118.,terrain.x));
       float bedding=terrain.y*16.+groundPos.x*2.+regions.r*7.+local.g*3.;
-      float band=sin(bedding)+.46*sin(bedding*2.4+stones.g*4.);
+      float band=sin(bedding)+.46*sin(bedding*2.4+stones.g*4.)*(1.-smoothstep(.4,1.5,fwidth(bedding)));
       float face=smoothstep(.02,.32,1.-terrain.w);
       vec3 strata=mix(vec3(.117,.124,.142),vec3(.298,.288,.244),crest);
       strata=mix(strata,vec3(.355,.235,.116),ochre);
@@ -172,23 +193,55 @@ export function terrainSurface(valley=false){
    `)
    .replace('#include <color_fragment>','')
    .replace('#include <roughnessmap_fragment>',`
-    float roughnessFactor=mix(roughness-.08*rocks,.33+.16*dust.g,wet);
+    float roughnessFactor=mix(roughness-.13*rocks-.11*sediment,.29+.32*dust.g,wet);
+    roughnessFactor=clamp(roughnessFactor+closeUp*(.12*tufts.g+.1*fine),.28,1.);
    `)
    .replace('#include <normal_fragment_maps>',`
     // 对法线应用采样旋转的逆变换，崎岖的岩屑与湿沙使用不同的粗糙度。
     vec3 turfN=texture2D(normalMap,grassUV).xyz*2.-1.;
     vec3 shaleN=texture2D(screeN,rockUV).xyz*2.-1.;
     vec3 sandN=texture2D(gritN,sandUV).xyz*2.-1.;
+    vec2 blades=(texture2D(normalMap,fleckUV).xy*2.-1.)*stoneRot;
     turfN.xy=(turfN.xy*meadowRot)*1.39;
     shaleN.xy=(shaleN.xy*stoneRot)*1.48;
     sandN.xy*=mix(1.06,.62,wet);
     vec3 tangentN=mix(mix(turfN,shaleN,rocks),sandN,sediment);
+    tangentN.xy+=blades*closeUp*(.97-.55*rocks-.47*sediment);
+    tangentN.xy*=.74+.26*closeUp;
     normal=normalize(tbn*tangentN);
    `);
  };
  return mat;
 }
 export function gravelMap(){return field('gravelly_sand',false)}
+export function gravelNormal(){return field('gravelly_sand',true)}
+
+// 夯土、碎砾共用原有沙砾底图与切线法线。道路网格的顶点色保留车辙和路肩。
+export function packedEarth(options={}){
+ const web=typeof document!=='undefined';
+ const m=new T.MeshStandardMaterial({
+  map:web?gravelMap():null,normalMap:web?gravelNormal():null,
+  normalScale:new T.Vector2(.89,.89),vertexColors:true,roughness:.89,
+  transparent:true,depthWrite:false,...options
+ });
+ if(m.map)m.onBeforeCompile=shader=>{
+  shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+   vec2 roadUV=vMapUv;
+   vec2 lowUV=mat2(.84,.54,-.54,.84)*roadUV*.32+vec2(.03,.27);
+   vec3 roadGrain=texture2D(map,roadUV).rgb;
+   vec3 stones=texture2D(map,lowUV).rgb;
+   float nearby=1.-smoothstep(.008,.043,length(fwidth(roadUV)));
+   float specks=smoothstep(.19,.42,stones.g)*nearby;
+   vec3 compacted=roadGrain*clamp(.68+1.96*stones.g,.71,1.31);
+   diffuseColor.rgb*=mix(compacted,stones.ggg*vec3(1.09,1.01,.94),specks*.66);
+   float fringe=1.-smoothstep(.26,.88,vColor.a);
+   diffuseColor.a*=mix(1.,smoothstep(.038,.225,roadGrain.g+.28*stones.g),fringe*nearby);
+  `).replace('#include <roughnessmap_fragment>',`
+   float roughnessFactor=clamp(roughness-.18*specks+.29*(roadGrain.g-.14),.59,1.);
+  `);
+ };
+ return m;
+}
 export function bedrock(){
  const m=new T.MeshStandardMaterial({
   map:field('cliff_side',false),normalMap:field('cliff_side',true),

@@ -1,3 +1,4 @@
+import {finishModel} from './surfaces.js';
 import * as T from 'three';
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
 
@@ -88,6 +89,7 @@ async function create(canvas){
  const loader=new GLTFLoader();
  const [{scene:yu,animations},{scene:lei}]=await Promise.all([canvas.dataset.body,canvas.dataset.tool].map(url=>loader.loadAsync(url)));
  const scene=new T.Scene(),animate=pose(yu,lei,animations[0]);
+ finishModel(yu,'Dayu');finishModel(lei,'Dayu_Leisi');
  scene.add(yu,lei);
  const renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true,powerPreference:'low-power'});
  renderer.toneMapping=T.ACESFilmicToneMapping;

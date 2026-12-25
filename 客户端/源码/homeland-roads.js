@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {gravelMap} from './earth.js';
+import {packedEarth} from './earth.js';
 import {roadHalfWidth} from './homeland-march.js';
 
 const {sin,cos}=Math,smooth=T.MathUtils.smoothstep;
@@ -67,9 +67,7 @@ function buildRibbon({path,length},ground){
 }
 
 export function createRoads(region,{ground}){
- const material=new T.MeshStandardMaterial({
-  map:typeof document==='undefined'?null:gravelMap(),vertexColors:true,
-  roughness:.96,transparent:true,depthWrite:false,
+ const material=packedEarth({
   polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1
  });
  const surfaces=[];

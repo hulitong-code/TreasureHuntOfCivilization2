@@ -2,6 +2,7 @@ import * as T from 'three';
 import {buildHamlets} from './hamlets.js';
 import {buildWorkshop} from './homeland-industry.js';
 import {buildCottage} from './homeland-cottage.js';
+import {craftMaterial} from './homeland-craft.js';
 
 const tau=Math.PI*2,wood=0x724022,bark=0x482c20,cut=0xcd9656,rope=0xe4be7b;
 
@@ -19,7 +20,7 @@ export function buildSites(group,land,placed){
  const {ground,features,fords}=land;
  const objects=group.userData.objects??=[],lots=[];
  const mat=new T.MeshStandardMaterial({vertexColors:true,roughness:.93,side:T.DoubleSide});
- const yard=[mat];
+ const village=craftMaterial({apron:true}),yard=[village];
  const minerals=new Map();
  const rod=new T.CylinderGeometry(1,1,1,6).toNonIndexed().attributes.position;
  const stem=new T.CylinderGeometry(.72,1,1,4,1,true).toNonIndexed().attributes.position;
@@ -77,10 +78,12 @@ export function buildSites(group,land,placed){
    for(let i=0;i<3;i++)colors.push(color.r,color.g,color.b);
   }
   // 地坪有打夯后的色差，外圈沉入草皮，边缘随地形自然淡出。
+  let courtStart=0,courtEnd=0,courtRadius=1;
   function court(r,tone){
+   courtRadius=r;courtStart=positions.length;
    const edge=Array.from({length:28},(_,i)=>{
     const a=tau*i/28,d=r*(.9+.1*random());
-    return t=>at(Math.sin(a)*d*t,Math.cos(a)*d*t,t<1?.011:-.018);
+    return t=>at(Math.sin(a)*d*t,Math.cos(a)*d*t,t<1?.011:-.005);
    });
    for(let j=0;j<edge.length;j++){
     const a=edge[j],b=edge[(j+1)%edge.length];
@@ -90,6 +93,7 @@ export function buildSites(group,land,placed){
      if(i)triangle(a(s),b(t),b(s),tone,.86+.24*random());
     }
    }
+   courtEnd=positions.length;
   }
 
   let finish;
@@ -192,13 +196,11 @@ export function buildSites(group,land,placed){
     const h=(.6-d)*(.63+random()*.52);
     boulder(at(u,w),.114+random()*.139,h,tones[i%4]);
    }
-   const peak=at(-.29,.16,.75),tip=at(-.04,.436,.73);
-   for(const [u,w] of [[-.547,.3],[-.409,-.282],[-.073,.325]])
-    beam(at(u,w,-.036),peak,.023,wood);
-   beam(at(-.545,-.154,.622),tip,.026,bark);
-   beam(tip,at(-.04,.436,.305),.008,rope);
-   block(at(-.04,.436,.224),.21,.145,.163,0xab9d87);
-   for(const u of [-.114,.034])beam(at(-.04,.436,.305),at(u,.522,.151),.008,rope);
+   // 露头只含天然碎岩。吊架与吊石专属于施工后的采石厂。
+   for(let i=0;i<18;i++){
+    const a=i*2.4,r=.47+.19*random();
+    boulder(at(r*Math.sin(a),r*Math.cos(a)),.04+.061*random(),.033+.06*random(),tones[i%4]);
+   }
   }else if(kind==='ford'){
    // 石径沿实际浅滩横穿，岸桩在两头标出渡口。
    const a=-feature.width/2,b=feature.width/2;
@@ -259,20 +261,62 @@ export function buildSites(group,land,placed){
    minerals.set(kind,new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,
     roughness:kind==='jade'?.32:.54,metalness:kind==='jade'?.03:.24}));
   }
-  const mesh=new T.Mesh(geometry,minerals.get(kind)||mat);
+  const crafted=building||kind==='tribe'||kind==='village'||kind==='wood'||kind==='stone';
+  if(crafted){
+   // 只有地坪外沿混入草土。木柱、棚顶、绳索与幡面保持完整。
+   const edge=new Uint8Array(positions.length/3);
+   for(let i=courtStart;i<courtEnd;i+=3){
+    edge[i/3]=Math.min(255,Math.round(255*Math.hypot(positions[i],positions[i+2])/courtRadius));
+   }
+   geometry.setAttribute('yardEdge',new T.BufferAttribute(edge,1,true));
+  }
+  const mesh=new T.Mesh(geometry,crafted?village:minerals.get(kind)||mat);
   mesh.name=kind==='ford'?'浅滩':name;mesh.position.set(x,0,z);mesh.rotation.y=angle;
   mesh.castShadow=mesh.receiveShadow=true;group.add(mesh);
   // 单材质绘制完整施工网格。近景模型就绪后只绘制台基、院墙和仍会动的器具。
-  if(building){
+  if(cottage){
    geometry.addGroup(0,shell.start,0);
    geometry.addGroup(shell.end,positions.length/3-shell.end,0);
-  }
-  if(cottage){
    mesh.name='居民屋';
    cottages.set(feature,{mesh,update:finish(geometry)});
   }else if(building){
    mesh.name=kind==='wood'?'伐木场':'采石厂';
-   workshops.set(feature,{mesh,update:finish(geometry)});
+   // 按施工几何体的顶点顺序登记。每件器物独立加载、降级，共用原有的实例批次。
+   const timber=kind==='wood',pieces=[];
+   function piece(id,u,w,r,turn,stretch=1,breadth=1,sink=.008){
+    const p={id,x:px(u,w),z:pz(u,w),y:floor(u,w)-sink,r,stretch,breadth,angle:angle+turn,
+     value:1,webOnly:true,cleared:true};
+    pieces.push(p);objects.push(p);
+    return p;
+   }
+   const stock=timber?piece('logpile',.644,-.042,.795,-1.54,.93,.92):
+    piece('quarrystone',.536,-.388,.943,-1.73,.82,.92,.023);
+   const product=timber?piece('splitstump',-.521,.241,.67,-1.4):
+    piece('ashlar',-.57,.24,.64,.11,.79);
+   const hoist=timber?null:piece('stonehoist',.593,.135,.82,-Math.PI/2,1.34);
+   // GLB 正面沿 +X，转向院门后两条前腿跨过吊石。悬点取原件麻绳下端的归一化坐标。
+   const hook=hoist&&[.593+.006*hoist.r,hoist.y+.555*hoist.r*hoist.stretch,.135+.235*hoist.r];
+   const animate=finish(geometry);
+   // 只在状态变化时改绘制区间，幡和吊索继续动画。
+   let previous;
+   function update(time,progress){
+    const shed=placed?.get(feature)?.modelReady;
+    const mask=(shed?1:0)|(stock.modelReady?2:0)|(product.modelReady?4:0)|(hoist?.modelReady?8:0);
+    if(previous!==mask){
+     previous=mask;
+     mesh.material=mask?yard:village;
+     geometry.clearGroups();
+     let start=0;
+     const omit=(a,b)=>{if(a>start)geometry.addGroup(start,a-start,0);start=b};
+     if(shed)omit(shell.start,shell.end);
+     if(stock.modelReady)omit(shell.stockStart,shell.stockEnd);
+     if(product.modelReady)omit(shell.productStart,shell.productEnd);
+     if(hoist?.modelReady)omit(shell.hoistStart,shell.hoistEnd);
+     geometry.addGroup(start,geometry.attributes.position.count-start,0);
+    }
+    animate(time,progress,hoist?.modelReady?hook:null);
+   }
+   workshops.set(feature,{mesh,pieces,update});
   }else if(deposits[kind]){
    const {id,r,turn,sink,stretch=1}=deposits[kind];
    const model={id,x,z,y:floor(0,0)-sink,r,stretch,angle:angle+turn,value:1,webOnly:true,cleared:false};
@@ -292,17 +336,24 @@ export function buildSites(group,land,placed){
   annexes.add(...added.annexes.children);
  };
  // 在场景重新挑选实例前移除已动工的资源。镜头静止时也要刷新，避免工棚压住旧料堆。
- const occupied=new Set();
+ const occupied=new Map();
  function sync(facilities,view){
   occupied.clear();
-  for(const job of facilities)if(job.progress>0)occupied.add(job.site);
+  for(const {site:feature,progress} of facilities)if(progress>0&&resources.has(feature)){
+   occupied.set(feature,progress);
+   if(!workshops.has(feature))site(feature,'workshop');
+  }
   let changed=false;
-  for(const [feature,{model}] of resources){
-   const hidden=view.w>24||occupied.has(feature);
-   if(hidden===model.cleared)continue;
+  function clear(model,hidden){
+   if(hidden===model.cleared)return;
    model.cleared=hidden;
    model.modelReady=false;
    changed=true;
+  }
+  for(const [feature,{model}] of resources)clear(model,view.w>24||occupied.has(feature));
+  for(const [feature,{pieces}] of workshops){
+   const hidden=view.w>24||occupied.get(feature)!==1;
+   for(const p of pieces)clear(p,hidden);
   }
   return changed;
  }
@@ -316,7 +367,6 @@ export function buildSites(group,land,placed){
    if(!workshops.has(feature))site(feature,'workshop');
    const {mesh,update}=workshops.get(feature);
    resources.get(feature).mesh.visible=false;mesh.visible=true;
-   mesh.material=placed?.get(feature)?.modelReady?yard:mat;
    update(time,progress);
   }
   // 自选宅地可撤销重选，清理废弃地基，仅保留仍在施工和已经入住的院舍。
@@ -326,7 +376,7 @@ export function buildSites(group,land,placed){
    if(!cottages.has(plot))site(plot,'cottage');
    const {mesh,update}=cottages.get(plot);
    mesh.visible=true;
-   mesh.material=placed?.get(plot)?.modelReady?yard:mat;
+   mesh.material=placed?.get(plot)?.modelReady?yard:village;
    update(progress);
   }
   for(const [plot,{mesh}] of cottages)if(!mesh.visible){

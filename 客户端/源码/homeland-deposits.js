@@ -24,6 +24,8 @@ export function bindDeposits(root,camp,land,game,chart,march,inform){
  const deposits=land.features.filter(site=>Object.hasOwn(facilities,site.kind));
  let worker=null,selected=null;
  const facility=site=>state.facilities.find(f=>f.site===site);
+ // 已有的场址属于玩家，读档重建探索层时也不能退回「未探明」。
+ const discovered=site=>!!facility(site)||chart.known(site);
  const nearest=(list,unit)=>list.reduce((best,p)=>!best||distance(unit,p)<distance(unit,best)?p:best,null);
  function focus(site){
   const v=camp.view;
@@ -31,7 +33,7 @@ export function bindDeposits(root,camp,land,game,chart,march,inform){
   camp.place(site.x,site.z-.86*land.ground(site.x,site.z)+.45);
  }
  function show(u,site=null){
-  if(site&&!chart.known(site))return;
+  if(site&&!discovered(site))return;
   worker=u;selected=site;
   if(site)focus(site);
  }
@@ -46,7 +48,7 @@ export function bindDeposits(root,camp,land,game,chart,march,inform){
   selected=site;focus(site);
  }
  function update(shrouded,origin){
-  if(selected&&!chart.known(selected))selected=null;
+  if(selected&&!discovered(selected))selected=null;
   panel.hidden=!worker;
   if(worker){
    for(const el of choices){
@@ -69,7 +71,7 @@ export function bindDeposits(root,camp,land,game,chart,march,inform){
   if(!state.founded)return;
   for(const [index,site] of deposits.entries()){
    let el=markers.get(site);
-   if(Math.abs(site.x-v.x)>v.w/2+1.5||Math.abs(site.z-v.z)>v.h/2+5||shrouded&&!chart.known(site)){
+   if(Math.abs(site.x-v.x)>v.w/2+1.5||Math.abs(site.z-v.z)>v.h/2+5||shrouded&&!discovered(site)){
     if(el)el.hidden=true;
     continue;
    }
@@ -79,7 +81,7 @@ export function bindDeposits(root,camp,land,game,chart,march,inform){
     el.innerHTML='<span></span><i></i>';root.append(el);markers.set(site,el);
    }
    const f=facility(site),r=facilities[site.kind],busy=f&&f.progress<1;
-   const known=chart.known(site),outside=known&&!f&&!game.inBuildRange(site,origin);
+   const known=!!f||chart.known(site),outside=known&&!f&&!game.inBuildRange(site,origin);
    const label=!known?r.material+' · 未探明':outside?r.material+' · 圈外':f?busy?r.name+' '+Math.floor(f.progress*100)+'%':r.name+' +'+r.rate:r.material;
    const p=camp.screen(site,f?1.36:.83);
    el.hidden=false;
@@ -95,7 +97,7 @@ export function bindDeposits(root,camp,land,game,chart,march,inform){
   const key=el?.closest?.('[data-deposit]')?.dataset.map;
   if(key)return deposits[+key.slice(8)];
   if(!point)return;
-  const site=nearest(deposits.filter(chart.known),point);
+  const site=nearest(deposits.filter(discovered),point);
   if(site&&distance(site,point)<(facility(site)?1.24:.86))return site;
  }
  function describe(){
@@ -112,7 +114,7 @@ export function bindDeposits(root,camp,land,game,chart,march,inform){
  }
  return {show,close,at,find,confirm,update,describe,facility,
   get active(){return !!worker},
-  get gates(){return deposits.filter(chart.known).map(entrance)},
+  get gates(){return deposits.filter(discovered).map(entrance)},
   dispose(){close();for(const el of markers.values())el.remove()}
  };
 }

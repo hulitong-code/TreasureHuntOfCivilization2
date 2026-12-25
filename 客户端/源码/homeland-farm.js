@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {gravelMap} from './earth.js';
+import {gravelMap,gravelNormal} from './earth.js';
 import {makePlot,cropMaterials,cropAge} from './homeland-crops.js';
 
 // 与地图每 0.1 世界单位一个采样点的地表三角形贴合，避免坡折处沟底被土坡盖住。
@@ -104,29 +104,45 @@ export function createFarm(scene,sample){
  const root=new T.Group();
  root.name='河畔田垄';
  const mud=new T.MeshStandardMaterial({
-  map:typeof document==='undefined'?null:gravelMap(),vertexColors:true,roughness:.97
+  map:typeof document==='undefined'?null:gravelMap(),
+  normalMap:typeof document==='undefined'?null:gravelNormal(),
+  normalScale:new T.Vector2(.84,-.84),vertexColors:true,roughness:.97
  });
  if(mud.map) mud.onBeforeCompile=shader=>{
   shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
    vec3 grit=texture2D(map,vMapUv).rgb;
+   float damp=1.-smoothstep(.054,.182,vColor.r);
+   vec3 clods=texture2D(map,vMapUv*.43).rgb;
    diffuseColor.rgb*=clamp(.24+dot(grit,vec3(1.15,2.,.59)),.37,1.84);
+   diffuseColor.rgb*=clamp(.63+2.17*clods.g,.71,1.43);
+   diffuseColor.rgb+=vec3(.06,.051,.044)*smoothstep(.21,.38,clods.g);
+  `).replace('#include <roughnessmap_fragment>',`
+   float roughnessFactor=mix(.94,.42+.33*grit.g,damp);
   `);
  };
  const water=new T.MeshStandardMaterial({vertexColors:true,roughness:.28});
  const clock={value:0},crops=cropMaterials(mud.map,clock);
  water.onBeforeCompile=shader=>{
   shader.uniforms.flowTime=clock;
+  shader.uniforms.channelBed={value:mud.map};
   shader.vertexShader='varying vec2 channel;\n'+shader.vertexShader.replace('#include <begin_vertex>',
    '#include <begin_vertex>\n channel=uv;');
-  shader.fragmentShader='varying vec2 channel;\nuniform float flowTime;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+  shader.fragmentShader='varying vec2 channel;\nuniform float flowTime;\nuniform sampler2D channelBed;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
    #include <color_fragment>
-   float along=channel.y-.29*flowTime;
-   float across=channel.x+.18*sin(14.*channel.y+flowTime);
-   float phase=127.*along+sin(41.*along+across*3.)+1.5*sin(8.*across+5.*along);
-   float wave=cos(phase)*.37+.34*sin(49.*along+11.*across)+.29*cos(7.*across-22.*along);
-   float glint=smoothstep(.38,.82,wave);
-   diffuseColor.rgb*=.95+.19*wave;
-   diffuseColor.rgb+=vec3(.22,.24,.21)*glint*(1.-abs(channel.x));
+   float along=channel.y-.21*flowTime;
+   float across=channel.x+.13*sin(14.*channel.y+flowTime);
+   float edge=smoothstep(.45,1.,abs(channel.x));
+   float phase=97.*along+sin(31.*along+across*3.)+1.5*sin(7.*across+5.*along);
+   float fine=1.-smoothstep(.84,2.87,fwidth(phase));
+   float wave=cos(phase)*.37*fine+.34*sin(39.*along+6.*across)+.29*cos(6.*across-17.*along);
+   vec2 bedUV=vec2(.047*channel.x,channel.y)+.009*vec2(wave,fine*sin(phase));
+   vec3 sand=texture2D(channelBed,bedUV*.84).rgb;
+   float glint=smoothstep(.39,.88,wave);
+   diffuseColor.rgb*=vec3(.65,1.03,1.12)*(.98+.2*wave);
+   diffuseColor.rgb=mix(diffuseColor.rgb,sand*vec3(.73,.98,1.17),.14+.48*edge);
+   diffuseColor.rgb+=vec3(.28,.32,.3)*glint*(1.-.72*edge);
+  `).replace('#include <roughnessmap_fragment>',`
+   float roughnessFactor=.24+.17*edge+.14*(1.-fine);
   `);
  };
  const live=new Map();

@@ -39,9 +39,9 @@ test('开局和奠基全程不生成三栋茅屋、主政厅或其阴影，落�
  assert.equal(sync(),true);
  assert.equal(pad.visible,false);
  assert.deepEqual(objects.filter(o=>!o.webOnly).map(o=>o.id),['cottage','cottage','cottage','council']);
- assert.deepEqual(objects.filter(o=>o.webOnly&&!o.cleared).map(o=>o.id),['xiawell','weaverack','dryingrack']);
+ assert.deepEqual(objects.filter(o=>o.webOnly&&!o.cleared).map(o=>o.id),['xiawell','weaverack','dryingrack','kilnjars']);
  assert.equal(sync(),false);
- assert.equal(objects.length,8);
+ assert.equal(objects.length,10);
 });
 test('高清模型逐栋接替远景，迁居后同步刷新坐标，重开时不复用旧批次',()=>{
  const {game,region,objects,sync}=start();
@@ -90,5 +90,5 @@ test('院外器物避让在建地块，布棚只在居民屋完工后开启，�
  assert.equal(sync(),true);assert.ok(rack.cleared&&weave.cleared&&!well.cleared);
  game.state.plots.pop();game.state.roads.pop();
  assert.equal(sync(),true);assert.ok(!rack.cleared&&!weave.cleared);
- assert.equal(objects.length,8);
+ assert.equal(objects.length,10);
 });

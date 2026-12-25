@@ -78,8 +78,9 @@ export function createRiver(){
     vec2 p=riverXZ;
     float t=sec;
     float px=max(fwidth(p.x),fwidth(p.y));
-    float fine=1.-smoothstep(.012,.052,px);
-    float micro=1.-smoothstep(.004,.024,px);
+    float fine=1.-smoothstep(.009,.035,px);
+    float micro=1.-smoothstep(.004,.019,px);
+    float broad=1.-smoothstep(.021,.064,px);
     float depth=max(waterDepth,0.);
     float shallow=1.-smoothstep(.014,.196,depth);
     float speed=length(stream);
@@ -94,10 +95,12 @@ export function createRiver(){
     vec3 stripe=current(q,velocity*1.58,t*.168,mat2(4.3,.24,-.17,.76));
     vec3 swell=current(q,velocity*.87,t*.222,mat2(1.84,1.46,-.64,4.38));
     vec3 chop=current(q+.075*swell.x,velocity*.73,t*.398+.34,mat2(5.8,-3.1,1.5,10.6));
-    vec3 ripples=wave(mat2(10.2,5.6,-2.45,22.5)*q-vec2(.73,3.18)*t+.67*chop.x);
-    vec3 wind=wave(mat2(25.1,-13.4,4.62,42.8)*q+vec2(.72,-5.13)*t-.65*ripples.x);
+    // 远景不计算会小于像素的细波，浅滩的泡沫同样按屏幕尺寸过滤。
+    vec3 ripples=vec3(.5,0.,0.),wind=vec3(.5,0.,0.);
+    if(fine>0.)ripples=wave(mat2(10.2,5.6,-2.45,22.5)*q-vec2(.73,3.18)*t+.67*chop.x);
+    if(micro>0.)wind=wave(mat2(25.1,-13.4,4.62,42.8)*q+vec2(.72,-5.13)*t-.65*ripples.x);
     float rough=.67+.44*stripe.x+.34*riffle;
-    vec2 slope=(.30*swell.yz+.39*chop.yz+.38*fine*ripples.yz+.24*micro*wind.yz)*rough;
+    vec2 slope=(.32*swell.yz+.4*broad*chop.yz+.39*fine*ripples.yz+.27*micro*wind.yz)*rough;
     float high=.5*swell.x+.3*chop.x+.2*mix(.5,ripples.x,fine);
 
     // 船舷沿船身局部轴展开。距船舷越远，环形涟漪越弱，尾端稍向下游拖曳。
@@ -122,18 +125,28 @@ export function createRiver(){
     // 水深和河床沉积共同决定透射衰减。折射只扭曲水下纹理，保持岸线稳定。
     float shoal=wave(mat2(1.19,.66,-.42,1.6)*p+.19*basin.yz).x;
     float optical=depth*(.74+.48*basin.x+.4*(shoal-.5)+.1*stripe.x);
-    vec2 bottom=p+min(.066,depth*.56)*slope;
-    vec3 sand=texture2D(gravel,mat2(.42,.17,-.17,.42)*bottom).rgb;
-    vec3 grit=texture2D(gravel,bottom*1.25).rgb;
-    vec3 sediment=mix(sand,grit,.22);
-    float focus=1.-smoothstep(.022,.136,abs(.53*chop.x+.47*ripples.x-.49));
-    sediment*=vec3(.97,1.24,1.27)*(.92+.36*fine*focus*sun);
+    vec2 bottom=p+min(.042,depth*.41)*slope;
+    // 折射只偏移取样点，不扩大纹理过滤范围。河床的卵石在细波中仍可辨认。
+    mat2 riverBed=mat2(.31,.17,-.17,.31);
+    vec2 dx=dFdx(p),dy=dFdy(p);
+    vec3 sand=textureGrad(gravel,riverBed*bottom,riverBed*dx,riverBed*dy).rgb;
+    vec3 grit=textureGrad(gravel,bottom*1.19,dx*1.19,dy*1.19).rgb;
+    float pebbles=smoothstep(.147,.291,sand.g);
+    vec3 sediment=mix(sand,grit,.41-.31*pebbles);
+    sediment*=mix(vec3(.66,.89,.95),vec3(.95,1.24,1.16),pebbles);
+    // 交错水纹产生浅水焦散，水深增加后由透射衰减自然隐去。
+    float net=abs(.59*chop.x+.41*ripples.x-.48);
+    float crossed=abs(.62*ripples.x+.38*swell.x-.57);
+    float focus=1.-smoothstep(.008,.081,min(net,crossed));
+    float caustic=focus*micro*sun*smoothstep(.002,.048,depth);
+    sediment*=1.+caustic*(.47+.86*high);
     vec3 turquoise=mix(vec3(.02,.243,.231),vec3(.08,.399,.326),shoal);
     vec3 pool=mix(vec3(.003,.055,.104),vec3(.005,.179,.187),smoothstep(.13,.86,basin.x));
-    vec3 water=mix(turquoise,pool,smoothstep(.008,.282,optical));
-    water*=.68+.37*stripe.x+.29*high;
-    vec3 transmission=exp(-vec3(23.,14.,12.)*optical);
-    vec3 color=mix(water,sediment,transmission*.91);
+    vec3 water=mix(turquoise,pool,smoothstep(.012,.257,optical));
+    water*=.55+.41*stripe.x+.36*high+.16*shoal;
+    vec3 transmission=exp(-vec3(18.,11.,9.)*optical);
+    vec3 color=mix(water,sediment,transmission*.94);
+    color+=vec3(.043,.091,.066)*caustic*shallow;
     color*=mix(vec3(.41,.55,.64),vec3(1.),sun);
 
     // 天空菲涅耳反射和镜像投影分开处理。水面的镜像形变来自世界空间波坡，
@@ -159,18 +172,21 @@ export function createRiver(){
     float alignment=dot(slope,normalize(halfWay.xz+vec2(.001)));
     float glint=alignment+.31*(high-.5);
     float light=smoothstep(.26,.84,glint);
-    float flash=pow(saturate(dot(halfWay,normal)),160.);
-    color+=vec3(1.,.912,.69)*sun*(1.-.63*occluded)*(.31*light*light+.72*flash);
+    float flash=pow(saturate(dot(halfWay,normal)),mix(76.,148.,micro));
+    color+=vec3(1.,.912,.69)*sun*(1.-.63*occluded)*(.26*light*light+(.18+.56*fine)*flash);
     color+=vec3(.39,.64,.65)*(.12*wake+.095*high*high);
     color*=1.-.34*contact;
 
     // 碎沫沿浅滩下游成束，近岸碎石附近留出透明间隙。
     float edge=1.-smoothstep(.003,.047,depth);
-    float spray=wave(mat2(27.,-18.,13.,34.)*q-vec2(.15,2.12)*t+1.04*ripples.x).x;
+    float spray=.5;
+    if(micro>0.&&shallow>0.)spray=wave(mat2(27.,-18.,13.,34.)*q-vec2(.15,2.12)*t+1.04*ripples.x).x;
     float froth=.24*swell.x+.29*chop.x+.2*mix(.5,ripples.x,fine)+.27*mix(.5,spray,fine);
     float trail=smoothstep(.5,.83,stripe.x+.11*curls.x);
     float foam=(edge*(.27+.35*trail)+.46*riffle+.13*shallow)*smoothstep(.48,.735,froth);
-    foam+=.44*riffle*trail*smoothstep(.39,.81,spray)+.086*wake;
+    foam+=.44*riffle*trail*smoothstep(.39,.81,spray)*micro+.086*wake;
+    float wash=abs(depth-.013-.008*chop.x-.004*sin(t*1.65+stripe.x*6.));
+    foam+=.38*(1.-smoothstep(.001,.009,wash))*smoothstep(.23,.71,froth)*fine;
     color=mix(color,vec3(.81,.91,.85)*(.58+.42*sun),min(.84,foam));
     gl_FragColor=vec4(color,1.);
     #include <tonemapping_fragment>

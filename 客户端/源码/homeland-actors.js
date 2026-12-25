@@ -1,9 +1,10 @@
+import {finishModel} from './surfaces.js';
 import * as T from 'three';
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {readModel} from './assets.js';
 import {buildCompany} from './companies.js';
-import {adultHeight,fitCompany} from './homeland-scale.js';
+import {fitCompany} from './homeland-scale.js';
 
 // 部件烘到同一份顶点色网格，模型下载期间也能立即选中河畔的人物。
 function sculpture(draw){
@@ -75,7 +76,7 @@ function pack(){
 
 // 给足底一层顺着河岸坡度渐隐的接触阴影。
 function contactShadow(ground,{x,z}){
-  const geometry=new T.CircleGeometry(1,24).rotateX(-Math.PI/2).scale(.105,1,.065);
+  const geometry=new T.CircleGeometry(1,24).rotateX(-Math.PI/2).scale(.29,1,.175);
   const p=geometry.attributes.position,y=ground(x,z);
   const color=new T.BufferAttribute(new Float32Array(p.count*4),4);
   for(let i=0;i<p.count;i++){
@@ -112,10 +113,9 @@ export function createActors(scene,ground,founder){
   chief.name='奠基者';
   chief.position.set(founder.x,ground(founder.x,founder.z),founder.z);
   body.add(fallback);
-  body.scale.setScalar(.33/1.1);
   let shadow=contactShadow(ground,founder);
   chief.add(body,shadow);
-  const crew=fitCompany(buildCompany(4,0xa63a20),adultHeight*1.03);
+  const crew=fitCompany(buildCompany(4,0xa63a20),1,1.25);
   crew.visible=false;
   scene.add(chief,crew);
   let disposed=false;
@@ -134,6 +134,7 @@ export function createActors(scene,ground,founder){
     model.traverse(node=>{
       if(node.isMesh)node.castShadow=node.receiveShadow=true;
     });
+    finishModel(model,'Dayu');
     body.add(pivot);
     body.remove(fallback);
     release(fallback);

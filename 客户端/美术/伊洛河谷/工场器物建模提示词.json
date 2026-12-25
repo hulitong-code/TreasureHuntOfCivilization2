@@ -1,0 +1,38 @@
+{
+  "provider": "Tripo",
+  "options": {
+    "type": "text_to_model",
+    "texture": true,
+    "pbr": true,
+    "geometry_quality": "detailed",
+    "texture_quality": "detailed",
+    "delight": true
+  },
+  "models": {
+    "ashlar": {
+      "prompt": "One low stack of six roughly hewn large oblong tan limestone blocks stacked in three receding courses, broad chipped uneven corners and fine parallel stone tool marks. Slightly uneven and irregular arrangement, pale cream stone, warm gray mineral veins, dusty flaked edges, real rough fractured textured rock. Neolithic quarry building material, free standing. Photorealistic 3D historical strategy game model, authentic hand crafted materials, full object isolated, no background or ground plane, natural neutral lighting.",
+      "face_limit": 16500,
+      "negative_prompt": "text, logo, letters, signs, modern, metal tools, plastic, pedestal, display base, square ground, background scene, cartoon, humans, people, low poly"
+    },
+    "kilnjars": {
+      "prompt": "A group of three different sizes ancient Chinese handmade fired pottery storage vessels standing together. Tall round bellied dark red terracotta jars, one with a braided rope around neck, one squat reddish clay urn with simple painted black geometric bands, one smaller open earthenware crock. Rough porous textures, primitive pit firing smoke marks. No metal. Photorealistic 3D historical strategy game model, authentic hand crafted materials, full object isolated, no background or ground plane, natural neutral lighting.",
+      "face_limit": 16500,
+      "negative_prompt": "text, logo, letters, signs, modern, metal tools, plastic, pedestal, display base, square ground, background scene, cartoon, humans, people, low poly"
+    },
+    "milletbin": {
+      "prompt": "A single ancient Chinese round grain silo, a squat cylinder woven reed walls bound with rope, four short sturdy wooden legs, thick conical roof of deeply textured yellow golden thatch with rope ring around top. One tiny square wooden hatch on front, distinct straw fibers, wooden framing. Bronze age farmstead. Tiny stand-alone structure. No stairs, no people, no ground, no ladder. Photorealistic 3D historical strategy game model, authentic hand crafted materials, full object isolated, no background or ground plane, natural neutral lighting.",
+      "face_limit": 24500,
+      "negative_prompt": "text, logo, letters, signs, modern, metal tools, plastic, pedestal, display base, square ground, background scene, cartoon, humans, people, low poly"
+    },
+    "splitstump": {
+      "prompt": "A chunky oak chopping stump with dark rough bark, high detail light wood grain on flat cut top, a primitive stone axe stuck into it with a wrapped wooden handle angled upwards to one side. A few split firewood sticks leaning against it. Neolithic Chinese hand axe with a chipped gray stone blade attached with flax rope. Visible wood fibers, cracks, knots. Photorealistic 3D historical strategy game model, authentic hand crafted materials, full object isolated, no background or ground plane, natural neutral lighting.",
+      "face_limit": 16500,
+      "negative_prompt": "text, logo, letters, signs, modern, metal tools, plastic, pedestal, display base, square ground, background scene, cartoon, humans, people, low poly"
+    },
+    "stonehoist": {
+      "prompt": "One compact Neolithic Chinese quarry lifting tripod. Three long unpeeled dark hardwood logs standing on their splayed feet forming an open teepee silhouette, bound together at the apex with many coils of honey tan twisted hemp rope. A small round wooden pulley just under apex. Three feet spaced as an equilateral triangle. Rough hewn bark, chisel marks, exposed end grain, primitive engineering. Very open empty interior, no platform or load. No ground. Standing vertically. Photorealistic 3D historical strategy game model, authentic hand crafted materials, full object isolated, no background or ground plane, natural neutral lighting.",
+      "face_limit": 24500,
+      "negative_prompt": "text, logo, letters, signs, modern, metal tools, plastic, pedestal, display base, square ground, background scene, cartoon, humans, people, low poly"
+    }
+  }
+}

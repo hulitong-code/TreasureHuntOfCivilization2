@@ -1,3 +1,4 @@
+import {finishSurface} from './surfaces.js';
 import * as T from 'three';
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {readModel} from './assets.js';
@@ -54,7 +55,7 @@ function normalize(scene,id){
     geometry.translate(-midX,-bounds.min.y,-midZ).scale(scale,scale,scale);
     skin(geometry,id);
     for(const m of [].concat(material)){
-      if(m.map)m.map.anisotropy=4;
+      finishSurface(m,files[id]);
     }
   }
   return parts;

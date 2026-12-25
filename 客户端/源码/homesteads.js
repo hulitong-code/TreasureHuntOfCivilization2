@@ -1,9 +1,9 @@
 import * as T from 'three';
-import {gravelMap} from './earth.js';
+import {craftMaterial,soil,wood as grain,cloth as flax,pottery} from './homeland-craft.js';
 
 // 村庄只生成一次，木料、台基与器物、窑烟各用一次绘制。
 export function courtyards(lots,sample,scene,centers=[]){
- const shapes=[],colors=[],positions=[],tints=[],palette=new Map(),banners=[];
+ const shapes=[],colors=[],positions=[],tints=[],layers=[],palette=new Map(),banners=[];
  const m=new T.Matrix4(),q=new T.Quaternion(),a=new T.Vector3(),b=new T.Vector3(),dir=new T.Vector3();
  const up=new T.Vector3(0,1,0),size=new T.Vector3(),mid=new T.Vector3();
  const tau=2*Math.PI, wood=0x785131, cut=0xb38451, dark=0x4d3220;
@@ -13,14 +13,15 @@ export function courtyards(lots,sample,scene,centers=[]){
   m.compose(mid.addVectors(a,b).multiplyScalar(.5),q,size);
   shapes.push(m.clone());colors.push(new T.Color(tone));
  }
- function tri(a,b,c,tone,k=1){
+ function tri(a,b,c,tone,k=1,layer=soil){
+  layers.push(layer,layer,layer);
   if(!palette.has(tone))palette.set(tone,new T.Color(tone));
   const t=palette.get(tone);
   positions.push(...a,...b,...c);
   for(let j=0;j<3;j++)tints.push(t.r*k,t.g*k,t.b*k);
  }
- function quad(a,b,c,d,col,k=1){
-  tri(a,b,c,col,k);tri(c,d,a,col,k);
+ function quad(a,b,c,d,col,k=1,layer=soil){
+  tri(a,b,c,col,k,layer);tri(c,d,a,col,k,layer);
  }
  // 每层向外放脚，台底沿实测坡度沉入地表。位置重合的外墙和地基会有轻微咬合。
  function terrace(at,Y,outline,top){
@@ -82,9 +83,9 @@ export function courtyards(lots,sample,scene,centers=[]){
    for(let j=0;j<5;j++){
     const f=.71+j*.055,h=.23*j;
     quad(pt(i,f,h),pt(i+1,f,h),pt(i+1,f+.055,h+.23),pt(i,f+.055,h+.23),
-     j===4?0x7d4a24:(i+j)%2?0xc18d52:0xa97443,j===0?.67:1);
+     j===4?0x7d4a24:(i+j)%2?0xc18d52:0xa97443,j===0?.67:1,flax);
    }
-   quad(pt(i,.985,1.15),pt(i+1,.985,1.15),pt(i+1,.82,1.12),pt(i,.82,1.12),0xdeae69);
+   quad(pt(i,.985,1.15),pt(i+1,.985,1.15),pt(i+1,.82,1.12),pt(i,.82,1.12),0xdeae69,1,grain);
    tri(pt(i,.82,1.12),pt(i+1,.82,1.12),pt(0,.032,filled?1.43:.4),filled?0xf2bc53:0x492e19,.9+.15*Math.sin(i));
   }
  }
@@ -212,7 +213,7 @@ export function courtyards(lots,sample,scene,centers=[]){
      for(let k=0;k<3;k++){
       const f=.35+.123*k,bend=(j+k)%2?.026:-.026;
       quad(picket(t,f,bend),picket(t+.2,f,-bend),picket(t+.2,f+.092,-bend),picket(t,f+.092,bend),
-       k===1?0x896036:0xa77a48,.78+.14*Math.cos(j*14+k));
+       k===1?0x896036:0xa77a48,.78+.14*Math.cos(j*14+k),grain);
      }
      if(j>0)timber(picket(t,.22,0),picket(t,.84+.066*Math.cos(t*72),0),.006,wood);
     }
@@ -235,8 +236,8 @@ export function courtyards(lots,sample,scene,centers=[]){
     [.129,.034],[.139,.034],[.141,.043],[.151,.043],[.151,.028],[.134,0]];
    for(let j=0;j<10;j++)for(let k=1;k<profile.length;k++){
     const lo=profile[k-1],hi=profile[k],col=k===12?0x321d16:k>=9?0xc58854:k===3||k===5?0x472719:body;
-    quad(pt(lo,j),pt(hi,j),pt(hi,j+1),pt(lo,j+1),col,k===1?.68:1);
-    if(k===4)tri(pt(lo,j),pt(hi,j+.5),pt(lo,j+1),0x522d1d);
+    quad(pt(lo,j),pt(hi,j),pt(hi,j+1),pt(lo,j+1),col,k===1?.68:1,pottery);
+    if(k===4)tri(pt(lo,j),pt(hi,j+.5),pt(lo,j+1),0x522d1d,1,pottery);
    }
   }
   if(id==='kiln'){
@@ -259,14 +260,14 @@ export function courtyards(lots,sample,scene,centers=[]){
       [.16,.225,0xb8311c],[.225,.263,0xb8311c],[.263,.285,0xe8bd73]]){
      for(let j=0;j<6;j++){
       const left=j/3-1,right=(j+1)/3-1;
-      quad(cloth(left,A),cloth(left,B),cloth(right,B),cloth(right,A),col,.9+.14*Math.sin(j*5));
+      quad(cloth(left,A),cloth(left,B),cloth(right,B),cloth(right,A),col,.9+.14*Math.sin(j*5),flax);
      }
     }
     for(const side of [-1,1]){
      for(const h of [.102,.151,.2])
       quad(cloth(0,h,.004),cloth(.79*side,h+.043,.004),cloth(.79*side,h+.056,.004),
-       cloth(0,h+.013,.004),0xf7ca78);
-     tri(cloth(side,.285),cloth(side,.375),cloth(0,.285),0xb43321);
+       cloth(0,h+.013,.004),0xf7ca78,1,flax);
+     tri(cloth(side,.285),cloth(side,.375),cloth(0,.285),0xb43321,1,flax);
     }
     banners.push({start,end:positions.length,top:y+H-.028,sign});
     vessel(.219*sign,.587,1.32,0x654133);
@@ -304,7 +305,7 @@ export function courtyards(lots,sample,scene,centers=[]){
    }
   }
  }
- const mat=new T.MeshStandardMaterial({roughness:1});
+ const mat=craftMaterial({instanced:true});
  const frame=new T.InstancedMesh(new T.CylinderGeometry(.87,1,1,7),mat,shapes.length);
  shapes.forEach((m,i)=>{frame.setMatrixAt(i,m);frame.setColorAt(i,colors[i])});
  const geom=new T.BufferGeometry();
@@ -314,26 +315,8 @@ export function courtyards(lots,sample,scene,centers=[]){
   geom.attributes.position.setUsage(T.DynamicDrawUsage);
  }
  geom.setAttribute('color',new T.Float32BufferAttribute(tints,3));geom.computeVertexNormals();
- // 从世界坐标投影细砂，墙面沿高度保留夯筑分层，避免台面和侧壁整块同色。
- const baseMat=new T.MeshStandardMaterial({vertexColors:true,roughness:.95,side:T.DoubleSide});
- baseMat.onBeforeCompile=shader=>{
-  shader.uniforms.claySand={value:gravelMap()};
-  shader.vertexShader='varying vec3 clayPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>',
-    '#include <begin_vertex>\nclayPoint=position;');
-  shader.fragmentShader='varying vec3 clayPoint;\nuniform sampler2D claySand;\n'+shader.fragmentShader
-   .replace('#include <color_fragment>',`
-    #include <color_fragment>
-    vec3 clay=clayPoint;
-    vec3 slope=abs(normalize(cross(dFdx(clay),dFdy(clay))));
-    vec2 uvClay=slope.y>.62?clay.xz:vec2(slope.x>slope.z?clay.z:clay.x,clay.y);
-    float grit=texture2D(claySand,uvClay*1.42).r;
-    float mineral=texture2D(claySand,uvClay*.44+vec2(.1,.27)).g;
-    float seam=fract(clay.y*15.+.1*mineral+.08*grit+.031*sin(11.*uvClay.x));
-    float stratum=1.-.24*(1.-smoothstep(.02,.17,seam))*(1.-slope.y);
-    float flecks=texture2D(claySand,uvClay*.91+vec2(.33,.26)).r;
-    diffuseColor.rgb*=clamp(.16+grit*1.41+mineral*.91+flecks*.57,.33,1.53)*stratum;
-   `);
- };
+ geom.setAttribute('craft',new T.Uint8BufferAttribute(layers,1));
+ const baseMat=craftMaterial({marked:true});
  const props=new T.Mesh(geom,baseMat);
  frame.name='村落 · 围栏与晒谷架';props.name='村落 · 台基与陶器';
  for(const obj of [frame,props]){obj.castShadow=obj.receiveShadow=true;scene.add(obj)}

@@ -1,3 +1,4 @@
+import {finishSurface} from './surfaces.js';
 import * as T from 'three';
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {readModel} from './assets.js';
@@ -55,18 +56,19 @@ async function load(){
  const k=.194/(max.x-min.x);
  geometry.scale(k,k,k).translate(.002,.05-k*min.y,0);
  const material=source.material;material.metalness=0;
+ finishSurface(material,'swaddle');
  const resized=new Map();
  for(const map of Object.values(material)){
   if(!map?.isTexture)continue;
   const image=map.image;
-  const size=map.colorSpace===T.SRGBColorSpace?1024:512;
+  const size=map.colorSpace===T.SRGBColorSpace?2048:1024;
   if(image.width>size){
    if(!resized.has(image))resized.set(image,await createImageBitmap(image,{
     resizeWidth:size,resizeHeight:size,resizeQuality:'high',colorSpaceConversion:'none'
    }));
    map.image=resized.get(image);
   }
-  map.anisotropy=4;map.needsUpdate=true;
+  map.anisotropy=8;map.needsUpdate=true;
  }
  for(const image of resized.keys())image.close?.();
  return {geometry,material};

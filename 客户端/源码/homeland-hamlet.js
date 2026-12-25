@@ -1,5 +1,6 @@
 import * as T from 'three';
-import {gravelMap} from './earth.js';
+import {packedEarth} from './earth.js';
+import {craftMaterial,cloth,wood,pottery} from './homeland-craft.js';
 import {courtyards} from './homesteads.js';
 import {crosses} from './homeland-lots.js';
 
@@ -66,20 +67,24 @@ function lanes({ground,homes,shelters,trail},town,moved,angle){
 }
 
 // 用旋转截面做出木桩、陶器和高脚粟囷。每个聚点的器物只提交一个网格。
-function furnishings({ground},town,angle,harvest,crew,houses){
- const pos=[],colors=[],shade=new T.Color();
+// 院门左侧避开主厅挑檐和正门台阶。分邑的陶灶位于门内，粮仓另放至侧院。
+function corner(side){
+ return side?{urn:[-.969,.338],store:[-.89,-.367]}:{urn:[-.662,.704],store:[-.994,.876]};
+}
+function furnishings({ground},town,angle,harvest,crew,houses,showJars,showBin){
+ const pos=[],colors=[],layers=[],shade=new T.Color();
  const {x,z}=town.site,side=town.index!==0;
  const at=(u,v,h=0)=>{
   const a=x+u*cos(angle)+v*sin(angle),b=z+v*cos(angle)-u*sin(angle);
   return new T.Vector3(a,ground(a,b)+h,b);
  };
- function panel(a,b,c,d,color,k=1){
+ function panel(a,b,c,d,color,k=1,layer=cloth){
   shade.set(color).multiplyScalar(k);
   for(const p of [a,b,c,a,c,d]){
-   pos.push(p.x,p.y,p.z);colors.push(shade.r,shade.g,shade.b);
+   layers.push(layer);pos.push(p.x,p.y,p.z);colors.push(shade.r,shade.g,shade.b);
   }
  }
- function turned(center,profile,n=10,q){
+ function turned(center,profile,n=10,q,layer=wood){
   const ring=(r,h)=>Array.from({length:n},(_,i)=>{
    const p=new T.Vector3(r*cos(i*2*PI/n),h,r*sin(i*2*PI/n));
    if(q)p.applyQuaternion(q);
@@ -90,7 +95,7 @@ function furnishings({ground},town,angle,harvest,crew,houses){
    const row=ring(r,height);
    if(last)for(let i=0;i<n;i++){
     const j=(i+1)%n;
-    panel(last[i],row[i],row[j],last[j],color,.93+.13*sin(i*13));
+    panel(last[i],row[i],row[j],last[j],color,.93+.13*sin(i*13),layer);
    }
    last=row;
   }
@@ -99,9 +104,11 @@ function furnishings({ground},town,angle,harvest,crew,houses){
   const axis=b.clone().sub(a),d=axis.length();
   turned(a,[[0,r],[d,r*.92,tone],[d+.002,.001,reed]],6,new T.Quaternion().setFromUnitVectors(up,axis.normalize()));
  }
- function jar(u,v,r){
-  turned(at(u,v,-.009),[[0,r*.57],[r*1.21,r,0xa95730],[r*1.32,r,0x77341d],[r*1.69,.58*r,0xd17d45],
-   [r*1.81,.62*r,dark],[r*1.86,.46*r,reed],[r*1.57,.01,dark]]);
+ function jar(u,v,r,onBase=false){
+  const base=at(u,v,-.009);
+  if(onBase&&!side)base.y=Math.max(base.y,ground(x,z)+.05);
+  turned(base,[[0,r*.57],[r*1.21,r,0xa95730],[r*1.32,r,0x77341d],[r*1.69,.58*r,0xd17d45],
+   [r*1.81,.62*r,dark],[r*1.86,.46*r,reed],[r*1.57,.01,dark]],10,null,pottery);
  }
  function bin(u,v){
   for(const i of [-1,1])for(const j of [-1,1]){
@@ -142,10 +149,13 @@ function furnishings({ground},town,angle,harvest,crew,houses){
   panel(at(u-.026,v+.036,h-.04),at(u,v+.036,h-.078),at(u+.026,v+.036,h-.04),at(u,v+.036,h-.021),reed);
  }
  const edge=side?1.044:.864;
- jar(-edge,.25,.088);jar(-edge+.035,.421,.067);
- if(harvest)bin(side?-.88:-.866,side?-.475:.656);
- if(harvest>1)jar(-edge+.132,.393,.074);
- if(harvest>2)jar(-edge+.147,.221,.057);
+ const {urn:[a,b],store}=corner(side);
+ if(showJars){
+  jar(a-.049,b-.045,.074,true);jar(a+.061,b+.013,.052,true);jar(a-.041,b+.081,.046,true);
+ }
+ if(showBin)bin(...store);
+ if(harvest>1)jar(a+.048,b+.161,.053);
+ if(harvest>2)jar(a-.061,b+.199,.051);
  // 生产后院角码起柴料，住宅落成后撑起染布棚。
  if(crew)for(let i=0;i<6;i++){
   const a=i<3?i-1:i<5?i-3.5:0,b=i<3?0:i<5?1:2;
@@ -164,7 +174,7 @@ function furnishings({ground},town,angle,harvest,crew,houses){
   }
   jar(u,b,.086);
  }
- return meshData(pos,colors);
+ return meshData(pos,colors).setAttribute('craft',new T.Uint8BufferAttribute(layers,1));
 }
 
 // 井栏、织架与晒网架是院外陈设，不占用建筑名额。玩家选址和规划不受影响，
@@ -198,10 +208,20 @@ function appointments(region,land,town,angle){
  const stall=side?inside('awning',.467,-.722,.46,1.44):inside('awning',.994,.762,.539,1.358);
  stall.stretch=.746;
  stall.cleared=true;
+ const {urn,store}=corner(side);
+ // 主厅左侧三只陶罐坐在夯土台上。粮囷木梯朝向村道，待第一块田开垦完毕再立仓。
+ const jars=inside('kilnjars',...urn,.247,-1.88);
+ jars.stretch=.81;
+ if(!side)jars.y=Math.max(jars.y,land.ground(town.site.x,town.site.z)+.05);
+ const silo=inside('milletbin',...store,side?.366:.423,-.747);
+ silo.stretch=1.16;silo.value=.89;
+ silo.cleared=true;
  let signature='';
- function update(state,houses){
-  let changed=stall.cleared===houses;
-  stall.cleared=!houses;
+ function update(state,houses,harvest){
+  const noMarket=!houses,noGrain=!harvest;
+  let changed=stall.cleared!==noMarket||silo.cleared!==noGrain;
+  stall.cleared=noMarket;
+  silo.cleared=noGrain;
   if(side)return changed;
   const {roads=[],canals=[],plots=[]}=state;
   const stamp=[state.houses.length,roads.length,canals.length,plots.length].join('/');
@@ -216,7 +236,7 @@ function appointments(region,land,town,angle){
   }
   return changed;
  }
- return {update,stall};
+ return {update,stall,jars,silo};
 }
 
 // 只在建成、迁居和本邑生产进度跨过里程碑时重建。离开地图由 region 统一回收。
@@ -227,13 +247,8 @@ export function createHamlet(region,land,town,lots){
  const village=town.index?region.getObjectByName(town.name):null;
  const angle=village?.rotation.y??.045;
  const furnishings3D=appointments(region,land,town,angle);
- const track=new T.Mesh(new T.BufferGeometry(),new T.MeshStandardMaterial({
-  vertexColors:true,map:typeof document==='undefined'?null:gravelMap(),side:T.DoubleSide,
-  roughness:.97,transparent:true,depthWrite:false
- }));
- const objects=new T.Mesh(new T.BufferGeometry(),new T.MeshStandardMaterial({
-  vertexColors:true,roughness:.93,side:T.DoubleSide
- }));
+ const track=new T.Mesh(new T.BufferGeometry(),packedEarth({side:T.DoubleSide}));
+ const objects=new T.Mesh(new T.BufferGeometry(),craftMaterial({marked:true}));
  track.name='村巷 · 夯土';objects.name='村巷 · 门楼与粮囷';
  track.receiveShadow=objects.castShadow=objects.receiveShadow=true;
  group.add(track,objects);
@@ -242,7 +257,19 @@ export function createHamlet(region,land,town,lots){
   mesh.geometry.dispose();
   mesh.geometry=geo;
  }
- return state=>{
+ let harvest=0,crew=false;
+ function updateFallbacks(){
+  const {stall,silo,jars}=furnishings3D;
+  const canopy=!stall.cleared&&!stall.modelReady;
+  const showBin=!silo.cleared&&!silo.modelReady;
+  const showJars=!jars.modelReady;
+  const next=16*harvest+8*crew+4*canopy+2*showBin+Number(showJars);
+  if(stage!==next){
+   stage=next;
+   replace(objects,furnishings(land,town,angle,harvest,crew,canopy,showJars,showBin));
+  }
+ }
+ function sync(state){
   if(!town.index&&moved!==state.moved){
    yards?.dispose();
    yards=courtyards(lots.map(p=>({...p,r:p.variant==='farmstead'?1.095:.925,
@@ -253,16 +280,14 @@ export function createHamlet(region,land,town,lots){
    moved=count;
    replace(track,lanes(land,town,moved,angle));
   }
-  const harvest=town.fields.reduce((n,p)=>n+Number(p===1),0);
-  const crew=state.units.some(u=>!u.initial&&u.origin===town.index);
+  harvest=Math.min(3,town.fields.reduce((n,p)=>n+Number(p===1),0));
+  crew=state.units.some(u=>!u.initial&&u.origin===town.index);
   const houses=state.houses.some(p=>p.progress===1&&p.origin===town.index);
-  const changed=furnishings3D.update(state,houses);
-  const canopy=houses&&!furnishings3D.stall.modelReady;
-  const next=harvest*4+2*crew+Number(canopy);
-  if(stage!==next){
-   stage=next;
-   replace(objects,furnishings(land,town,angle,harvest,crew,canopy));
-  }
+  const changed=furnishings3D.update(state,houses,harvest);
+  updateFallbacks();
   return changed;
- };
+ }
+ // 场景挑选完可见模型后再核对就绪状态，避免镜头切换时两套器物短暂重叠。
+ sync.updateFallbacks=updateFallbacks;
+ return sync;
 }

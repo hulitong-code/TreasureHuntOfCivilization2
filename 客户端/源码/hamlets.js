@@ -1,11 +1,12 @@
 import * as T from 'three';
+import {craftMaterial} from './homeland-craft.js';
 
 // A local frame faces +Z. Reed Bay's main street and landing face the water.
 export function buildHamlets({seed, cells, sites, neighbors},lots=[],web=false) {
   const villages=new T.Group(),annexes=new T.Group();
   villages.name = '河谷三邑';
   annexes.name = '村落 · 远景院舍';
-  const mat = new T.MeshStandardMaterial({vertexColors:true, roughness:0.92, side:T.DoubleSide});
+  const mat = craftMaterial();
   const colors = new Map();
   const tau = Math.PI * 2;
   const wood=0x864728, bark=0x59351f, split=0xaf7543, earth=0xc68b52, soil=0x996643;

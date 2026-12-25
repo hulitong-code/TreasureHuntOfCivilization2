@@ -1,10 +1,11 @@
+import {finishModel} from './surfaces.js';
 import {readModel} from './assets.js';
 import {courtyards} from './homesteads.js';
 import {createBotany} from './botany.js';
 import {createRiver} from './river.js';
 import {createFlow} from './watercourse.js';
 import {riverMirror} from './reflections.js';
-import {terrainSurface,gravelMap,bedrock} from './earth.js';
+import {terrainSurface,gravelMap,bedrock,packedEarth,groundFiltering} from './earth.js';
 import {mountainTypes,ridgeGeometry} from './mountains.js';
 import {createScenery} from './scenery.js';
 import * as T from 'three';
@@ -72,6 +73,7 @@ async function villageFile(id){
     const s=2.34/Math.max(sz.x,sz.z);
     scene.scale.setScalar(s);scene.position.set(-center.x*s,-box.min.y*s-.026,-center.z*s);
     scene.traverse(m=>{if(m.isMesh){m.castShadow=m.receiveShadow=true;if(m.material.map)m.material.map.anisotropy=4;}});
+    finishModel(scene,id);
     const group=new T.Group();group.add(scene);return group;
    })();
    stored.set(id,p);
@@ -381,8 +383,7 @@ export function buildLandscape(data,scene,sample,pick,units=[],ridges=null){
   flora.grow(group,plants,grass,crops,sample,seed+'#'+ix+'_'+iz,fieldAt,{x0,z0,edge});
   staticGroup.add(group);return group
  }
- const dirt=new T.MeshStandardMaterial({color:0xe9f6ff,roughness:1,vertexColors:true,
-  transparent:true,depthWrite:false,map:gravelMap(),side:T.DoubleSide});
+ const dirt=packedEarth({color:0xe9f6ff,side:T.DoubleSide});
  dirt.forceSinglePass=true;
  for(const road of [...roads.map(route=>route.map(i=>cells[i])),...spurs]){
   const curve=new T.CatmullRomCurve3(road.map(p=>new T.Vector3(p.x,0,p.z)));
@@ -482,6 +483,7 @@ export function buildLandscape(data,scene,sample,pick,units=[],ridges=null){
    nature.invalidate();
   },
   update(x,z,sw,sh,sec,aniso=4){
+   groundFiltering(aniso);
    if(filter!==aniso){
     filter=aniso;
     for(const model of models.values())applyFilter(model);

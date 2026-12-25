@@ -91,7 +91,16 @@ export function buildWorkshop(kind,{positions,at,beam,boulder,block,triangle,cou
  }
  if(timber){
   // 码木架的圆木朝向入口。每支原木都露出浅色断面和深色木心。
-  for(const u of [.265,1.007])for(const w of [-.382,.256])post(u,w,.453,.028,bark);
+  for(const u of [.245,1.048])for(const w of [-.382,.256]){
+   post(u,w,.453,.028,bark);
+   rail(u,.453,w,u,.456,w,.023,split);
+   for(const h of [.12,.148,.367,.388])rail(u,h,w,u,h+.014,w,.032,flax);
+  }
+  for(const u of [.245,1.048]){
+   rail(u,.135,-.409,u,.135,.286,.027,beamWood);
+   rail(u,.37,-.382,u,.133,.256,.017,split);
+  }
+  shell.stockStart=positions.length/3;
   for(let row=0;row<4;row++){
    for(let i=0;i<4-row;i++){
     const u=.383+(i+row*.5)*.17,v=.103+row*.142,w=.37+random()*.061;
@@ -102,7 +111,9 @@ export function buildWorkshop(kind,{positions,at,beam,boulder,block,triangle,cou
    }
    step(.594+row*.045);
   }
+  shell.stockEnd=positions.length/3;
   // 两个劈柴墩、木楔与散落的刨片。
+  shell.productStart=positions.length/3;
   for(const [u,w,r] of [[-.624,.264,.186],[-.214,.097,.127]]){
    post(u,w,r*1.26,r,bark);
    rail(u,r*1.26,w,u,r*1.26+.012,w,r*.89,r>.15?0xe5b571:0xcf9453);
@@ -110,6 +121,7 @@ export function buildWorkshop(kind,{positions,at,beam,boulder,block,triangle,cou
   }
   block(at(-.612,.264,.287),.153,.104,.051,0x66716c);
   rail(-.6,.294,.264,-.336,.563,.209,.021,split);
+  shell.productEnd=positions.length/3;
   for(let i=0;i<19;i++){
    const u=-.784+random()*.672,w=.427+.115*random();
    beam(at(u,w,.021),at(u+random()*.079,w-.073*random(),.032),.013,i%2?flax:split);
@@ -117,23 +129,56 @@ export function buildWorkshop(kind,{positions,at,beam,boulder,block,triangle,cou
   step(.757);
  }else{
   // 从石堆到已修整的方料，再立三脚木架吊运。起吊区与工人站位错开。
+  shell.stockStart=positions.length/3;
   for(let i=0;i<29;i++){
    const r=.398*Math.sqrt(i/29),a=i*2.4;
    boulder(at(.532+r*sin(a),-.364+r*cos(a)),.116+.086*random(),.61-r,shale[i%4]);
    if(i%5===0)step(.588+i*.0023);
   }
+  shell.stockEnd=positions.length/3;
+  shell.productStart=positions.length/3;
   for(let j=0;j<3;j++){
    for(let i=0;i<3-j;i++){
     const u=-.823+(i+j*.5)*.24;
-    block(at(u,.216,.103+.164*j),.232,.157,.332,shale[(i+j)%3]);
-    for(const y of [.074,.158])block(at(u,y+.164*j,.382),.232,.009,.005,0x988872);
+    const a=.031+.164*j,b=a+.148;
+    // 斧凿痕与风化的石皮沿断面延伸，每块条石棱角各异。
+    const rim=[[-.11,.088],[-.08,.052],[.091,.052],[.113,.082],[.11,.354],[.08,.389],[-.093,.388],[-.113,.351]];
+    const base=rim.map(([x,z])=>at(u+x,z,a)),top=rim.map(([x,z])=>at(u+x*.955,z,b-random()*.013));
+    const tone=shale[(i+j)%3];
+    for(let k=0;k<rim.length;k++){
+     const n=(k+1)%rim.length;
+     triangle(at(u,.212,b),top[k],top[n],tone,1.12+random()*.18);
+     panel(base[k],base[n],top[n],top[k],tone,.87+random()*.2);
+    }
+    for(let k=0;k<5;k++){
+     const x=u-.082+k*.034;
+     rail(x,a+.043,.389,x+.014,a+.091+random()*.032,.39,.003,0xb9ae97);
+    }
    }
    step(.657+j*.016);
   }
+  shell.productEnd=shell.hoistStart=positions.length/3;
   const pivot=at(.538,.016,1.017);
-  for(const [u,w] of [[.102,.134],[.976,.149],[.534,-.772]])beam(at(u,w),pivot,.043,beamWood);
+  for(const [u,w] of [[.102,.134],[.976,.149],[.534,-.772]]){
+   const foot=at(u,w,-.021);
+   beam(foot,pivot,.043,beamWood);
+   const along=t=>foot.map((v,i)=>v+(pivot[i]-v)*t);
+   for(const t of [.043,.061,.079,.793,.817,.84])beam(along(t),along(t+.014),.048,flax);
+  }
+  // 绞盘、缠麻、曲柄和从盘引到臂端的牵引索。
+  rail(.124,.222,.119,.949,.222,.132,.036,bark);
+  for(const u of [.43,.642])rail(u,.222,.125,u+.021,.222,.125,.079,split);
+  for(let i=0;i<12;i++){
+   const u=.452+.016*i;
+   rail(u,.222,.125,u+.013,.222,.125,.052,i%2?flax:0xbf914f);
+  }
+  rail(.948,.222,.132,.948,.343,.201,.017,split);
+  rail(.947,.343,.201,1.045,.343,.201,.017,bark);
+  rail(.602,.244,.164,.594,1.089,.407,.009,flax);
+  rail(.485,1.084,.432,.613,1.084,.432,.042,split);
   rail(.51,.713,-.555,.545,1.086,.457,.042,bark);
   for(const h of [.938,.969,1.003])rail(.538,h,.016,.538,h+.018,.016,.064,flax);
+  shell.hoistEnd=positions.length/3;
   step(.74);
  }
  tool(-.035,.185,.41);
@@ -182,7 +227,7 @@ function animate(geometry,steps,start,end,top,phase,pivot){
  const p=geometry.attributes.position;
  p.setUsage(DynamicDrawUsage);
  const rest=p.array.slice(start,pivot?p.array.length:end);
- return (time,progress)=>{
+ return (time,progress,hook)=>{
   let i=steps.length-1;
   while(i>0&&steps[i][0]>progress)i--;
   geometry.setDrawRange(0,steps[i][1]);
@@ -194,11 +239,14 @@ function animate(geometry,steps,start,end,top,phase,pivot){
    p.array[start+j+2]=rest[j+2]+d*.057*cos(t*3.1-12*d);
   }
   if(pivot){
-   const a=.064*sin(2*t),c=cos(a),s=sin(a);
+   const [x,y,z]=hook||pivot,a=.064*sin(2*t),c=cos(a),s=sin(a);
    for(let j=end-start;j<rest.length;j+=3){
+    // 近景三脚架自带上段绳结，只把活动吊索的上端缩到绳结处，吊石保持原大小。
     const u=rest[j]-pivot[0],v=rest[j+1]-pivot[1];
-    p.array[start+j]=pivot[0]+c*u-s*v;
-    p.array[start+j+1]=pivot[1]+s*u+c*v;
+    const dy=hook&&v<-.25?v+.42:v;
+    p.array[start+j]=x+c*u-s*dy;
+    p.array[start+j+1]=y+s*u+c*dy;
+    p.array[start+j+2]=z+(rest[j+2]-pivot[2]);
    }
   }
   p.clearUpdateRanges();p.addUpdateRange(start,rest.length);p.needsUpdate=true;

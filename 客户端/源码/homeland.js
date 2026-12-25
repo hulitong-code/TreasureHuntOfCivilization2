@@ -22,6 +22,7 @@ import {createChart} from './homeland-chart.js';
 import {atlasPanel,bindAtlas} from './homeland-atlas.js';
 import {bindPan} from './homeland-input.js';
 import {createLocalMarch} from './homeland-march.js';
+import {nearestUnit} from './homeland-scale.js';
 import {tones} from './homeland-residents.js';
 import {createExploration} from './exploration.js';
 
@@ -325,7 +326,7 @@ function play(root){
     button.setAttribute('aria-label','选中'+game.town(u.origin).name+title);
     buttons.set(key,button);root.append(button);
    }
-   const p=camp.screen(u),r=Math.max(11,p.scale*.21),color=tones[id];
+   const p=camp.screen(u),r=Math.max(15,p.scale*.327),color=tones[id];
    position(button,p);button.setAttribute('aria-pressed',String(key===selected));
    if(u.target){
     routes.beginPath();routes.moveTo(p.x,p.y);
@@ -540,7 +541,7 @@ function play(root){
   text(reset,resetUntil>s.time?'确认重开':'重开');
   crew.hidden=!job||s.founded;
   if(!crew.hidden){
-   position(crew,camp.screen(s.party,.44));
+   position(crew,camp.screen(s.party,.83));
    text(crew,job.kind==='move'&&job.phase==='work'?'护送第'+pieces[job.index]+'户':'劳作队');
   }
   fog.update(s,shrouded);
@@ -838,8 +839,12 @@ function play(root){
    else paving.click(point,el);
    hud();return true;
   }
-  const item=el.closest('[data-map]');
+  let item=el.closest('[data-map]');
   if((action==='select'||action==='tap')&&game.state.founded&&!water.mode){
+   if(point&&item?.classList.contains('camp-resident')){
+    const stack=document.elementsFromPoint(point.x,point.y);
+    if(stack[0]===item)item=nearestUnit(item,point,stack);
+   }
    const worker=current()?.id===6?current():null;
    const site=deposits.at(el,!item&&worker&&point?camp.unproject(point.x,point.y):null);
    if(site){

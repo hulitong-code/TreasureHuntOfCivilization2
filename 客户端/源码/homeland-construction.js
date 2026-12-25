@@ -1,4 +1,6 @@
+import {finishModel} from './surfaces.js';
 import * as T from 'three';
+import {craftMaterial} from './homeland-craft.js';
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {readModel} from './assets.js';
 import {createBuilders} from './homeland-builders.js';
@@ -29,6 +31,7 @@ async function timber(parent,cut,alive){
   m.color.multiplyScalar(.78);
   for(const tex of Object.values(m))if(tex?.isTexture)maps.add(tex);
  });
+ finishModel(scene,'hallframe');
  pivot.add(scene);
  const dispose=()=>{
   pivot.removeFromParent();
@@ -88,12 +91,12 @@ function siteParts(group,width,depth,height,hall){
   }
  }
  add([-width*.523,height+.046,0],[width*.523,height+.046,0],.041,0x8f5325,.9,.093,false,.11);
- const material=new T.MeshStandardMaterial({roughness:.96});
+ const material=craftMaterial({instanced:true});
  const mesh=new T.InstancedMesh(new T.CylinderGeometry(.91,1,1,7),material,parts.length);
  mesh.frustumCulled=false;mesh.castShadow=mesh.receiveShadow=true;
  mesh.name='营建 · 束柱上梁与苫草';group.add(mesh);
  const baseMesh=new T.Mesh(new T.BoxGeometry(width*.94,.12,depth*.93,14,1,12),
-  new T.MeshStandardMaterial({color:earth,roughness:1,vertexColors:true}));
+  craftMaterial({color:earth}));
  const pos=baseMesh.geometry.attributes.position,tints=new Float32Array(3*pos.count);
  for(let i=0;i<pos.count;i++){
   const v=.86+.12*sin(pos.getX(i)*47+pos.getZ(i)*27)+.09*cos(pos.getX(i)*31-pos.getZ(i)*91);
