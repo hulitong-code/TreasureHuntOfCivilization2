@@ -37,8 +37,9 @@ async function run(){
   await shifted(start.camera);
   const after=await data();
   assert.equal(after.selected,'');assert.equal(after.discovered,start.discovered);
+  await page.mouse.move(720,430);
   await page.mouse.wheel(0,170);
-  await shifted(after.camera);
+  await page.waitForFunction(()=>Number(document.getElementById('homeland').dataset.camera.split(',')[2])<1);
   assert.ok(Number((await data()).camera.split(',')[2])<1);
   await click('#camp-home');await wait({camera:start.camera});
   assert.equal(await chart(),outline);
@@ -53,16 +54,18 @@ async function run(){
   await click('#founder');await click('[data-order=found]');
   await wait({founded:1,selected:'hub',population:10,capacity:12,job:''});
   assert.ok(await page.isHidden('#founder'));
-  assert.ok(await page.isVisible('#camp-yu'));
+  assert.ok(await page.isVisible('#camp-yu')&&await page.isDisabled('#camp-yu'));
+  assert.match(await page.innerText('#camp-size'),/120 × 80/);
+  await wait({workers:1,units:1,men:5,women:5});
   assert.match(await page.innerText('#camp-gender'),/男 5\s+女 5/);
   await click('#camp-admit');
   await wait({production:'household'});
   assert.ok(await page.isDisabled('[data-recruit="1"]'));
   await wait({production:'',population:12});
   assert.ok(await page.isDisabled('#camp-admit'));
-  await click('#camp-yu');await click('[data-order=farm]');await click('[data-plot="0"]');
+  await click('[data-map="6"]');await click('[data-order=farm]');await click('[data-plot="0"]');
   await click('#camp-census');await click('[data-recruit="1"]');
-  await wait({job:'',units:1,capacity:16,fields:1});
+  await wait({job:'',units:2,capacity:16,fields:1,men:5,women:6,used:12,deployed:1});
   await click('[data-map="1"]');
   await drag(723,403,133,48);await shifted(start.camera);
   await wait({selected:1,marching:0});
@@ -72,7 +75,8 @@ async function run(){
   const scout=await page.locator('[data-map="1"]').boundingBox();
   assert.ok(Math.abs(scout.x+scout.width/2-291)<2);
   await click('#camp-return');await click('#camp-admit');
-  await wait({population:14});
+  await wait({population:13,used:14});await click('#camp-admit');await wait({population:15,used:16});
+  assert.ok(await page.isDisabled('#camp-admit'));
   assert.match(await page.innerText('#camp-efficiency'),/105%/);
   await click('#camp-reset');await click('#camp-reset');
   await wait({population:0,founded:0,units:0,mist:1});
@@ -85,7 +89,7 @@ async function run(){
   await click('#camp-mist');await wait({mist:0});
   assert.equal(await chart(),all);
   assert.deepEqual(errors,[]);
-  console.log('通过随机开局、种子复原、拖动与滚轮缩放、禹头像派工、人口扩张和勘河人越野。');
+  console.log('通过随机开局、种子复原、拖动与滚轮缩放、劳作队派工、人口扩张和勘河人越野。');
  }finally{await browser.close()}
 }
 run().catch(e=>{console.error(e);process.exitCode=1});

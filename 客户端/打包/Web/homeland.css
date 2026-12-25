@@ -186,27 +186,27 @@
 .camp-head,.camp-tally,.camp-bottom{z-index:5}
 #founder,#camp-crew,.camp-plot{z-index:2}
 .camp-plot{z-index:4}
-#camp-hub{
+.camp-town{
  position:absolute;transform:translate(-50%,-1.28em);z-index:2;
  width:calc(var(--scale)*1.78);height:calc(var(--scale)*1.26 + 1.5em);
  min-width:62px;white-space:nowrap;
 }
-#camp-hub span{
+.camp-town span{
  position:absolute;top:-.7em;left:50%;transform:translateX(-50%);
  display:flex;align-items:center;gap:.58em;color:#ffedbe;
  padding:.33em 1.08em;background:linear-gradient(130deg,#162d28,#233a2e);
  border:1px solid #edcd8e;box-shadow:0 3px 12px #0b160d80,inset 0 0 0 2px #11221c;
 }
-#camp-hub span:before,#camp-hub span:after{
+.camp-town span:before,.camp-town span:after{
  position:absolute;content:'';width:.4em;height:.4em;border:1px solid #e3ba75;
  background:#60452b;transform:rotate(45deg);left:-.27em;
 }
-#camp-hub span:after{right:-.27em;left:auto}
-#camp-hub b{font:normal 1.42em/1.15 Ma;letter-spacing:.14em}
-#camp-hub small{color:#f1dba4;font-size:.84em;padding-left:.61em;border-left:1px solid #d6b78675}
-#camp-hub i{position:absolute;height:3px;bottom:0;left:0;background:#ffcb73}
-#camp-hub:is(:hover,[aria-pressed=true]) span{background:linear-gradient(135deg,#62321f,#8c4529);border-color:#ffe1a6}
-#camp-hub:disabled{cursor:progress;pointer-events:none}
+.camp-town span:after{right:-.27em;left:auto}
+.camp-town b{font:normal 1.42em/1.15 Ma;letter-spacing:.14em}
+.camp-town small{color:#f1dba4;font-size:.84em;padding-left:.61em;border-left:1px solid #d6b78675}
+.camp-town i{position:absolute;height:3px;bottom:0;left:0;background:#ffcb73}
+.camp-town:is(:hover,[aria-pressed=true]) span{background:linear-gradient(135deg,#62321f,#8c4529);border-color:#ffe1a6}
+.camp-town:disabled{cursor:progress;pointer-events:none}
 .camp-resident{
  position:absolute;width:max(27px,calc(var(--scale)*.68));height:max(34px,calc(var(--scale)*.9));
  transform:translate(-50%,-78%);z-index:3;
@@ -239,8 +239,6 @@
 #camp-production strong,#camp-person strong{font:600 1.12em/1.26 var(--serif);letter-spacing:.08em}
 #camp-production small,#camp-person small{color:#d0d6be;font-size:max(11px,.83em)}
 #camp-production span{font-size:.87em;color:#f5ca80;font-variant-numeric:tabular-nums}
-#camp-production .camp-ready span{color:#bce9b1}
-#camp-production .camp-ready span:after{content:" · 选中"}
 #camp-production button:disabled:not(.camp-current){opacity:.64;cursor:default}
 #camp-production button:hover:enabled,#camp-production button.camp-current{
  background:linear-gradient(120deg,#8c563193,#d39d462b);border-color:#f5d69c;
@@ -264,7 +262,6 @@
  #camp-production span{font-size:11px}
  #camp-production small,#camp-orders small{font-size:11px;white-space:normal;line-height:1.25;min-height:2.5em;text-align:center;text-wrap:balance}
  #camp-production img{width:42px}
- #camp-production .camp-ready span:after{content:""}
  #camp-production span{min-height:1.35em}
  #camp-person{max-width:100%;gap:.5em;padding:.5em}
  #camp-person img{width:36px}
@@ -272,9 +269,9 @@
  #camp-person button{white-space:nowrap;padding:.65em .4em}
 }
 @media(max-width:620px){
- #camp-hub{transform:translate(-50%,-1.6em)}
- #camp-hub span{gap:.33em;padding:.32em .69em}
- #camp-hub b{font-size:1.23em}
+ .camp-town{transform:translate(-50%,-1.6em)}
+ .camp-town span{gap:.33em;padding:.32em .69em}
+ .camp-town b{font-size:1.23em}
  .camp-head button{font-size:12px;padding:.61em .35em}
  .camp-head{padding-inline:max(6px,var(--safe-l)) max(6px,var(--safe-r))}
  .camp-ap{left:46%}
@@ -308,7 +305,7 @@
  #camp-person img{width:36px}
  #camp-person button{padding:.45em}
  .camp-status{min-height:27px}
- #camp-hub b{font-size:1.2em}
+ .camp-town b{font-size:1.2em}
 }
 @media(max-height:365px) and (orientation:landscape){
  #camp-production img,#camp-orders svg{display:none}
@@ -390,7 +387,7 @@
  position:absolute;right:-.43em;bottom:-.12em;background:#933a21;letter-spacing:0;
  padding:.09em;border:1px solid #ffdb94;font:1.08em/1 Ma;color:#ffefd2;
 }
-#camp-yu:is(:hover,[aria-pressed=true]){box-shadow:0 0 16px #ffbd57a6;outline-color:#fff4cd}
+.camp-head #camp-yu:disabled{cursor:default;pointer-events:none;opacity:1}
 .camp-head #camp-census{
  display:grid;gap:.18em;padding:.13em .44em;text-align:left;border-color:transparent;
  background:transparent;letter-spacing:.04em;white-space:nowrap;
@@ -447,3 +444,89 @@
  #camp-growth div,#camp-growth #camp-admit{display:flex;gap:.62em;align-items:center}
  #camp-growth .camp-bonus{display:none}
 }
+
+/* 聚点切换与人物分工 */
+.camp-resident.worker span{pointer-events:auto;border-color:var(--tone)}
+.camp-resident.worker.initial span{visibility:visible}
+.camp-resident.worker[aria-pressed=true] span,#camp-special:enabled{
+ background:linear-gradient(#99502c,#71331c);color:#fff0c3;border-color:#ffd592
+}
+#camp-switch,#camp-workers{font-size:.91em;white-space:nowrap;letter-spacing:.04em}
+#camp-size{color:#f5e7ba}
+#camp-compass{width:clamp(180px,14.5vw,265px)}
+#camp-production{grid-template-columns:repeat(7,minmax(0,1fr));gap:.38em}
+#camp-production button{
+ display:flex;flex-flow:column;justify-content:center;text-align:center;
+ padding:.65em .12em;gap:.32em
+}
+#camp-production img{width:clamp(44px,3.4vw,66px)}
+#camp-production strong{line-height:1.2}
+#camp-production small{font-size:clamp(11px,.82vw,15px);white-space:normal;line-height:1.25;text-wrap:balance}
+#camp-production span{font-size:clamp(11px,.92vw,16px);letter-spacing:0}
+#camp-person{padding:.45em 1em;gap:.72em}
+#camp-person img{width:2.9em}
+#camp-person button{padding:.48em .87em;white-space:nowrap}
+#camp-person button#camp-special:enabled:hover{filter:brightness(1.18)}
+#camp-orders [data-order=road]{border-color:#dbb97094;background:#9d6d3536}
+
+/* 物资常驻顶栏。每列上行是每分钟产出，下行是库存与仓容。 */
+#homeland .camp-head{
+ display:grid;grid-template-columns:14.7vw 20.2vw minmax(0,1fr) auto;gap:1vw;
+ padding-inline:1.7vw;background:linear-gradient(180deg,#172b29fc,#102321f2);
+ font-size:clamp(12px,1.09vw,20px);font-variant-numeric:tabular-nums
+}
+#homeland .camp-head h1{font-size:clamp(21px,2.2vw,42px)}
+#homeland .camp-name,#homeland .camp-village{gap:.72em}
+#homeland #camp-yu{width:clamp(38px,3.7vw,74px);max-width:6.2vh;flex-shrink:0}
+#homeland #camp-census{padding:0 .1em}
+#homeland #camp-census strong{font-size:1.05em}
+#camp-treasury{
+ display:grid;grid-template-columns:repeat(6,1fr);gap:.35em 0;position:relative;
+ border-left:1px solid var(--camp-line);color:#e7cb93;line-height:1.23
+}
+#camp-treasury span{
+ display:flex;align-items:center;justify-content:center;gap:.51em;grid-column:span 2;
+ font-size:.91em;white-space:nowrap;cursor:help
+}
+#camp-treasury span[data-value=shell]{grid-column:1/-1;font-size:1.11em;letter-spacing:.055em;color:#ffdda3}
+#camp-treasury b{color:#fff1cd;font-weight:500}
+#camp-resources{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-right:1px solid var(--camp-line)}
+#camp-resources [data-resource]{
+ display:grid;justify-items:center;gap:.24em;border-left:1px solid var(--camp-line);white-space:nowrap;
+ line-height:1.2;cursor:help
+}
+#camp-resources [data-resource]>div{display:flex;align-items:center;gap:.3em}
+#camp-resources [data-resource]>div:first-child{
+ color:#ffde9f;font:600 1.05em/1.15 var(--serif);text-shadow:0 1px 2px #0008
+}
+#camp-resources svg{width:1.43em;height:1.43em;filter:drop-shadow(0 1px 1px #0009)}
+#camp-resources em{font:500 .81em/1.2 var(--sans);color:#bfe6aa}
+#camp-resources b{font-weight:600;color:#fff2d7}
+#camp-resources small{font-size:.93em;color:#d1d7c5}
+#camp-resources .full :is(em,b){color:#ffb07f}
+#homeland .camp-head nav{gap:.34em}
+#homeland .camp-head nav button{padding:.53em .64em;letter-spacing:.04em;white-space:nowrap}
+.camp-info{
+ position:absolute;top:calc(var(--safe-t) + clamp(57px,7.9vh,94px) + .84em);left:1.7vw;z-index:5;
+ display:flex;gap:.65em;font-size:clamp(12px,1vw,18px);white-space:nowrap;pointer-events:none
+}
+#homeland .camp-info :is(.camp-ap,.camp-tally,.camp-assign){
+ position:static;display:flex;align-items:center;background:#10231ff0;border:1px solid var(--camp-line);
+ box-shadow:0 2px 8px #15170740;transform:none;font-size:1em
+}
+#homeland .camp-info .camp-ap{padding:.65em .95em}
+#homeland .camp-info .camp-tally{padding:.5em .12em}
+#homeland .camp-info .camp-tally span{padding-inline:.78em}
+.camp-assign{pointer-events:auto;color:#ffe1a6}
+.camp-assign button{padding:0 .9em;height:100%;font-size:1em}
+.camp-assign button:enabled:hover{color:#fff4cf;background:#95693066}
+.camp-assign button:not([hidden])+button{border-left:1px solid var(--camp-line)}
+
+#camp-production .camp-slot{position:relative;min-width:0}
+#camp-production [data-recruit]{height:100%;width:100%}
+#camp-production [data-cycle]{
+ position:absolute;top:.32em;right:.32em;min-width:2.3em;
+ padding:.3em .36em;font-size:.88em;font-weight:600;font-variant-numeric:tabular-nums;
+ color:#ffe1a4;background:#142520;border-color:#d0b47a96;line-height:1
+}
+#camp-production [data-cycle]:hover{background:#74431f;border-color:#ffdf9c}

@@ -6,6 +6,20 @@ const files=['guard','scout','settler','trader','artisan'];
 const {clamp,smoothstep}=T.MathUtils;
 const hip=.48, shin=.21, ankle=hip-2*shin;
 const loader=new GLTFLoader();
+const templates=new Map();
+
+// 同一职业可能同时在河谷和多个聚点出现，连正在下载的请求也共用。
+// 只保存姿态无关的网格和材质模板，加载失败后允许下一次进近重试。
+function template(id){
+  if(!templates.has(id)){
+    const pending=readModel(files[id]+'.glb')
+      .then(bytes=>loader.parseAsync(bytes,''))
+      .then(({scene})=>normalize(scene,id));
+    templates.set(id,pending);
+    pending.catch(()=>templates.delete(id));
+  }
+  return templates.get(id);
+}
 
 // 统一到足底为原点、人体高约 1 的空间。武器与背篓可能偏在一侧，
 // 用头部估计左右中心、小腿估计前后中心，避免误把一条腿当成装备。
@@ -165,10 +179,8 @@ export function companyModels(root,id,formation,flag,bearer){
   async function load(){
     loading=true;
     try{
-      const buffer=await readModel(files[id]+'.glb');
-      const {scene}=await loader.parseAsync(buffer,'');
       const staff=id===0||id===1;
-      const parts=normalize(scene,id),shadow=footprint();
+      const parts=await template(id),shadow=footprint();
       members=formation.map(([x,z,size=1],j)=>{
         const {figure,pose}=soldier(parts,staff,shadow,j);
         // 盾矛队后排稍向右错开，避免默认的近观镜头下矛杆正好穿过前排头部。

@@ -10,7 +10,7 @@
   Comma:',',Period:'.',Slash:'/',Semicolon:';',Quote:"'",BracketLeft:'[',BracketRight:']',
   Backquote:'`',Backslash:'\\',Minus:'-',Equal:'=',NumpadEnter:'数字回车'
  };
- const reserved=/^(Tab|F11|Space|ArrowLeft|ArrowRight|Key[WASDXV]|Digit[1-5]|Numpad[1-5])$/;
+ const reserved=/^(Tab|F11|Space|ArrowLeft|ArrowRight|Key[WASDXV]|Digit[1-7]|Numpad[1-7])$/;
  function label(code){
   if(reserved.test(code))return '';
   if(Object.hasOwn(labels,code))return labels[code];

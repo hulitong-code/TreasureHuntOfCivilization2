@@ -28,12 +28,20 @@ export function paintMist(ctx,width,height){
 export function createExploration(canvas,camp,land,chart){
  const ctx=canvas.getContext('2d'),seen=new Map();
  const paper=document.createElement('canvas'),ink=paper.getContext('2d');
- const resolution=32;
- paper.width=72*resolution;paper.height=60*resolution;
- const projectZ=Math.sin(.86),up=Math.cos(.86);
+ const {depth:projectZ,rise:up}=camp.view;
+ const {minX,maxX,minZ,maxZ}=land.bounds;
+ const resolution=20,x0=minX-9,y0=minZ*projectZ-9;
+ paper.width=Math.ceil((maxX-minX+18)*resolution);
+ paper.height=Math.ceil(((maxZ-minZ)*projectZ+18)*resolution);
  const prev=new WeakMap();
  let revision=-1,dirty=true;
- paintMist(ink,paper.width,paper.height);
+ // 云纹重复平铺，避免大地图上纹理拉伸成模糊色块。
+ for(let y=0;y<paper.height;y+=706)for(let x=0;x<paper.width;x+=932){
+  ink.save();ink.translate(x,y);
+  if(x/932%2){ink.translate(932,0);ink.scale(-1,1)}
+  if(y/706%2){ink.translate(0,706);ink.scale(1,-1)}
+  paintMist(ink,932,706);ink.restore();
+ }
  ink.globalCompositeOperation='destination-out';
  function reveal(p,r){
   const key=Math.round(p.x*5)+','+Math.round(p.z*5);
@@ -41,7 +49,7 @@ export function createExploration(canvas,camp,land,chart){
   seen.set(key,r);dirty=true;
   chart.reveal(p,r);
   ink.save();
-  ink.translate((p.x+38)*resolution,(p.z*projectZ-land.ground(p.x,p.z)*up+30-.18)*resolution);
+  ink.translate((p.x-x0)*resolution,(p.z*projectZ-land.ground(p.x,p.z)*up-y0-.18)*resolution);
   ink.scale(r*resolution,r*resolution*.81);
   const fade=ink.createRadialGradient(0,0,0,0,0,1);
   fade.addColorStop(0,'#000');fade.addColorStop(.48,'#000');
@@ -64,6 +72,7 @@ export function createExploration(canvas,camp,land,chart){
  for(const [i,plot] of land.plots.entries())reveal(plot,i===1?2.49:1.62);
  function update(state,enabled){
   if(state.founded)reveal(land.hub,3.66);
+  for(const town of state.outposts)reveal(town.site,4.35);
   if(state.party)track(state.party,1.94);
   for(const unit of state.units)track(unit,unit.id===1?3.84:2.38);
   if(state.trail===1)for(const p of land.trail)reveal(p,2.18);
@@ -74,7 +83,7 @@ export function createExploration(canvas,camp,land,chart){
   const v=camp.view;
   if(enabled&&(dirty||revision!==v.revision)){
    ctx.clearRect(0,0,canvas.width,canvas.height);
-   ctx.drawImage(paper,(38+v.x-v.w/2)*resolution,(30+(v.z-v.h/2)*projectZ)*resolution,
+   ctx.drawImage(paper,(v.x-x0-v.w/2)*resolution,((v.z-v.h/2)*projectZ-y0)*resolution,
     v.w*resolution,v.h*projectZ*resolution,0,0,canvas.width,canvas.height);
    revision=v.revision;dirty=false;
   }

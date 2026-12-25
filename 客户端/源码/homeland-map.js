@@ -10,12 +10,13 @@ import {createFarm} from './homeland-farm.js';
 import {createActors} from './homeland-actors.js';
 import {createHall} from './homeland-hall.js';
 import {createResidents} from './homeland-residents.js';
-import {createVillagers} from './homeland-villagers.js';
+import {createVillagers,createOutpostVillagers} from './homeland-villagers.js';
 import {buildCountryside} from './homeland-landscape.js';
+import {createRoads} from './homeland-roads.js';
 import {buildSites} from './homeland-sites.js';
 
 const {sin,cos}=Math, smooth=T.MathUtils.smoothstep;
-const tilt=.86,depth=sin(tilt),rise=cos(tilt);
+const tilt=.88,depth=sin(tilt),rise=cos(tilt);
 
 // 路宽与两侧色泽略有变化。按真实路径里程绘制，勘察到哪里，路就通到哪里。
 function mountainRoad(scene,{ground,trail}){
@@ -63,9 +64,9 @@ function buildRegion(scene,land,wet,nature){
   y:ground(x,z)-.03,r:i===1?1.54:1.25,angle:[-.29,.16,.31][i],value:1}));
  region.userData.objects=lots.slice();
  const {annexes}=buildHamlets({seed:land.seed,cells:[],sites:{},neighbors:[]},lots,true);
- const patches=buildCountryside(region,land,wet,flora);
- const sites=buildSites(region,land);
- const village=createVillagers(region,land);
+ const country=buildCountryside(region,land,wet,flora),{patches}=country;
+ const sites=buildSites(region,land),roads=createRoads(region,land);
+ const village=createVillagers(region,land),villages=new Map();
  region.add(annexes);
  const road=mountainRoad(region,land),hall=createHall(region,ground,hub);
  const farm=createFarm(region,ground,plots,ditch);
@@ -85,7 +86,18 @@ function buildRegion(scene,land,wet,nature){
     nature.invalidate();
    }
    if(hall.sync(region.userData.objects,state.founded))nature.invalidate();
+   country.update(view);roads(state.roads);
    const {x,z,w,h}=view;
+   for(const town of state.outposts){
+    if(Math.abs(town.site.x-x)>w/2+4||Math.abs(town.site.z-z)>h/2+6)continue;
+    if(!villages.has(town))villages.set(town,{
+     crowd:createOutpostVillagers(region,land,town.site),
+     fields:createFarm(region,ground,town.plots)
+    });
+    const outpost=villages.get(town);
+    outpost.crowd(town.population,state.time,state.units);
+    outpost.fields.update(town.fields,0,state.time);
+   }
    nature.update(patches,x,z,w,h,state.time,config.aniso);
    hall.update(state);sites(state.time);village(state);
    annexes.children.forEach((mesh,i)=>mesh.visible=!lots[i].modelReady);
@@ -93,7 +105,7 @@ function buildRegion(scene,land,wet,nature){
    flora.update(state.time);
   },
   dispose(){
-   region.removeFromParent();
+   region.removeFromParent();country.dispose();
    const resources=new Set();
    region.traverse(node=>{
     if(node.isInstancedMesh)resources.add(node);
@@ -116,7 +128,7 @@ export function createCamp(canvas,land){
  const actors=createActors(scene,ground,land.founder),residents=createResidents(scene,ground);
  let region=buildRegion(scene,land,wet,nature);
  let config,width,height,baseScale;
- const view={x:-2.81,z:-.19,zoom:1,scale:1,w:0,h:0,revision:0};
+ const view={depth,rise,x:-2.81,z:-.19,zoom:1,scale:1,w:0,h:0,revision:0};
  const clamp=T.MathUtils.clamp;
  function place(x,z){
   const {minX,maxX,minZ,maxZ}=land.bounds;
@@ -133,7 +145,7 @@ export function createCamp(canvas,land){
  }
  function scaleTo(factor,px=width/2,py=height/2){
   const prev=view.scale;
-  view.scale=clamp(baseScale*factor,Math.max(width/40,height/(42*depth)),Math.max(baseScale*2.1,width/30,height/26));
+  view.scale=clamp(baseScale*factor,Math.max(width/45,height/39),width/4.5);
   view.zoom=view.scale/baseScale;
   const offset=1/prev-1/view.scale;
   place(view.x+(px-width/2)*offset,view.z+(py-height/2)*offset/depth);
@@ -173,8 +185,8 @@ export function createCamp(canvas,land){
  function draw(state,selected){
   const {time}=state;
   region.update(state,view,config);
-  actors.update(time,state.party,selected==='chief',state.founded);
-  residents.update(time,state.units,selected);
+  actors.update(time,state.founded?null:state.party,selected==='chief',state.founded);
+  residents.update(time,state.units,selected,view);
   wet.uniforms.sec.value=time;
   mirror.update(renderer,scene,camera,config.quality,region.patches);
   lighting.draw(camera,config.quality,time);

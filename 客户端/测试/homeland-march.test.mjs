@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createLocalMarch} from '../源码/homeland-march.js';
+import {createLocalMarch,roadHalfWidth} from '../源码/homeland-march.js';
 import {generateHomeland} from '../源码/homeland-terrain.js';
+import {createRoads} from '../源码/homeland-roads.js';
+import {valleySpan} from '../源码/valley-size.js';
 
 const point=(x,z)=>({x,z});
 const valley={
@@ -180,4 +182,112 @@ test('勘河人可以先行翻上高地且不解锁山路，仍需避开深水�
   }
   assert.ok(checked);
  }
+});
+
+test('大图边远地标之间连续行军，勘河人与普通人物均绕过高峰和深水',()=>{
+ const land=generateHomeland('渭水');
+ const {minX,maxX,minZ,maxZ}=land.bounds;
+ const {xMax,zMax}=valleySpan();
+ close(maxX-minX,xMax);close(maxZ-minZ,zMax);
+ const start=land.features.reduce((a,b)=>a.x+a.z<b.x+b.z?a:b);
+ const end=land.features.reduce((a,b)=>a.x+a.z>b.x+b.z?a:b);
+ assert.ok(Math.hypot(end.x-start.x,end.z-start.z)>120);
+ const {send,tick}=createLocalMarch(land,land.ground);
+ for(const id of [0,1]){
+  const state={trail:0,moved:0,founded:true},u={x:start.x,z:start.z,id};
+  assert.equal(send(u,end.x,end.z,state),'');
+  assert.deepEqual(u.path.at(-1),point(end.x,end.z));
+  for(let i=0;i<60000&&u.target;i++){
+   tick(u,.01);
+   assert.ok(land.passable(u.x,u.z,false,id===1),u.x+' '+u.z);
+  }
+  assert.equal(u.target,null);
+  assert.deepEqual(point(u.x,u.z),point(end.x,end.z));
+ }
+});
+
+function road(...points){
+ let length=0;
+ const path=points.map(([x,z],i)=>{
+  if(i)length+=Math.hypot(x-points[i-1][0],z-points[i-1][1]);
+  return {x,z,length};
+ });
+ return {path,length,progress:1};
+}
+const {xMax,zMax}=valleySpan();
+const flatLand={...valley,bounds:{minX:-2-xMax/2,maxX:-2+xMax/2,minZ:-zMax/2,maxZ:zMax/2},passable:()=>true};
+
+test('大图边界保留精确坐标，绕行后可抵达边线，越界指令保留当前路线',()=>{
+ const {minX,maxX,minZ,maxZ}=flatLand.bounds;
+ const passable=(x,z)=>x<=1||x>=4||Math.abs(z-8)<.48;
+ const {send,tick}=createLocalMarch({...flatLand,passable},()=>.2);
+ const state={moved:0,trail:0,founded:true},u={id:1,x:minX,z:minZ};
+ assert.equal(send(u,maxX,maxZ,state),'');
+ assert.ok(u.path.length>1);
+ assert.deepEqual(u.path.at(-1),point(maxX,maxZ));
+ assert.ok(u.path.every(({x,z})=>x>=minX&&x<=maxX&&z>=minZ&&z<=maxZ));
+ const before=structuredClone(u);
+ assert.match(send(u,maxX+.0001,maxZ,state),/边界/);
+ assert.deepEqual(u,before);
+ tick(u,600);
+ assert.deepEqual(point(u.x,u.z),point(maxX,maxZ));
+});
+
+test('只有完工后才能享受道路加成，行军中竣工即时生效',()=>{
+ const {send,tick}=createLocalMarch(flatLand,()=>.2);
+ const line=road([-4,5],[15,5]);
+ line.progress=.99;
+ const state={trail:0,moved:0,founded:true,roads:[line]},u={id:0,x:-4,z:5};
+ assert.equal(send(u,14,5,state),'');
+ tick(u,1);
+ close(u.x,-4+1.53);close(u.ap,5-1.53*.65);
+ line.progress=1;tick(u,2);
+ close(u.x,-4+1.53+2*1.53*1.5);
+ close(u.ap,5-.65*(1.53+2*1.53*1.5*.75));
+});
+
+test('一次跨入、穿过和离开多段道路按实际里程计费，重叠部分不叠加',()=>{
+ const {send,tick}=createLocalMarch(flatLand,()=>.2);
+ const state={trail:0,moved:0,founded:true,roads:[
+  road([-1,4],[-1,6]),road([0,5],[2,5]),road([2,5],[1,5],[0,5])
+ ]};
+ const u={id:0,x:-2,z:5};
+ assert.equal(send(u,6,5,state),'');
+ const covered=2+4*roadHalfWidth,plain=6-covered;
+ tick(u,(plain+covered/1.5)/1.53);
+ close(u.x,4);close(u.ap,5-.65*(plain+.75*covered));
+});
+
+test('斜向穿越土路和多次休整的结算不依赖帧率',()=>{
+ const {send,tick}=createLocalMarch(flatLand,()=>.2);
+ const state={trail:0,moved:0,founded:true,roads:[
+  road([-1,4],[1,6]),road([4,5],[13,5],[13,6]),road([22,5],[24,5])
+ ]};
+ const a={id:1,x:-2,z:5},b={...a};
+ for(const u of [a,b])assert.equal(send(u,40,5,state),'');
+ const covered=2*Math.SQRT2*roadHalfWidth,t=(4-covered+covered/1.5)/1.95;
+ tick(a,t);close(a.x,2);close(a.ap,5-.65*(4-.25*covered));
+ tick(a,20-t);
+ for(let i=0;i<2000;i++)tick(b,.01);
+ close(a.x,b.x);close(a.ap,b.ap);assert.equal(a.resting,b.resting);
+});
+
+test('夯土路沿地表随铺路里程显现，施工只修改可见范围',()=>{
+ const meshes=[],ground=(x,z)=>.2+.02*x+.04*z;
+ const update=createRoads({add:mesh=>meshes.push(mesh)},{ground});
+ const line=road([0,0],[3,0],[3,5]);
+ line.progress=0;update([line]);
+ const [mesh]=meshes,geo=mesh.geometry;
+ assert.equal(mesh.visible,false);
+ line.progress=.5;update([line]);
+ assert.equal(geo.drawRange.count,geo.index.count/2);
+ line.progress=1;update([line]);
+ assert.equal(meshes.length,1);assert.equal(mesh.geometry,geo);
+ assert.equal(geo.drawRange.count,geo.index.count);
+ const p=geo.attributes.position;
+ for(let i=0;i<p.count;i++){
+  const lift=p.getY(i)-ground(p.getX(i),p.getZ(i));
+  assert.ok(lift>0&&lift<.025);
+ }
+ geo.dispose();mesh.material.dispose();
 });

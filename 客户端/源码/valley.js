@@ -1,3 +1,5 @@
+import {valleySize} from './valley-size.js';
+
 // 尖顶六边形，奇数行向右偏半格。所有随机值均来自这张地图的种子。
 const SQRT3 = Math.sqrt(3);
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -79,7 +81,7 @@ function paint(cell, kind, elev) {
   cell.blocked = obstacles[kind] || '';
 }
 
-export function generateValley(seed, width = 120, height = 80) {
+export function generateValley(seed, width = valleySize.width, height = valleySize.height) {
   if (typeof seed !== 'string' || !seed.trim()) throw new TypeError('请填写地图种子');
   if (![width,height].every(Number.isInteger) || width<84 || height<54 || width>280 || height>170) {
     throw new RangeError('地图尺寸应在 84 × 54 和 280 × 170 之间');

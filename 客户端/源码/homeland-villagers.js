@@ -3,11 +3,10 @@ import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const skin=0xc28456,hair=0x291f1a,flax=0xfcdfa5,leather=0x5f3827;
 const {sin,cos,abs}=Math;
-const outside=8; // 男女各有八个户外位置，其余人口在屋内。
 const distance=(p,x,z)=>Math.hypot(p.x-x,p.z-z);
 
 // 身体、手臂和腿各自合并网格，动作绕髋关节和肩关节摆动。
-function figures(group){
+function figures(group,capacity){
  const material=new T.MeshStandardMaterial({vertexColors:true,roughness:.91});
  const parts=[],batches=[];
  function part(shape,tint,x,y,z,tilt=0){
@@ -58,31 +57,31 @@ function figures(group){
    rod(0xdca858,0,.578,0,.042,.19,.113);
    rod(leather,0,.633,0,.029,.047,.027);
   }
-  const body=batch(woman?'村民 · 挽髻长裳':'村民 · 笠帽短褐',outside);
+  const body=batch(woman?'村民 · 挽髻长裳':'村民 · 笠帽短褐',capacity);
   rod(cloth,0,-.1,0,.074,.057,.238);
   rod(flax,0,-.209,0,.058,.06,.029);
   oval(skin,0,-.261,.022,.038,.064,.039);
-  const arm=batch('村民 · 衣袖',2*outside);
+  const arm=batch('村民 · 衣袖',2*capacity);
   return {body,arm};
  }
  const men=dress(false),women=dress(true);
  rod(0x604637,0,-.165,0,.069,.047,.336);
  rod(0xd2af73,0,-.322,0,.047,.048,.086);
  oval(leather,0,-.392,.029,.054,.036,.092);
- const leg=batch('村民 · 足履',4*outside);
+ const leg=batch('村民 · 足履',2*capacity);
  rod(0xbb8141,0,.02,0,.105,.078,.202);
  for(let i=0;i<5;i++)rod(i%2?flax:0x7d512e,0,-.052+i*.039,0,.086+i*.005,.086+i*.005,.012);
  oval(0xedd285,0,.12,0,.101,.038,.099);
- const basket=batch('村民 · 竹篓',2*outside);
+ const basket=batch('村民 · 竹篓',capacity);
  return {men,women,leg,basket,batches};
 }
 
 // 屋前、地头、沟边各留一段可活动的路，农田即使尚未开垦也不占用。
-function places({homes,shelters,hub,founder,ground,plots,ditch,west},moved){
+function places({homes,shelters,hub,founder,ground,plots,ditch,west,passable},moved){
  const houses=homes.map((h,i)=>i<moved?shelters[i]:h);
  const options=[];
  function open(x,z){
-  if(x>west(z)-.37||distance(founder,x,z)<.56||ground(x,z)<.121)return false;
+  if(x>west(z)-.37||distance(founder,x,z)<.56||ground(x,z)<.121||!passable(x,z,true))return false;
   if(abs(x-hub.x)<1.22&&abs(z-hub.z)<1.17)return false;
   if(houses.some((h,i)=>distance(h,x,z)<(i===1?.91:.79)))return false;
   if(plots.some(p=>abs(x-p.x)<p.w*.5+.13&&abs(z-p.z)<p.d*.5+.23))return false;
@@ -114,6 +113,25 @@ function places({homes,shelters,hub,founder,ground,plots,ditch,west},moved){
  }
  for(const dx of [-.9,.9])add(hub.x+dx,hub.z+1.211,-.97*dx,.23);
  for(const z of [-1.37,1.324,-2.23,1.879,-.734])add(Math.min(.49,west(z)-.445),z,-.56);
+ // 迁居后原宅地留作晒场，高地只在已有住户的屋前安排人手。
+ for(let i=0;i<moved;i++){
+  const h=homes[i],s=shelters[i];
+  if(i!==1){
+   add(h.x-.34,h.z+.06,.94,.168);
+   add(h.x+.35,h.z-.27,-.58);
+  }
+  for(let j=0;j<11;j++){
+   const a=j*2.4,x=s.x+.99*cos(a),z=s.z+.99*sin(a);
+   if(x> -8.15&&x< -6.62&&z> -3.21&&z<2.81)add(x,z,-a+.74);
+  }
+ }
+ // 低差异序列提供宽松分散的候选点。选位时先留足间距，再在村道补位。
+ for(let i=1;i<=320;i++){
+  const x=-5.07+(i*.754877666%1)*5.68,z=-3.16+(i*.569840291%1)*5.91;
+  if(z< -1&&x<hub.x+1.2&&x>hub.x-1.2)continue;
+  if(houses.some(h=>abs(x-h.x)<.61&&z<h.z))continue;
+  add(x,z,1.43*sin(i*5.3));
+ }
  for(const p of plots){
   add(p.x-.43,p.z+p.d*.5+.266,.63);
   add(p.x+.61,p.z+p.d*.5+.251,-.49);
@@ -131,15 +149,36 @@ function places({homes,shelters,hub,founder,ground,plots,ditch,west},moved){
  return options;
 }
 
-export function createVillagers(group,land){
+function outpostPlaces(group,land,site){
+ // 以村寨的实际朝向放置院里两人，门外留出村道；外圈在围栏与树林之间。
+ const angle=group.getObjectByName(site.name)?.rotation.y??0;
+ const spots=[];
+ function add(u,w,yaw,walk=0){
+  const x=site.x+u*cos(angle)+w*sin(angle),z=site.z+w*cos(angle)-u*sin(angle);
+  if(!land.passable(x,z,true)||land.ground(x,z)<.09)return;
+  const canWalk=walk&&land.passable(x-walk,z,true)&&land.passable(x+walk,z,true);
+  spots.push({x,z,yaw:angle+yaw,r:canWalk?walk:0});
+ }
+ add(-.164,.365,.41);add(.006,.884,-.49);
+ for(let i=0;i<40;i++){
+  const a=(i*13%40)*Math.PI/20,r=1.412+.065*cos(9*a);
+  add(sin(a)*r,cos(a)*r,1.36*sin(2*a+.8),i%5===0?.07:0);
+  const b=a+.12,d=1.855+.064*sin(7*b);
+  add(sin(b)*d,cos(b)*d,1.73*cos(b*5),i%4===0?.074:0);
+ }
+ return spots;
+}
+
+function createCrowd(group,land,name,capacity,scaleFactor){
  const crowd=new T.Group();
- crowd.name='苇湾 · 村中百姓';crowd.visible=false;group.add(crowd);
- const {men,women,leg,basket,batches}=figures(crowd);
+ crowd.name=name+' · 村中百姓';crowd.visible=false;group.add(crowd);
+ const {men,women,leg,basket,batches}=figures(crowd,capacity);
  const pivot=new T.Object3D(),joint=new T.Object3D(),part=new T.Object3D();
  const world=new T.Matrix4(),base=new T.Matrix4(),color=new T.Color();
  const tones=[0xfff6e1,0xf7ecff,0xffdfbe,0xddd7ed];
- const occupied=new Array(outside*2);
- let previous=-1,options;
+ // 男女分别编号。每次训练只移除该性别最后一人，不挪动其他人的位置。
+ const occupied=new Array(capacity*2);
+ let previous;
  function limb(mesh,x,y,z,pitch,roll){
   part.position.set(x,y,z);part.rotation.set(pitch,0,roll);part.updateMatrix();
   mesh.setMatrixAt(mesh.count++,world.multiplyMatrices(base,part.matrix));
@@ -152,7 +191,7 @@ export function createVillagers(group,land){
   const stride=.284*speed*sin(time*9.1+phase);
   const work=(1-speed)*(.5+.5*sin(2.46*cycle));
   const yaw=walking?1.54*Math.tanh(5*cos(cycle)):p.yaw+.15*sin(cycle);
-  const scale=(woman?.43:.453)+.017*cos(i*4);
+  const scale=scaleFactor*((woman?.43:.453)+.017*cos(i*4));
   pivot.position.set(x,land.ground(x,z)+scale*(.425-.043*abs(stride)),z);
   pivot.rotation.y=yaw;pivot.scale.setScalar(scale);pivot.updateMatrix();
   base.copy(pivot.matrix);
@@ -167,14 +206,11 @@ export function createVillagers(group,land){
   }
   if(i%3!==1)limb(basket,0,.151,-.185,-.081,0);
  }
- return function update({time,population,founded,moved,party,units}){
-  crowd.visible=!!(founded&&population);
-  if(!crowd.visible)return;
-  if(moved!==previous){
-   options=places(land,moved);previous=moved;
-   occupied.fill(null);
-  }
+ return function update(options,population,time,units=[],party){
   for(const m of batches)m.count=0;
+  crowd.visible=!!population&&(population.men+population.women>0);
+  if(!crowd.visible)return;
+  if(options!==previous){previous=options;occupied.fill(null)}
   // 只让被队伍占用位置的村民让路，其余人保持原来的活动范围。
   const blocked=({x,z,r})=>party&&distance(party,x,z)<r+.43||units.some(u=>distance(u,x,z)<r+.38);
   const free=(p,gap)=>!blocked(p)&&!occupied.some(q=>q&&distance(q,p.x,p.z)<gap+p.r+q.r);
@@ -182,7 +218,7 @@ export function createVillagers(group,land){
    const woman=i%2===1;
    if((i>>1)>=(woman?population.women:population.men)){occupied[i]=null;continue}
    if(!occupied[i]||blocked(occupied[i])){
-    occupied[i]=options.find(p=>free(p,.514))||options.find(p=>free(p,.324));
+    occupied[i]=options.find(p=>free(p,.516*scaleFactor))||options.find(p=>free(p,.335*scaleFactor));
    }
    if(occupied[i])draw(i,woman,occupied[i],time);
   }
@@ -192,4 +228,19 @@ export function createVillagers(group,land){
    m.computeBoundingSphere();
   }
  };
+}
+
+export function createVillagers(group,land){
+ const update=createCrowd(group,land,'苇湾',36,.94);
+ let previous=-1,options;
+ return ({time,population,founded,moved=0,party,units})=>{
+  if(founded&&moved!==previous){options=places(land,moved);previous=moved}
+  update(options,founded?population:null,time,units,party);
+ };
+}
+
+export function createOutpostVillagers(group,land,site){
+ const options=outpostPlaces(group,land,site);
+ const update=createCrowd(group,land,site.name,24,.81);
+ return (population,time,units)=>update(options,population,time,units);
 }

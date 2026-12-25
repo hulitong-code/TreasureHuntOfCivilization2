@@ -1,0 +1,79 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createHomeland} from '../源码/homeland-rules.js';
+import {generateHomeland} from '../源码/homeland-terrain.js';
+import {createLocalMarch} from '../源码/homeland-march.js';
+
+const land=generateHomeland('大河向东流');
+function established(){
+ const game=createHomeland(land);
+ assert.equal(game.issue('found'),'');
+ game.tick(game.state.job.remaining);
+ return game;
+}
+
+test('聚点建成后才生产，名声计算入籍人数，转任不重复计入',()=>{
+ const g=createHomeland(land),s=g.state;
+ const {stock,rates,ledger}=s.stores;
+ g.tick(120);
+ assert.deepEqual(stock,{wood:60,iron:0,stone:40,grain:80});
+ assert.equal(ledger.influence,0);
+ g.issue('found');g.tick(s.job.remaining);
+ assert.deepEqual(ledger,{shell:10,craft:0,rites:1,influence:15});
+ assert.equal(s.stores.limit,600);
+ assert.deepEqual(rates,{wood:9,iron:3,stone:6,grain:12});
+ const before={...stock};
+ g.tick(60);
+ for(const key in rates)assert.equal(stock[key]-before[key],rates[key]);
+ assert.equal(g.produce(6),'');g.tick(5);
+ assert.equal(ledger.influence,15);
+ assert.equal(rates.wood,12);
+ assert.equal(g.admit(),'');g.tick(5);
+ assert.equal(ledger.influence,17);
+ g.tick(50000);
+ assert.deepEqual(Object.values(stock),[600,600,600,600]);
+});
+
+test('开田、疏沟提高产量，分段和长帧计入相同份额',()=>{
+ const a=established(),b=established();
+ for(const g of [a,b]){
+  const crew=g.state.units[0],march=createLocalMarch(land,land.ground);
+  for(const [order,expected] of [['farm',24],['drain',30]]){
+   assert.equal(g.issue(order,0,march,crew),'');
+   if(g===a)g.tick(60);
+   else for(let i=0;i<1200;i++)g.tick(.05);
+   assert.equal(g.state.stores.rates.grain,expected);
+  }
+ }
+ assert.deepEqual(a.state.stores,b.state.stores);
+ assert.equal(a.state.stores.ledger.craft,2);
+});
+
+test('新聚点扩仓和增加产量，主聚点库存得以保留',()=>{
+ const g=established(),{stores,units}=g.state;
+ assert.equal(g.produce(2),'');g.tick(6);
+ const unit=units.at(-1),{x,z}=g.nearestVillage(unit);
+ Object.assign(unit,{x,z});
+ const before={...stores.stock};
+ assert.equal(g.settle(unit),'');
+ assert.equal(stores.limit,900);
+ assert.equal(stores.ledger.influence,30);
+ assert.deepEqual(stores.stock,before);
+ assert.deepEqual(stores.rates,{wood:18,iron:6,stone:12,grain:24});
+});
+
+test('海贝初始 10 枚，建聚点和经过时间不增加海贝，仓容不限制持有量',()=>{
+ const g=createHomeland(land);
+ const {ledger,stock}=g.state.stores;
+ assert.equal(ledger.shell,10);
+ g.tick(3600);
+ assert.equal(ledger.shell,10);
+ assert.equal(g.issue('found'),'');
+ g.tick(3600);
+ assert.equal(ledger.shell,10);
+ ledger.shell=1000000;
+ g.tick(3600);
+ assert.equal(stock.wood,g.state.stores.limit);
+ assert.equal(ledger.shell,1000000);
+ assert.equal(createHomeland(land).state.stores.ledger.shell,10);
+});

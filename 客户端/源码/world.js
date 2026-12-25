@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {valleyLight} from './lighting.js';
 import {generateValley} from './valley.js';
+import {valleySize,valleySpan} from './valley-size.js';
 import {createMarch} from './march.js';
 import {buildLandscape,palette,topography} from './landscape.js';
 import {buildCompany} from './companies.js';
@@ -25,7 +26,7 @@ function createWorld(){
   <div class="w-ribbon">
     <button data-cmd="home" class="w-return" title="返回主界面">‹ <span>主界面</span></button>
     <b>河谷行军</b>
-    <span class="w-dynasty">夏</span><span class="w-size">120 × 80</span>
+    <span class="w-dynasty">夏</span><span class="w-size">${valleySize.width} × ${valleySize.height}</span>
     <form id="regenerate"><label>种子 <input id="seed" aria-label="地图种子" maxlength="32" spellcheck="false" required></label><button title="使用输入的种子重新生成" type="submit">生成</button></form>
     <button id="shuffle" title="换一张随机地图，重置队伍">随 机</button>
     <div class="w-space"></div>
@@ -260,9 +261,10 @@ function createWorld(){
   $('orderHelp').textContent='行动力 '+selected.max+'　·　点选队伍可跟随';
  }
  function generate(seed){
-  const next=generateValley(seed,120,80);
+  const next=generateValley(seed);
   land?.dispose();data=next;sample=topography(data);march=createMarch(data);
-  roads=new Set(data.roads.flat());xMax=(data.width-1)*Math.sqrt(3);zMax=(data.height-1)*1.5;
+  roads=new Set(data.roads.flat());
+  ({xMax,zMax}=valleySpan(data));
   ridges=web?ridgeKinds(data,mountain):null;
   land=buildLandscape(data,scene,sample,march.pick,march.units,ridges);
   mist=true;$('mist').setAttribute('aria-pressed','true');

@@ -1,29 +1,23 @@
+import {createStores} from './homeland-stores.js';
+import {createTowns} from './homeland-towns.js';
+export {residents,household} from './homeland-towns.js';
+
 // 河畔开局只有一支劳作队。行动点与队伍占用时间分别结算。
 export const orders = {
   found: {cost: 3},
   survey: {cost: 2},
   farm: {cost: 3},
   drain: {cost: 4},
-  move: {cost: 3}
+  move: {cost: 3},
+  road: {cost: 3}
 };
 
-// id 与河谷行军的五类人物、队旗、模型保持一致。每个聚点每类人物训练一名。
-export const residents = [
-  {file:'guard',name:'河卫',cost:3,seconds:6,benefit:'迁居少耗 1 点'},
-  {file:'scout',name:'勘河人',cost:2,seconds:4,benefit:'可越野 · 勘察快一倍'},
-  {file:'settler',name:'迁居队',cost:3,seconds:6,benefit:'迁居用时减半'},
-  {file:'trader',name:'渡口行商',cost:3,seconds:6,benefit:'生产少耗 1 点'},
-  {file:'artisan',name:'治水工匠',cost:3,seconds:5,benefit:'开田疏沟快一倍'}
-];
-
-export const household={id:'household',name:'招纳住户',cost:2,seconds:5};
-
 // 以沿线距离分配行程。疏沟的末端可伸进水里，工人留在岸上。
-function route(points) {
+function route(points,limit=Infinity) {
   const path = [];
   let length = 0;
   for (const point of points) {
-    const x = Math.min(.65, point.x), z = point.z;
+    const x = Math.min(limit, point.x), z = point.z;
     const prev = path.at(-1);
     if (prev) {
       const d = Math.hypot(x-prev.x, z-prev.z);
@@ -53,90 +47,63 @@ function place(party, route, fraction) {
   party.yaw = Math.atan2(b.x-a.x,b.z-a.z);
 }
 
-export function createHomeland({founder,plots,trail,ditch,homes,shelters,hub}) {
+export function createHomeland(land) {
+  const {founder,plots,trail,ditch,homes,shelters,hub}=land;
   const state = {
-    time: 0, ap: 5, fields: plots.map(()=>0), drain: 0, trail: 0,
+    time: 0, ap: 5, roads:[], fields: plots.map(()=>0), drain: 0, trail: 0,
     moved: 0, job: null, party: null,
     foundation: 0, building: false, founded: false, production: null, units: [],
     population: {men:0,women:0}
   };
-  let plan;
-  const has=id=>state.units.some(unit=>unit.id===id);
+  const warehouse=createStores();
+  state.stores=warehouse.stores;
+  const plans=new WeakMap();
+  const towns=createTowns(state,land),{has,bonus,train,town}=towns;
   const cost=kind=>orders[kind].cost-(kind==='move'&&has(0)?1:0);
-  const price=id=>residents[id].cost-(has(3)?1:0);
-  const count=()=>state.population.men+state.population.women;
-  const capacity=()=>state.founded?12+state.fields.filter(n=>n===1).length*(state.drain===1?6:4)+state.moved*2:0;
-  const bonus=()=>Math.max(0,Math.floor((count()-10)/4))*5;
-  function capacityHint(){
-    if(count()<capacity())return '每户一男一女 · 开田、疏沟、迁居可增上限';
-    if(state.fields.some(n=>n<1))return '点禹的头像开田，每块田多养活 '+(state.drain===1?6:4)+' 人';
-    if(state.drain<1)return '疏沟后每块田多养活 2 人';
-    if(state.moved<homes.length)return '迁一户上高地可多住 2 人';
-    return '本阶段人口已满';
-  }
-  function householdReason(){
-    if(!state.founded)return '请先建立聚点';
-    if(state.production)return '聚点正在生产';
-    if(count()+2>capacity())return capacityHint();
-    return state.ap<household.cost?'需要 2 点行动点':'';
-  }
-  function admit(){
-    const error=householdReason();
+  const reserved=(index,origin=0)=>!origin&&state.job?.kind==='farm'&&state.job.index===index||
+    state.units.some(u=>u.origin===origin&&(u.tilling?.index===index||u.job?.kind==='farm'&&u.job.index===index));
+  const available=(index,origin=0)=>town(origin).fields[index]===0&&!reserved(index,origin);
+  function cultivate(unit,index,march){
+    if(unit?.id!==5||!state.units.includes(unit))return '请先选中农耕者';
+    if(unit.tilling)return '农耕者正在开田';
+    if(!available(index,unit.origin))return '此地已有人开垦';
+    if(state.ap<2)return '开田需要 2 点行动点';
+    const plot=town(unit.origin).plots[index];
+    const error=march.send(unit,plot.x,plot.z,state);
     if(error)return error;
-    const {id,cost:paid,seconds:duration}=household;
-    state.ap-=paid;
-    state.production={id,paid,duration,remaining:duration,progress:0};
+    state.ap-=2;
+    unit.tilling={index,progress:0};
     return '';
   }
-  function productionReason(id) {
-    if(!state.founded)return '请先建立聚点';
-    if(!Number.isInteger(id)||!residents[id])return '没有这种人物';
-    if(has(id))return '此人已到任';
-    if(state.production)return '聚点正在生产';
-    if(state.ap<price(id))return '需要 '+price(id)+' 点行动点';
-    return '';
+  function workField(unit,dt){
+    if(!unit.tilling||unit.target)return;
+    const t=town(unit.origin),job=unit.tilling;
+    job.progress=Math.min(1,job.progress+dt*(1+bonus(t.index)/100)/3);
+    if(job.progress>1-1e-9)job.progress=1;
+    t.fields[job.index]=job.progress;
+    if(job.progress===1)unit.tilling=null;
   }
-  function produce(id) {
-    const error=productionReason(id);
-    if(error)return error;
-    const paid=price(id),duration=residents[id].seconds;
-    state.ap-=paid;
-    state.production={id,paid,duration,remaining:duration,progress:0};
-    return '';
-  }
-  function cancelProduction() {
-    if(!state.production)return;
-    state.ap=Math.min(5,state.ap+state.production.paid);
-    state.production=null;
-  }
-  function train(dt) {
-    const item=state.production;
-    if(!item)return;
-    item.remaining=Math.max(0,item.remaining-dt);
-    item.progress=1-item.remaining/item.duration;
-    if(item.remaining>1e-9)return;
-    if(item.id===household.id){
-      state.population.men++;state.population.women++;
-      state.production=null;
-      return;
-    }
-    // 优先出现在院门前，再向两侧散开，避开仍留在门口的人物。
-    const places=[0,-.89,.89,-1.78,1.65].map(dx=>({x:hub.x+dx,z:.12}));
-    const at=places.find(p=>state.units.every(u=>Math.hypot(u.x-p.x,u.z-p.z)>.51))||places[0];
-    state.units.push({id:item.id,...at,yaw:.18,ap:5,moving:false,resting:false,target:null,path:[]});
-    state.production=null;
+  function stopCultivation(unit){
+    if(!unit.tilling)return;
+    town(unit.origin).fields[unit.tilling.index]=0;
+    unit.tilling=null;
   }
 
-  function reason(kind,index) {
+  function reason(kind,index,worker) {
     if (typeof kind !== 'string' || !Object.hasOwn(orders,kind)) return '没有这道指令';
     if (kind === 'found' && state.founded) return '聚点已建立';
     if (kind === 'found' && !hub) return '没有可用的聚点位置';
-    if (state.job) return '劳作队尚未归来';
+    if (kind==='road'&&!state.founded)return '请先建立聚点';
+    if(worker&&(!state.units.includes(worker)||worker.id!==6))return '请先选中劳作队';
+    if(worker?worker.job:state.job)return '劳作队尚未归来';
+    if(worker?.origin&&['survey','drain','move'].includes(kind))return '由苇湾的劳作队负责';
+    if(['survey','drain','move'].includes(kind)&&state.units.some(u=>u.job?.kind===kind))return '已有队伍在执行';
+    const t=town(worker?.origin);
     if (kind === 'farm') {
       if (index !== undefined) {
-        if (!Number.isInteger(index) || index < 0 || index >= plots.length) return '请选择可开垦的地块';
-        if (state.fields[index] > 0) return '此地已开垦';
-      } else if (!state.fields.includes(0)) return '河畔肥地已全部开垦';
+        if (!Number.isInteger(index) || index < 0 || index >= t.plots.length) return '请选择可开垦的地块';
+        if (!available(index,t.index)) return '此地已开垦';
+      } else if (!t.fields.some((_,i)=>available(i,t.index))) return '河畔肥地已全部开垦';
     }
     if (kind === 'survey' && state.trail === 1) return '高地小路已打通';
     if (kind === 'drain' && state.drain === 1) return '沟渠已疏通';
@@ -148,16 +115,29 @@ export function createHomeland({founder,plots,trail,ditch,homes,shelters,hub}) {
     return '';
   }
 
-  function issue(kind,index) {
-    const error = reason(kind,index);
+  function issue(kind,index,march,worker) {
+    const error = reason(kind,index,worker);
     if (error) return error;
     // 菜单可先查询是否还有可选田地，真正下令必须指定一块。
     if (kind === 'farm' && index === undefined) return '请点选一块河畔肥地';
     if (kind === 'move') index = state.moved;
 
-    const base=state.founded?{x:hub.x,z:hub.z+1.18}:founder;
-    let work, back, labor, approach=[];
-    if (kind === 'found') {
+    const origin=worker?.origin??0;
+    const base=worker?{x:worker.x,z:worker.z}:state.founded?{x:hub.x,z:hub.z+1.18}:founder;
+    let work, back, labor, approach=[],road;
+    if(kind==='road'){
+      if(!march||!index)return '请点选道路终点';
+      const helper={...base,id:6,ap:5};
+      const error=march.send(helper,index.x,index.z,state);
+      if(error)return error;
+      work=route([base,...helper.path]);
+      if(work.length<.7)return '道路太短，请选更远的位置';
+      if(state.roads.some(r=>Math.hypot(r.path.at(-1).x-index.x,r.path.at(-1).z-index.z)<.36))return '此处已有道路';
+      back=route([...work.path].reverse());
+      labor=Math.max(2.5,work.length/1.5);
+      road={...work,progress:0};
+      state.roads.push(road);
+    }else if (kind === 'found') {
       state.building=true;
       const gate={x:hub.x,z:hub.z+1.05};
       work=route([gate]);
@@ -180,54 +160,108 @@ export function createHomeland({founder,plots,trail,ditch,homes,shelters,hub}) {
       back = route([shelters[index],...[...trail].reverse(),base]);
       labor = Math.max(2.8,work.length/1.84);
     } else if (kind === 'drain') {
-      work = route(ditch);
-      back = route([ditch.at(-1),base]);
+      work = route(ditch,.65);
+      back = route([work.path.at(-1),base]);
       labor = Math.max(3.8,work.length/1.25);
     } else {
-      work = route([plots[index]]);
-      back = route([plots[index],base]);
+      work = route([town(origin).plots[index]]);
+      back = route([work.path[0],base]);
       labor = 3.8;
     }
 
+    if(worker&&march&&kind!=='road'){
+      const helper={...base,id:6,ap:5},first=work.path[0];
+      const goal=kind==='move'?{x:first.x,z:first.z+.7}:first;
+      const blocked=march.send(helper,goal.x,goal.z,state);
+      if(blocked)return blocked;
+      approach=helper.path;
+      if(kind==='farm')back=route([first,...[...approach].reverse(),base]);
+      if(kind==='move'||kind==='survey')back=route([...[...work.path].reverse(),...[...approach].reverse(),base]);
+      if(kind==='drain')back=route([...work.path].reverse().concat([...approach].reverse(),base));
+    }
     const out = route([base,...approach,work.path[0]]);
     // 以出发时的专长锁定本次工期，中途训练完成不跳过行程。
     const specialist=(kind==='survey'&&has(1))||(kind==='move'&&has(2))||
-      ((kind==='farm'||kind==='drain')&&has(4));
-    const speed=(specialist?2:1)*(1+bonus()/100);
+      ((kind==='farm'||kind==='drain')&&has(4,origin));
+    const speed=(specialist?2:1)*(1+bonus(origin)/100);
     const start = Math.max(.55,out.length/2.25)/speed, finish = start+labor/speed;
-    const duration = finish+Math.max(.55,back.length/2.65)/speed;
-    plan = {out,work,back,start,finish,duration,elapsed:0};
+    const duration = kind==='road'?finish:finish+Math.max(.55,back.length/2.65)/speed;
+    if(worker)march?.stop(worker);
+    const owner=worker||state;
+    plans.set(owner,{out,work,back,start,finish,duration,elapsed:0,road});
     state.ap -= cost(kind);
-    state.job = {kind,index,phase:'out',progress:0,remaining:duration};
-    state.party = {kind,phase:'out',yaw:0};
-    place(state.party,out,0);
+    owner.job = {kind,index,phase:'out',progress:0,remaining:duration};
+    if(worker)worker.phase='out';
+    else state.party = {kind,phase:'out',yaw:0};
+    place(worker||state.party,out,0);
     return '';
   }
 
   function tick(dt) {
     if (!Number.isFinite(dt) || dt <= 0) return;
+    // 同一帧内若有新聚点、新田或新人物，从实际完工时刻开始按新产量入库。
+    while(dt>0){
+      let step=dt;
+      function until(seconds){
+        if(seconds>1e-9&&seconds<step)step=seconds;
+      }
+      if(state.production)until(state.production.remaining);
+      for(const t of state.outposts)if(t.production)until(t.production.remaining);
+      function working(owner){
+        const plan=plans.get(owner);
+        if(plan)until(plan.finish-plan.elapsed);
+      }
+      working(state);
+      for(const unit of state.units){
+        working(unit);
+        if(unit.tilling&&!unit.target)until((1-unit.tilling.progress)*3/(1+bonus(unit.origin)/100));
+      }
+      advanceTime(step);
+      dt-=step;
+    }
+  }
+  function advanceTime(dt){
+    warehouse.collect(dt);
     state.time += dt;
     const points = Math.min(5,state.ap+dt);
     state.ap = Math.abs(points-Math.round(points)) < 1e-10 ? Math.round(points) : points;
-    train(dt);
-    const {job,party} = state;
+    train(state,dt);
+    for(const t of state.outposts)train(t,dt);
+    for(const u of state.units){
+      workField(u,dt);
+      if(u.job)advance(u,u,dt);
+    }
+    if(state.job)advance(state,state.party,dt);
+    warehouse.update(state);
+  }
+  function advance(owner,party,dt){
+    const job=owner.job,plan=plans.get(owner);
     if (!job) return;
     // 以同一条时间轴取样，即使一帧越过多个阶段也会落实工作成果。
     const {start,finish,duration} = plan;
     const t = plan.elapsed += dt;
-    const done = t>=finish?1:Math.max(0,(t-start)/(finish-start));
+    const done = t>=finish-1e-9?1:Math.max(0,(t-start)/(finish-start));
     if (job.kind === 'found'){
       state.foundation=done;
-      if(done===1&&!state.founded)state.population={men:5,women:5};
+      if(done===1&&!state.founded){
+        state.population={men:5,women:5};
+        towns.addUnit(6,0,true);
+      }
       state.founded=done===1;
       state.building=!state.founded;
     }
+    if (job.kind === 'road') plan.road.progress=done;
     if (job.kind === 'survey') state.trail = done;
-    if (job.kind === 'farm') state.fields[job.index] = done;
+    if (job.kind === 'farm') town(owner.origin).fields[job.index] = done;
     if (job.kind === 'drain') state.drain = done;
     if (job.kind === 'move' && t >= finish) state.moved = job.index+1;
     if (t >= duration-1e-9) {
-      plan = state.job = state.party = null;
+      if(owner===state)state.party=null;
+      else{
+        place(party,job.kind==='road'?plan.work:plan.back,1);
+        party.moving=false;party.phase=null;
+      }
+      plans.delete(owner);owner.job=null;
       return;
     }
     job.progress = t/duration;
@@ -236,6 +270,10 @@ export function createHomeland({founder,plots,trail,ditch,homes,shelters,hub}) {
     const fraction = job.phase === 'out' ? t/start : job.phase === 'work' ? done : (t-finish)/(duration-finish);
     place(party,plan[job.phase],fraction);
   }
-  return {state,issue,tick,reason,cost,has,price,produce,productionReason,cancelProduction,
-    count,capacity,bonus,admit,householdReason,capacityHint};
+  function settle(unit){
+    const error=towns.settle(unit);
+    if(!error)warehouse.update(state);
+    return error;
+  }
+  return {state,issue,tick,reason,cost,available,cultivate,stopCultivation,...towns,settle};
 }

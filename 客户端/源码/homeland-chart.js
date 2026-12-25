@@ -6,6 +6,7 @@ const inks={grain:'#ffcf6c',wood:'#bde797',stone:'#eee8cc',iron:'#efae91',
 export function createChart(canvas,land,camp){
  const {minX,maxX,minZ,maxZ}=land.bounds;
  const ctx=canvas.getContext('2d'),ratio=canvas.width/(maxX-minX);
+ canvas.height=Math.round((maxZ-minZ)*ratio);
  const locations=[...land.features,...land.fords.map(p=>({...p,kind:'ford',name:'浅滩'}))];
  const local=new Set();
  const layer=()=>{
@@ -46,7 +47,17 @@ export function createChart(canvas,land,camp){
    ctx.beginPath();ctx.arc(col(p.x),row(p.z),r,0,Math.PI*2);
    ctx.fillStyle=color;ctx.fill();ctx.lineWidth=1.7;ctx.strokeStyle='#121d1c';ctx.stroke();
   };
+  for(const road of state.roads){
+   ctx.beginPath();
+   for(const p of road.path){
+    if(p.length>road.length*road.progress)break;
+    ctx.lineTo(col(p.x),row(p.z));
+   }
+   ctx.strokeStyle='#fbd58f';ctx.lineWidth=2;ctx.stroke();
+  }
+  const allied=new Set(state.outposts.map(t=>t.site));
   for(const p of places){
+   if(allied.has(p))continue;
    dot(p,p.kind==='tribe'||p.kind==='village'?4:2.65,inks[p.kind]);
    if(p.kind==='tribe'){
     ctx.beginPath();ctx.arc(col(p.x),row(p.z),p.r*ratio,0,Math.PI*2);
@@ -54,7 +65,8 @@ export function createChart(canvas,land,camp){
    }
   }
   dot(state.founded?land.hub:land.founder,5,'#ffdf8a');
-  for(const unit of state.units)dot(unit,4,'#f5fffb');
+  for(const site of allied)dot(site,5,'#ffdf8a');
+  for(const unit of state.units)dot(unit,3.3,'#f5fffb');
   ctx.strokeStyle='#fff1bf';ctx.lineWidth=1.65;
   ctx.strokeRect(col(view.x-view.w/2),row(view.z-view.h/2),view.w*ratio,view.h*ratio);
   // 地标锚点跟随地势起伏。部族边界沿地表投影，在村寨四周留出空隙。
@@ -63,6 +75,7 @@ export function createChart(canvas,land,camp){
   overlay.textAlign='center';overlay.textBaseline='middle';
   const width=overlay.canvas.clientWidth,height=overlay.canvas.clientHeight;
   for(const p of places){
+   if(allied.has(p)||Math.abs(view.x-p.x)>view.w/2+7||Math.abs(view.z-p.z)>view.h/2+10)continue;
    const tribe=p.kind==='tribe',village=tribe||p.kind==='village',color=inks[p.kind];
    const pt=camp.screen(p),x=pt.x,y=pt.y-pt.scale*(village?1.03:p.kind==='ford'?.25:.58)-12;
    if(tribe){

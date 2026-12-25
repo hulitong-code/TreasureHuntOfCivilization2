@@ -72,9 +72,8 @@ function stoneShape(){
  return rock;
 }
 
-function addStones(tile,stones,land,rock,mineral){
+function addStones(tile,stones,ground,random,rock,mineral){
  if(!stones.length)return;
- const {ground,random}=land;
  const boulders=new T.InstancedMesh(rock,mineral,stones.length);
  const stone=new T.Object3D(),color=new T.Color();
  stones.forEach(({x,z,r},i)=>{
@@ -98,15 +97,16 @@ export function buildCountryside(group,land,wet,flora){
  prop('willow',west(near)-.27,near,1.68+random()*.37);
  const opposite=.41+random()*2;
  prop('willow',east(opposite)+.32,opposite,1.70+random()*.44);
- const reserved=[...homes,...shelters,hub,...features];
- const clearing=(x,z)=>reserved.some(p=>(x-p.x)**2+(z-p.z)**2<
+ const focus=[...objects],reserved=[...homes,...shelters,hub,...features];
+ function build(x0,z0,key){
+  const occupied=new Set(),random=land.scatter(key);
+  const tile=new T.Group(),plants=[],grass=[],stones=[];
+  const nearby=reserved.filter(p=>Math.abs(p.x-x0-4)<6&&Math.abs(p.z-z0-4)<6);
+  const props=[];
+  tile.userData={x0,z0,objects:props};
+  const prop=(id,x,z,r,angle=random()*6,y=ground(x,z)-.036)=>props.push({id,x,z,y,r,angle,value:1});
+  const clearing=(x,z)=>nearby.some(p=>(x-p.x)**2+(z-p.z)**2<
    (p.kind==='tribe'||p.kind==='village'?1.65:p.kind?1.06:1.12)**2);
- // 分区实例化，远离镜头的树、草和碎石可整批剔除。
- const occupied=new Set();
- for(let z0=-28;z0<28;z0+=edge)for(let x0=-34;x0<30;x0+=edge){
-  const tile=new T.Group(),key=x0+'_'+z0,plants=[],grass=[],stones=[];
-  tile.userData={x0,z0,objects:[]};
-  patches.set(key,tile);group.add(tile);
   for(let i=0;i<370;i++){
    const z=z0+random()*edge,left=random()<.5;
    const x=(left?west(z):east(z))+(random()-.3)*(left?-1:1)*.49;
@@ -127,8 +127,8 @@ export function buildCountryside(group,land,wet,flora){
     if(random()<.034)prop(zone==='canyon'?'outcrop':'cliff',x,z,1.55+random()*1.6,random()*6,y-.33);
    }
    const chance=zone==='forest'?.58:zone==='hill'?.23:marsh?.065:zone==='plain'?.099:.04;
-   if(random()>chance||objects.some(o=>(x-o.x)**2+(z-o.z)**2<.67))continue;
-   const ix=Math.floor(x*1.9),iz=Math.floor(z*1.9);
+   if(random()>chance||focus.some(o=>(x-o.x)**2+(z-o.z)**2<.67)||props.some(o=>(x-o.x)**2+(z-o.z)**2<.67))continue;
+   const ix=Math.floor((x-x0)*1.9),iz=Math.floor((z-z0)*1.9);
    if(occupied.has(ix+iz*256))continue;
    occupied.add(ix+iz*256);
    let r=.76+random()*(zone==='forest'?1.47:1.13);
@@ -138,8 +138,43 @@ export function buildCountryside(group,land,wet,flora){
    else plants.push({x,z,r,pine});
   }
   relief(tile,land,plants,soil,wet);
-  addStones(tile,stones,land,rock,mineral);
+  addStones(tile,stones,ground,random,rock,mineral);
   flora.grow(tile,plants,grass,[],ground,land.seed+'#'+key);
+  return tile;
  }
- return patches;
+ // 只准备当前镜头和一圈缓冲区。按区块独立播种，返回原地点时树石不会挪动。
+ let stamp='';
+ const cache=new Map();
+ function update({x,z,w,h}){
+  const left=Math.floor((x-w/2-2)/edge),right=Math.floor((x+w/2+2)/edge);
+  const top=Math.floor((z-h/2-2)/edge),bottom=Math.floor((z+h/2+4)/edge);
+  const key=[left,right,top,bottom].join(',');
+  if(key===stamp)return;
+  stamp=key;
+  const next=new Set();
+  for(let row=top;row<=bottom;row++)for(let col=left;col<=right;col++){
+   const x0=col*edge,z0=row*edge,id=x0+'_'+z0;
+   next.add(id);
+   const tile=cache.get(id)??build(x0,z0,id);
+   cache.delete(id);
+   cache.set(id,tile);
+   if(!patches.has(id)){group.add(tile);patches.set(id,tile)}
+  }
+  for(const [id,tile] of patches)if(tile!==group&&!next.has(id)){
+   tile.removeFromParent();patches.delete(id);
+  }
+  // 单棵树与石头的几何体、材质跨区共用，只回收本块独有的缓冲区。
+  while(cache.size>Math.max(96,next.size)){
+   const [old,tile]=cache.entries().next().value;
+   cache.delete(old);
+   for(const mesh of tile.children){
+    if(mesh.isInstancedMesh)mesh.dispose();
+    else mesh.geometry.dispose();
+   }
+  }
+ }
+ return {patches,update,dispose(){
+  for(const tile of cache.values())if(!tile.parent)group.add(tile);
+  cache.clear();
+ }};
 }

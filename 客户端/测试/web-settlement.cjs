@@ -7,13 +7,14 @@ const assert=require('node:assert/strict');
 async function run(){
  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH,args:['--enable-unsafe-swiftshader']});
  try{
-  const page=await browser.newPage({viewport:{width:1360,height:800},hasTouch:true});
+  const page=await browser.newPage({viewport:{width:1360,height:800}});
   page.setDefaultTimeout(60000);
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   await page.addInitScript(()=>localStorage.setItem('wmqs2-graphics',JSON.stringify({quality:0,fps:30})));
   const url=new URL(process.argv[2]||'http://127.0.0.1:8080/');
   url.searchParams.set('view','play');
+  url.searchParams.set('seed','大河向东流');
   await page.goto(url.href,{waitUntil:'domcontentloaded'});
   const click=s=>page.locator(s).click();
   const wait=expected=>page.waitForFunction(expected=>{
@@ -36,12 +37,12 @@ async function run(){
   await wait({job:'found',founded:0});
   assert.ok(await page.isDisabled('[data-order=farm]'));
   await wait({founded:1,selected:'hub',job:''});
-  assert.equal(await page.locator('[data-recruit]:visible').count(),5);
+  assert.equal(await page.locator('[data-recruit]:visible').count(),7);
   await click('[data-recruit="0"]');
   await wait({production:0});
   assert.ok(await page.isDisabled('[data-recruit="1"]'));
   await click('#camp-cancel-training');
-  await wait({production:'',ap:5,units:0});
+  await wait({production:'',ap:5,units:1,population:10});
   await click('#camp-close');
   await click('#camp-hub');
   await click('[data-recruit="1"]');
@@ -52,7 +53,7 @@ async function run(){
   await page.waitForTimeout(900);
   assert.equal(await bar.getAttribute('style'),progress);
   await click('#pause [data-cmd=close]');
-  await wait({units:1,production:''});
+  await wait({units:2,production:'',population:9,men:4,women:5});
   const before=await clearArea();
   assert.ok(before>initial);
   await click('[data-map="1"]');
@@ -68,27 +69,33 @@ async function run(){
   await wait({mist:1});
   assert.equal(await clearArea(),after);
 
-  await page.setViewportSize({width:390,height:844});
-  await page.tap('#camp-hub');
-  await page.tap('[data-recruit="4"]');
-  await page.tap('#camp-yu');
-  await page.tap('[data-order=survey]');
+  await click('#camp-census');
+  await click('[data-recruit="4"]');
+  await click('[data-map="6"]');
+  await click('[data-order=survey]');
   await wait({job:'survey',production:4});
-  await wait({units:2,production:'',job:'',trail:1});
-  await page.tap('#camp-hub');
-  await page.tap('[data-recruit="4"]');
+  await wait({units:3,production:'',job:'',trail:1});
+  await click('#camp-census');
+  await click('[data-cycle="4"]');
   await wait({selected:4});
-  await page.touchscreen.tap(196,477);
+  await page.mouse.click(722,585,{button:'right'});
   await wait({marching:1});
-  await page.tap('#camp-stop');
+  await click('#camp-stop');
   await wait({marching:0});
-  await page.tap('#camp-mist');
-  await page.tap('#camp-reset');
-  await page.tap('#camp-reset');
+  await click('#camp-return');
+  await click('[data-recruit="1"]');
+  await wait({units:4,population:7,used:10,deployed:3});
+  assert.equal(await page.innerText('[data-cycle="1"]'),'×2');
+  await click('[data-cycle="1"]');await wait({selected:1});
+  await page.keyboard.press('2');await wait({selected:1001});
+  await page.keyboard.press('2');await wait({selected:1});
+  await click('#camp-mist');
+  await click('#camp-reset');
+  await click('#camp-reset');
   await wait({units:0,founded:0,job:'',production:'',mist:1,selected:'',trail:0});
   assert.ok(await page.isHidden('#camp-hub'));
   assert.deepEqual(errors,[]);
-  console.log('建聚点、生产取消与恢复、人物行军、揭雾记忆、触屏并行派遣和重开已通过。');
+  console.log('建聚点、生产取消与恢复、人物行军、揭雾记忆、并行派遣和重开已通过。');
  }finally{await browser.close()}
 }
 run().catch(e=>{console.error(e);process.exitCode=1});
