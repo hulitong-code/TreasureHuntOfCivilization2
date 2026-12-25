@@ -1,0 +1,7 @@
+渭河谷地表材质
+Poly Haven 提供下列 2K 漫反射和 OpenGL 法线图。已随离线客户端打包。
+Aerial Grass Rock   https://polyhaven.com/a/aerial_grass_rock
+Gravelly Sand       https://polyhaven.com/a/gravelly_sand
+Rocky Terrain 02    https://polyhaven.com/a/rocky_terrain_02
+CC0 1.0 Universal   https://polyhaven.com/license
+                    https://creativecommons.org/publicdomain/zero/1.0/
