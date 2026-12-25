@@ -1,0 +1,6 @@
+{
+  "name": "dayu-local-bake",
+  "private": true,
+  "scripts": {"build": "node 面部材质与切线处理.mjs"},
+  "dependencies": {"three":"0.175.0","sharp":"0.35.5"}
+}

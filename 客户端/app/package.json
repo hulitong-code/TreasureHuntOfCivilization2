@@ -1,0 +1,8 @@
+{
+  "name": "ligert-civilization-quest",
+  "productName": "文明求索2",
+  "version": "0.1.0",
+  "description": "利葛特的文明求索2 · 君主图鉴预览版",
+  "private": true,
+  "main": "main.cjs"
+}

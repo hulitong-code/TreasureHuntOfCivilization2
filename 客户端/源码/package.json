@@ -1,0 +1,7 @@
+{
+  "name": "wenming-gallery-renderer",
+  "private": true,
+  "scripts": {"build": "esbuild scene.js --bundle --minify --outfile=../app/scene.js"},
+  "dependencies": {"three": "0.175.0"},
+  "devDependencies": {"esbuild": "0.25.5"}
+}
