@@ -1,7 +1,7 @@
 // 左键和单指在松开后才确认点击。移过阈值后整次手势只移动镜头。
 export function bindPan(root,camp,playing,click){
  const pointers=new Map();
- const point=e=>({x:e.clientX,y:e.clientY});
+ const point=e=>({x:e.clientX,y:e.clientY,shift:e.shiftKey});
  const center=()=>{
   const [a,b]=pointers.values();
   return b?{x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.hypot(a.x-b.x,a.y-b.y)}:a;
@@ -19,7 +19,8 @@ export function bindPan(root,camp,playing,click){
   const el=onMap(e.target);
   if(!playing()||!el||pointers.size>=2)return;
   const touch=e.pointerType!=='mouse';
-  const action=touch?'tap':window.campBindings.match(e);
+  const action=touch?'tap':e.shiftKey&&root.dataset.paving==='1'?
+   window.campBindings.match({button:e.button}):window.campBindings.match(e);
   if(e.button!==0||e.ctrlKey){
    e.preventDefault();
    if(!pointers.size)click(action,el,point(e));
@@ -49,7 +50,7 @@ export function bindPan(root,camp,playing,click){
    camp.pan(e.clientX-p.x,e.clientY-p.y);return;
   }
   if(p.el.matches('[data-plot]'))p.el.click();
-  else click(p.action,p.el,point(e));
+  else click(p.action,p.el,{...point(e),shift:p.shift||e.shiftKey});
  });
  for(const type of ['pointercancel','lostpointercapture'])root.addEventListener(type,drop);
  window.addEventListener('blur',reset);

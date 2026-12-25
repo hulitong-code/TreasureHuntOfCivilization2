@@ -72,7 +72,11 @@ async function run(){
   await click('#camp-census');
   await click('[data-recruit="4"]');
   await click('[data-map="6"]');
-  await click('[data-order=survey]');
+  assert.deepEqual(await page.locator('#camp-orders [data-order]:visible').evaluateAll(list=>
+   list.map(el=>el.dataset.order)),['drain','build','house','road']);
+  await click('[data-locate=unit-1]');
+  assert.match(await page.innerText('#camp-task'),/勘察/);
+  await click('#camp-task');
   await wait({job:'survey',production:4});
   await wait({units:3,production:'',job:'',trail:1});
   await click('#camp-census');
@@ -89,13 +93,20 @@ async function run(){
   await click('[data-cycle="1"]');await wait({selected:1});
   await page.keyboard.press('2');await wait({selected:1001});
   await page.keyboard.press('2');await wait({selected:1});
+  await click('#camp-return');await click('[data-recruit="2"]');await wait({units:5,production:''});
+  await click('[data-locate=unit-2]');
+  assert.match(await page.innerText('#camp-task'),/转移住户/);
+  await click('#camp-task');await wait({job:'move'});
+  assert.ok(await page.isDisabled('#camp-special'));
+  await wait({job:'',moved:1});
+  assert.ok(await page.isEnabled('#camp-special'));
   await click('#camp-mist');
   await click('#camp-reset');
   await click('#camp-reset');
   await wait({units:0,founded:0,job:'',production:'',mist:1,selected:'',trail:0});
   assert.ok(await page.isHidden('#camp-hub'));
   assert.deepEqual(errors,[]);
-  console.log('建聚点、生产取消与恢复、人物行军、揭雾记忆、并行派遣和重开已通过。');
+  console.log('建聚点、生产取消与恢复、行军、揭雾、劳作队分工、勘河人勘察、迁居队转移住户和重开已通过。');
  }finally{await browser.close()}
 }
 run().catch(e=>{console.error(e);process.exitCode=1});

@@ -219,6 +219,8 @@ export function createForest(texture,breeze,seeded){
    if(!items.length)continue;
    const mesh=new T.InstancedMesh(shapes[k],material,items.length);
    mesh.name=k>=3?'松柏':'阔叶林';
+   // 保留每个实例原生的树根坐标。读取 GPU 矩阵会损失精度，和铺路时查询的树对不上。
+   if(!group.userData.trees)mesh.userData.treeRoots=items;
    for(let i=0;i<items.length;i++){
     const {x,y,z,r,pine}=items[i];
     const autumn=T.MathUtils.clamp(.44+.29*Math.sin(.84*x+.71*z)+.26*Math.cos(1.5*z-.39*x),0,1);

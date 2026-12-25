@@ -75,11 +75,18 @@ export function createRoads(region,{ground}){
  const surfaces=[];
  return (roads=[])=>{
   // 每条路只建一次网格。施工时只更新可见里程，重开时随地形一起回收。
+  // 提前收工时保留实际铺成的部分，释放已经截去的长路几何体。
+  while(surfaces.length>roads.length){
+   const old=surfaces.pop();old.removeFromParent();old.geometry.dispose();
+  }
   for(const [i,road] of roads.entries()){
    let mesh=surfaces[i];
+   if(mesh&&mesh.userData.road!==road){
+    mesh.removeFromParent();mesh.geometry.dispose();mesh=null;
+   }
    if(!mesh){
     mesh=new T.Mesh(buildRibbon(road,ground),material);
-    mesh.name='夯土路';mesh.receiveShadow=true;
+    mesh.userData.road=road;mesh.name='夯土路';mesh.receiveShadow=true;
     surfaces.push(mesh);region.add(mesh);
    }
    if(mesh.userData.progress===road.progress)continue;

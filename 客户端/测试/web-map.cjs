@@ -55,7 +55,7 @@ async function run(){
   await wait({founded:1,selected:'hub',population:10,capacity:12,job:''});
   assert.ok(await page.isHidden('#founder'));
   assert.ok(await page.isVisible('#camp-yu')&&await page.isDisabled('#camp-yu'));
-  assert.match(await page.innerText('#camp-size'),/120 × 80/);
+  assert.match(await page.innerText('#camp-size'),/180 × 120/);
   await wait({workers:1,units:1,men:5,women:5});
   assert.match(await page.innerText('#camp-gender'),/男 5\s+女 5/);
   await click('#camp-admit');
@@ -63,9 +63,10 @@ async function run(){
   assert.ok(await page.isDisabled('[data-recruit="1"]'));
   await wait({production:'',population:12});
   assert.ok(await page.isDisabled('#camp-admit'));
-  await click('[data-map="6"]');await click('[data-order=farm]');await click('[data-plot="0"]');
+  await click('[data-recruit="5"]');await wait({units:2,production:''});
+  await click('[data-map="5"]');await click('#camp-special');await click('[data-plot="0"]');
   await click('#camp-census');await click('[data-recruit="1"]');
-  await wait({job:'',units:2,capacity:16,fields:1,men:5,women:6,used:12,deployed:1});
+  await wait({job:'',units:3,capacity:16,fields:1,men:5,women:5,used:12,deployed:2});
   await click('[data-map="1"]');
   await drag(723,403,133,48);await shifted(start.camera);
   await wait({selected:1,marching:0});
@@ -75,7 +76,7 @@ async function run(){
   const scout=await page.locator('[data-map="1"]').boundingBox();
   assert.ok(Math.abs(scout.x+scout.width/2-291)<2);
   await click('#camp-return');await click('#camp-admit');
-  await wait({population:13,used:14});await click('#camp-admit');await wait({population:15,used:16});
+  await wait({population:12,used:14});await click('#camp-admit');await wait({population:14,used:16});
   assert.ok(await page.isDisabled('#camp-admit'));
   assert.match(await page.innerText('#camp-efficiency'),/105%/);
   await click('#camp-reset');await click('#camp-reset');
@@ -89,7 +90,7 @@ async function run(){
   await click('#camp-mist');await wait({mist:0});
   assert.equal(await chart(),all);
   assert.deepEqual(errors,[]);
-  console.log('通过随机开局、种子复原、拖动与滚轮缩放、劳作队派工、人口扩张和勘河人越野。');
+  console.log('通过随机开局、种子复原、拖动与滚轮缩放、农耕者开田、人口扩张和勘河人越野。');
  }finally{await browser.close()}
 }
 run().catch(e=>{console.error(e);process.exitCode=1});

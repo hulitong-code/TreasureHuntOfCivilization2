@@ -14,7 +14,7 @@ function workers(){
  team.userData.walk=(time,moving,span,ground,selected,job)=>{
   walk(time,moving,span,ground,selected);
   const task=job?.phase==='work'?job.kind:null;
-  const dig=task==='road'||task==='drain'||task==='farm';
+  const dig=task==='build'||task==='house'||task==='road'||task==='drain';
   // 原步态每帧重置胸骨，叠加错开节奏的挥槌、探路和负重动作。
   team.scale.setScalar(detail?.visible?1.03:1.42);
   if(!task)return;
@@ -29,8 +29,7 @@ function workers(){
     const beat=5.6*time+i*2.1;
     chest.rotation.x+=.35-.46*Math.cos(beat);
     chest.rotation.y+=.15*Math.sin(beat);
-   }else if(task==='survey')chest.rotation.y+=.38*Math.sin(2*time+i*1.2);
-   else if(task==='move')chest.rotation.x+=.16+.045*Math.sin(time*8+i);
+   }
   }
  };
  return team;

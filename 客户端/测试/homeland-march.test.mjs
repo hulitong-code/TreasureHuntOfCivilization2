@@ -233,6 +233,72 @@ test('大图边界保留精确坐标，绕行后可抵达边线，越界指令�
  assert.deepEqual(point(u.x,u.z),point(maxX,maxZ));
 });
 
+test('贴近高程插值线的起点和终点也要检查途中尖峰',()=>{
+ // 种子 195 的回归。直线在 x=22 刚好切过极短的禁行区，固定步长会跨过它。
+ const passable=(x,z)=>Math.abs(x-22)>.003||Math.abs(z-4.27)>.012;
+ const {query}=createLocalMarch({...flatLand,passable},()=>.2);
+ const state={moved:0,trail:0,founded:true};
+ const a=point(21.981452722585487,4.25),b=point(a.x+17,a.z+18);
+ for(const [start,end] of [[a,b],[b,a]]){
+  const {error,path}=query(start,end.x,end.z,state);
+  assert.equal(error,'');
+  assert.ok(path.length>1);
+  assert.deepEqual(path.at(-1),end);
+  let prev=start;
+  for(const p of path){
+   if((prev.x-22)*(p.x-22)<0)
+    assert.ok(passable(22,prev.z+(22-prev.x)*(p.z-prev.z)/(p.x-prev.x)));
+   prev=p;
+  }
+ }
+});
+
+test('多座居民屋从开工即占地，劳作队与勘河人都要绕行且能走到门口',()=>{
+ const houses=[{site:point(2,5),origin:0,progress:1},{site:point(6,5),origin:1,progress:0}];
+ const state={moved:0,trail:0,founded:true,houses};
+ const {send,tick}=createLocalMarch(flatLand,()=>.2);
+ for(const id of [6,1]){
+  const u={id,x:-1,z:5};
+  assert.equal(send(u,10,5,state),'');
+  const saved=structuredClone(u);
+  for(const {site} of houses){
+   assert.match(send(u,site.x,site.z,state),/居民屋/);
+   assert.deepEqual(u,saved);
+  }
+  for(const end of [point(10,5),point(2,5.95),point(6,5.95)]){
+   assert.equal(send(u,end.x,end.z,state),'');
+   for(let i=0;i<3000&&u.target;i++){
+    tick(u,.01);
+    for(const {site} of houses)assert.ok(Math.hypot(u.x-site.x,u.z-site.z)>=.75-1e-8);
+   }
+   assert.deepEqual(point(u.x,u.z),end);
+  }
+ }
+});
+
+test('行军中新增居民屋会绕行，目标被占用则原地停止，已在屋内可以退出',()=>{
+ const state={moved:0,trail:0,founded:true,houses:[]};
+ const {send,tick}=createLocalMarch(flatLand,()=>.2);
+ const u={id:6,x:0,z:5};
+ assert.equal(send(u,8,5,state),'');
+ tick(u,.1);
+ state.houses.push({site:point(4,5),origin:1,progress:0});
+ tick(u,.1);
+ assert.ok(u.path.length>1);
+ const before=point(u.x,u.z);
+ state.houses.push({site:point(8,5),origin:1,progress:0});
+ tick(u,20);
+ assert.equal(u.target,null);
+ assert.deepEqual(point(u.x,u.z),before);
+ Object.assign(u,point(4.5,5));
+ assert.equal(send(u,1,5,state),'');
+ for(let i=0;i<1000&&u.target;i++){
+  tick(u,.01);
+  assert.ok(Math.hypot(u.x-4,u.z-5)>=.5-1e-8);
+ }
+ assert.deepEqual(point(u.x,u.z),point(1,5));
+});
+
 test('只有完工后才能享受道路加成，行军中竣工即时生效',()=>{
  const {send,tick}=createLocalMarch(flatLand,()=>.2);
  const line=road([-4,5],[15,5]);

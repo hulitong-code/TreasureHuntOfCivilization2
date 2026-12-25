@@ -1,3 +1,4 @@
+import {animateFelling} from './homeland-felling.js';
 import * as T from 'three';
 import {createBotany} from './botany.js';
 import {createScenery} from './scenery.js';
@@ -87,6 +88,7 @@ function buildRegion(scene,land,wet,nature){
    }
    if(hall.sync(region.userData.objects,state.founded))nature.invalidate();
    country.update(view);roads(state.roads);
+   animateFelling(patches,state.felled,state.time,nature);
    const {x,z,w,h}=view;
    for(const town of state.outposts){
     if(Math.abs(town.site.x-x)>w/2+4||Math.abs(town.site.z-z)>h/2+6)continue;
@@ -99,7 +101,7 @@ function buildRegion(scene,land,wet,nature){
     outpost.fields.update(town.fields,0,state.time);
    }
    nature.update(patches,x,z,w,h,state.time,config.aniso);
-   hall.update(state);sites(state.time);village(state);
+   hall.update(state);sites(state.time,state.facilities,state.houses);village(state);
    annexes.children.forEach((mesh,i)=>mesh.visible=!lots[i].modelReady);
    road(state.trail);farm.update(state.fields,state.drain,state.time);
    flora.update(state.time);

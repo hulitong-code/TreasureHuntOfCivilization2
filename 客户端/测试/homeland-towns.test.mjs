@@ -79,7 +79,9 @@ test('满员仍能转任，派出人物继续占本地名额，无法靠连续�
  assert.match(g.produce(6,1),/上限/);assert.match(g.produce(5,1),/上限/);
  assert.equal(g.state.ap,5);
  assert.deepEqual([g.count(),g.deployed(),g.used()],[9,1,10]);
- assert.equal(g.issue('farm',0,march,crews(g,1)[0]),'');
+ const farmer=unit(g,5,1);
+ assert.equal(g.cultivate(farmer,0,march),'');
+ march.tick(farmer,60);
  g.tick(60);
  assert.equal(g.capacity(1),16);
  assert.equal(g.admit(1),'');g.tick(household.seconds);
@@ -248,28 +250,69 @@ test('同一聚点的两名农耕者可分别开田，停下一人不影响另�
  assert.deepEqual([g.count(),g.deployed(),g.used(),g.capacity()],[8,2,10,16]);
 });
 
-test('多支劳作队可同时开田，田块按所属聚点分别占用，收工后回到各自的出发位置',()=>{
+test('勘河人先勘察，迁居队再转移住户，劳作队误接单不扣点也不打断行军',()=>{
+ const {g,march}=home(),{state}=g;
+ const scout=train(g,1),settler=train(g,2),worker=unit(g,6);
+ const starts=[scout,settler].map(u=>[u.x,u.z]);
+ const plot=land.plots[0];
+ assert.equal(march.send(worker,plot.x,plot.z,state),'');
+ const before=structuredClone(worker);
+ assert.match(g.issue('survey',undefined,march,worker),/勘河人/);
+ assert.match(g.issue('survey',undefined,march,settler),/勘河人/);
+ assert.match(g.issue('farm',0,march,worker),/农耕者/);
+ assert.match(g.cultivate(worker,0,march),/农耕者/);
+ assert.match(g.issue('move',undefined,march,settler),/勘察/);
+ assert.equal(g.reason('drain',undefined,worker),'');
+ assert.deepEqual(worker,before);
+ assert.equal(state.ap,5);
+ assert.ok(g.available(0));
+ assert.equal(g.issue('survey',undefined,march,scout),'');
+ assert.equal(scout.job.kind,'survey');
+ assert.equal(state.job,null);
+ g.tick(60);
+ assert.equal(state.trail,1);
+ assert.equal(state.moved,0);
+ assert.match(g.issue('move',undefined,march,worker),/迁居队/);
+ assert.match(g.issue('move',undefined,march,scout),/迁居队/);
+ assert.deepEqual(worker,before);
+ assert.equal(state.ap,5);
+ assert.equal(g.issue('move',undefined,march,settler),'');
+ assert.equal(settler.job.kind,'move');
+ g.tick(60);
+ assert.equal(state.moved,1);
+ assert.equal(g.capacity(),14);
+ for(const [i,u] of [scout,settler].entries()){
+  assert.equal(u.job,null);
+  assert.ok(Math.hypot(u.x-starts[i][0],u.z-starts[i][1])<1e-8);
+ }
+ march.tick(worker,60);
+ assert.deepEqual([worker.x,worker.z],[plot.x,plot.z]);
+});
+
+test('多名农耕者可同时开田，田块按所属聚点分别占用，收工后留在各自田里',()=>{
  const {g,march}=twoTowns();
- train(g,6,1);
- const [a,b]=crews(g,1),local=unit(g,6);
- const starts=[a,b,local].map(u=>[u.x,u.z]);
- assert.equal(g.issue('farm',0,march,a),'');
+ const a=train(g,5,1),b=train(g,5,1),local=train(g,5);
+ assert.equal(g.cultivate(a,0,march),'');
  g.tick(1);
- assert.ok(g.issue('farm',0,march,b));
- assert.equal(g.state.ap,3);
- assert.equal(g.issue('farm',1,march,b),'');
- g.tick(3);
- assert.equal(g.issue('farm',0,march,local),'');
- for(const u of [a,b,local])assert.equal(u.job.kind,'farm');
+ assert.ok(g.cultivate(b,0,march));
+ assert.equal(g.state.ap,4);
+ assert.equal(g.cultivate(b,1,march),'');
+ assert.equal(g.cultivate(local,0,march),'');
+ assert.equal(g.state.ap,0);
+ for(const u of [a,b,local]){
+  assert.equal(u.tilling.progress,0);
+  march.tick(u,60);
+ }
  assert.equal(g.state.job,null);
  g.tick(90);
  assert.deepEqual(g.state.fields,[1,0,0]);
  assert.deepEqual(g.town(1).fields,[1,1,0]);
  assert.deepEqual([g.capacity(),g.capacity(1)],[16,20]);
- assert.deepEqual([g.count(),g.count(1)],[9,9]);
- for(const [i,u] of [a,b,local].entries()){
-  assert.equal(u.job,null);
-  assert.ok(Math.hypot(u.x-starts[i][0],u.z-starts[i][1])<1e-8);
+ assert.deepEqual([g.count(),g.count(1)],[8,8]);
+ for(const [u,i] of [[a,0],[b,1],[local,0]]){
+  const plot=g.town(u.origin).plots[i];
+  assert.equal(u.tilling,null);
+  assert.deepEqual([u.x,u.z],[plot.x,plot.z]);
  }
 });
 
@@ -279,6 +322,7 @@ test('农耕者只占用本地田块，抵达后开工，停工释放田块，�
  assert.equal(g.produce(5,1),'');
  g.tick(10);
  const local=unit(g,5),farmer=unit(g,5,1),workers=unit(g,6);
+ const other=train(g,5);
  assert.ok(g.cultivate(unit(g,2),0,march));
  assert.equal(g.cultivate(local,0,march),'');
  assert.ok(g.issue('farm',0,march,workers));
@@ -307,8 +351,10 @@ test('农耕者只占用本地田块，抵达后开工，停工释放田块，�
  assert.equal(g.capacity(1),16);
  assert.equal(g.capacity(),12);
  assert.ok(g.cultivate(farmer,0,march));
- assert.equal(g.issue('farm',0,march,workers),'');
- assert.ok(g.cultivate(local,0,march));
- assert.equal(g.cultivate(local,1,march),'');
- assert.equal(state.ap,0);
+ assert.ok(g.issue('farm',0,march,workers));
+ assert.ok(g.available(0));
+ assert.equal(g.cultivate(local,0,march),'');
+ assert.ok(g.cultivate(other,0,march));
+ assert.equal(g.cultivate(other,1,march),'');
+ assert.equal(state.ap,1);
 });

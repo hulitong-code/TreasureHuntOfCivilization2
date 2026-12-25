@@ -1,18 +1,13 @@
 // 顶栏的物资从左到右与仓储记录对应。图标采用本作的铜金、青石和谷穗色。
 const materials=[
- ['wood','木材','聚点和劳作队增加木材产出',`<g transform="rotate(-27 16 16)">
+ ['wood','木材','聚点、劳作队和伐木场增加木材产出',`<g transform="rotate(-27 16 16)">
    <path fill="#b37c47" d="M5 10h21v10H5z"/><path fill="#f4c17b" d="M5 10h21v3H5z"/>
    <ellipse cx="26" cy="15" rx="4" ry="5" fill="#e0a65c"/><ellipse cx="26" cy="15" rx="2" ry="3" fill="#815431"/>
    <path d="M3 17h19v10H3z" fill="#a46a35"/><path fill="#e7ab62" d="M3 17h19v3H3z"/>
    <path d="M4 23h8m1 0h5M5 15h11" stroke="#6a4029"/><path stroke="#f9da9e" stroke-width="2" d="M8 10v7l-1 1v9"/>
    <ellipse cx="22" cy="22" rx="4" ry="5" fill="#ffda94"/><ellipse cx="22" cy="22" rx="2" ry="3" fill="#995c35"/>
   </g>`],
- ['iron','铁矿','聚点和治水工匠增加铁矿产出',`<path fill="#6c858f" d="M2 21 7 10l9-6 7 4 7 15-14 5-11-2z"/>
-   <path fill="#c3dae1" d="M7 10 16 4l7 4-6 5zM15 18l9-4 5 5-8 3z"/>
-   <path fill="#849faa" d="M7 10l10 3-3 8L2 21zM15 18l6 4-5 6z"/>
-   <path fill="#42535f" d="m17 13 6-5 1 6-9 4zm4 9 8-3 1 4-14 5z"/>
-   <path fill="#eead69" d="m12 12 1 5-5 3 3-4zM22 20l-3-4 1 3-3 1z"/>`],
- ['stone','石料','聚点和治水工匠增加石料产出',`<path fill="#8d7e66" d="M3 17 8 8l11-3 5 5 6 12-4 4-16 1-8-4z"/>
+ ['stone','石料','聚点、治水工匠和采石厂增加石料产出',`<path fill="#8d7e66" d="M3 17 8 8l11-3 5 5 6 12-4 4-16 1-8-4z"/>
    <path fill="#f1dfbd" d="m3 17 5-9 11-3 5 5-10 5zM14 23l5-6 7-2 4 7-9 1z"/>
    <path fill="#b4a68e" d="m3 17 11-2-4 12-8-4zm11 6h7l-3 4h-8z"/>
    <path fill="#6f6655" d="m14 15 10-5 2 5-7 2-9 10z"/>`],

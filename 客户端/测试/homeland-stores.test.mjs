@@ -16,12 +16,12 @@ test('聚点建成后才生产，名声计算入籍人数，转任不重复计�
  const g=createHomeland(land),s=g.state;
  const {stock,rates,ledger}=s.stores;
  g.tick(120);
- assert.deepEqual(stock,{wood:60,iron:0,stone:40,grain:80});
+ assert.deepEqual(stock,{wood:60,stone:40,grain:80});
  assert.equal(ledger.influence,0);
  g.issue('found');g.tick(s.job.remaining);
  assert.deepEqual(ledger,{shell:10,craft:0,rites:1,influence:15});
  assert.equal(s.stores.limit,600);
- assert.deepEqual(rates,{wood:9,iron:3,stone:6,grain:12});
+ assert.deepEqual(rates,{wood:9,stone:6,grain:12});
  const before={...stock};
  g.tick(60);
  for(const key in rates)assert.equal(stock[key]-before[key],rates[key]);
@@ -31,15 +31,21 @@ test('聚点建成后才生产，名声计算入籍人数，转任不重复计�
  assert.equal(g.admit(),'');g.tick(5);
  assert.equal(ledger.influence,17);
  g.tick(50000);
- assert.deepEqual(Object.values(stock),[600,600,600,600]);
+ assert.deepEqual(Object.values(stock),[600,600,600]);
 });
 
 test('开田、疏沟提高产量，分段和长帧计入相同份额',()=>{
  const a=established(),b=established();
  for(const g of [a,b]){
   const crew=g.state.units[0],march=createLocalMarch(land,land.ground);
+  assert.equal(g.produce(5),'');
+  g.tick(5);
+  const farmer=g.state.units.at(-1);
   for(const [order,expected] of [['farm',24],['drain',30]]){
-   assert.equal(g.issue(order,0,march,crew),'');
+   if(order==='farm'){
+    assert.equal(g.cultivate(farmer,0,march),'');
+    march.tick(farmer,30);
+   }else assert.equal(g.issue(order,0,march,crew),'');
    if(g===a)g.tick(60);
    else for(let i=0;i<1200;i++)g.tick(.05);
    assert.equal(g.state.stores.rates.grain,expected);
@@ -59,7 +65,7 @@ test('新聚点扩仓和增加产量，主聚点库存得以保留',()=>{
  assert.equal(stores.limit,900);
  assert.equal(stores.ledger.influence,30);
  assert.deepEqual(stores.stock,before);
- assert.deepEqual(stores.rates,{wood:18,iron:6,stone:12,grain:24});
+ assert.deepEqual(stores.rates,{wood:18,stone:12,grain:24});
 });
 
 test('海贝初始 10 枚，建聚点和经过时间不增加海贝，仓容不限制持有量',()=>{

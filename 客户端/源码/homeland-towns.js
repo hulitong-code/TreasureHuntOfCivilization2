@@ -1,20 +1,21 @@
 // 角色编号与行军、肖像、模型一一对应。每个聚点独立计算人口、生产槽与已到任人物。
 export const residents = [
  {file:'guard',name:'河卫',sex:'men',cost:3,seconds:6,benefit:'迁居少耗 1 点'},
- {file:'scout',name:'勘河人',sex:'men',cost:2,seconds:4,benefit:'可越野 · 勘察快一倍'},
- {file:'settler',name:'迁居队',sex:'women',cost:3,seconds:6,benefit:'设立聚点 · 迁居加快'},
+ {file:'scout',name:'勘河人',sex:'men',cost:2,seconds:4,benefit:'翻坡越野 · 勘察高地'},
+ {file:'settler',name:'迁居队',sex:'women',cost:3,seconds:6,benefit:'设立聚点 · 转移住户'},
  {file:'trader',name:'渡口行商',sex:'men',cost:3,seconds:6,benefit:'生产少耗 1 点'},
  {file:'artisan',name:'治水工匠',sex:'men',cost:3,seconds:5,benefit:'开田疏沟快一倍'},
  {file:'farmer',name:'农耕者',sex:'women',cost:2,seconds:4,benefit:'独立开田 · 不占队伍'},
- {file:'workers',name:'劳作队',sex:'men',cost:3,seconds:5,benefit:'铺路 · 开田 · 疏沟'}
+ {file:'workers',name:'劳作队',sex:'men',cost:3,seconds:5,benefit:'铺路 · 建场 · 建屋'}
 ];
+export const housing={wood:20,stone:10,seconds:6,capacity:5};
 export const household={id:'household',name:'招纳住户',cost:2,seconds:5};
 export const sexName=sex=>sex==='women'?'女':'男';
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 export const unitKey=(id,origin)=>origin*residents.length+id;
 
 // 依地形在村外围选出三块分离的平地。优先靠近入口，其次沿院墙两侧寻找。
-function villagePlots(land,site){
+function villagePlots(land,site,houses){
  const plots=[];
  for(const r of [3,3.8,4.6,5.4,6.2,7.2]){
   for(let j=0;j<24;j++){
@@ -22,6 +23,7 @@ function villagePlots(land,site){
    const y=land.ground(x,z),p={x,z,w:1.52,d:1.08,angle:0};
    if(plots.some(q=>distance(q,p)<2)||land.features.some(q=>distance(q,p)<2.1))continue;
    if(distance(p,land.hub)<6.5)continue;
+   if(houses.some(h=>distance(h.site,p)<2))continue;
    let flat=true;
    for(const u of [-.8,0,.8])for(const v of [-.58,0,.58]){
     if(!land.passable(x+u,z+v,false)||Math.abs(land.ground(x+u,z+v)-y)>.32)flat=false;
@@ -48,18 +50,18 @@ export function createTowns(state,land){
  const capacity=(origin=0)=>{
   if(!state.founded)return 0;
   const n=town(origin).fields.filter(f=>f===1).length;
-  return 12+n*(!origin&&state.drain===1?6:4)+(origin?0:state.moved*2);
+  const rooms=state.houses.filter(h=>h.origin===origin&&h.progress===1).length*housing.capacity;
+  return 12+rooms+n*(!origin&&state.drain===1?6:4)+(origin?0:state.moved*2);
  };
  const bonus=(origin=0)=>Math.floor(Math.max(0,used(origin)-10)/4)*5;
  function capacityHint(origin=0){
   if(used(origin)<capacity(origin))return '生产时居民转为在外单位，仍占人口名额';
   if(town(origin).fields.some(n=>n<1)){
-   if(origin)return '派本地农耕者开田，每块田多养活 4 人';
-   return '选劳作队开田，每块田多养活 '+(state.drain===1?6:4)+' 人';
+   return '建居民屋 +'+housing.capacity+' 人，农耕者开田 +'+(!origin&&state.drain===1?6:4)+' 人';
   }
   if(!origin&&state.drain<1)return '疏沟后每块田多养活 2 人';
   if(!origin&&state.moved<land.homes.length)return '迁一户上高地可多住 2 人';
-  return '本聚点人口已满';
+  return '本聚点人口已满，建居民屋可多住 '+housing.capacity+' 人';
  }
  function householdReason(origin=0){
   if(!state.founded||!town(origin))return '请先建立聚点';
@@ -117,6 +119,7 @@ export function createTowns(state,land){
    if(land.passable&&!land.passable(p.x,p.z,false))return false;
    if(!t.index&&Math.abs(p.x-x)<1.1&&Math.abs(p.z-z)<1.1)return false;
    if(homes.some(h=>distance(h,p)<.79))return false;
+   if(state.houses.some(h=>distance(h.site,p)<.91))return false;
    return t.plots.every(f=>Math.abs(p.x-f.x)>f.w/2+.2||Math.abs(p.z-f.z)>f.d/2+.2);
   }
   // 先在门前列队，再沿院外依次寻找空地。按镜头俯角留出点选空间。
@@ -166,10 +169,11 @@ export function createTowns(state,land){
  }
  function settle(unit){
   if(!state.units.includes(unit)||unit.id!==2)return '请派迁居队前往村落';
+  if(unit.job)return '迁居队正在转移住户';
   const site=nearestVillage(unit);
   if(!site||distance(unit,site)>2.25||unit.target)return '请先抵达村落';
   if(state.ap<3)return '设立聚点需要 3 点行动点';
-  const plots=villagePlots(land,site);
+  const plots=villagePlots(land,site,state.houses);
   state.ap-=3;
   state.outposts.push({index:state.outposts.length+1,name:site.name,site,plots,fields:plots.map(()=>0),
    population:{men:5,women:5},production:null});

@@ -39,7 +39,7 @@ async function run(){
   assert.match(await shell.innerText(),/🐚 海贝\s*10 枚/);
   const fame=page.locator('#camp-treasury [data-value=influence]');
   assert.match(await fame.innerText(),/名声\s*0/);
-  assert.deepEqual(await resources.evaluateAll(nodes=>nodes.map(n=>n.dataset.resource)),['wood','iron','stone','grain']);
+  assert.deepEqual(await resources.evaluateAll(nodes=>nodes.map(n=>n.dataset.resource)),['wood','stone','grain']);
   const boxes=await resources.evaluateAll(nodes=>nodes.map(n=>n.getBoundingClientRect().toJSON()));
   assert.ok(boxes.every((b,i)=>b.top<50&&b.top===boxes[0].top&&(!i||b.left>=boxes[i-1].right)));
   await click('#founder');

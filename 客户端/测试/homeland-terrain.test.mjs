@@ -10,11 +10,11 @@ const lands=seeds.map(generateHomeland);
 
 test('正式游戏与河谷行军共用默认尺寸和完整坐标跨度，仅改变地图中心',()=>{
  const valley=generateValley('渭水');
- assert.deepEqual(valleySize,{width:120,height:80});
+ assert.deepEqual(valleySize,{width:180,height:120});
  assert.equal(valley.width,valleySize.width);
  assert.equal(valley.height,valleySize.height);
  const span=valleySpan(valley);
- assert.deepEqual(span,{xMax:119*Math.sqrt(3),zMax:79*1.5});
+ assert.deepEqual(span,{xMax:179*Math.sqrt(3),zMax:119*1.5});
  for(const land of lands){
   const {minX,maxX,minZ,maxZ}=land.bounds;
   assert.equal(maxX-minX,span.xMax);
@@ -90,8 +90,8 @@ test('聚点和三户都在岸上，田块四角可达，沟渠入河，高地�
 test('大地图覆盖远处山脉、森林、湖盆和峡谷，河道南北都有可横穿的浅滩',()=>{
  for(const land of lands){
   const {west,east,fords,passable,biome,bounds}=land;
-  assert.equal(fords.length,10);
-  assert.ok(fords.some(p=>p.z< -50)&&fords.some(p=>p.z>50));
+  assert.equal(fords.length,14);
+  assert.ok(fords.some(p=>p.z< -78)&&fords.some(p=>p.z>78));
   for(const {x,z} of fords){
    assert.equal(biome(x,z),'ford');
    for(let u=west(z)-.3;u<=east(z)+.3;u+=.04)assert.ok(passable(u,z,false),land.seed);
@@ -101,7 +101,7 @@ test('大地图覆盖远处山脉、森林、湖盆和峡谷，河道南北都�
   assert.ok(!passable(0,bounds.maxZ+.1,true));
   for(const side of [-1,1]){
    const zones=new Set();
-   for(let z=bounds.minZ;z<=bounds.maxZ;z++)for(let d=76;d<=bounds.maxX;d++){
+   for(let z=bounds.minZ;z<=bounds.maxZ;z++)for(let d=121;d<=bounds.maxX;d++){
     const x=d*side,zone=biome(x,z);
     zones.add(zone);
     if(zone==='mountain'||zone==='water')assert.ok(!passable(x,z,true));
@@ -111,20 +111,22 @@ test('大地图覆盖远处山脉、森林、湖盆和峡谷，河道南北都�
  }
 });
 
-test('中立村庄、部族和四种资源覆盖各方，第一座村庄在西岸且有八处可站立位置',()=>{
+test('夏朝仅生成粮食、木材、石料三种资源，村落与部族覆盖各方，西岸近村有八处可站立位置',()=>{
  for(const land of lands){
   const {features,passable}=land;
   const distance=p=>Math.hypot(p.x,p.z);
-  assert.ok(features.length>=100&&features.length<=140);
+  assert.ok(features.length>=195&&features.length<=267);
   assert.ok(features.every(p=>passable(p.x,p.z,false)));
-  for(const kind of ['wood','grain','iron','stone','village','tribe']){
+  const kinds=['wood','grain','stone','village','tribe'];
+  assert.deepEqual(new Set(features.map(p=>p.kind)),new Set(kinds));
+  for(const kind of kinds){
    const points=features.filter(f=>f.kind===kind);
    for(const sx of [-1,1])for(const sz of [-1,1]){
-    assert.ok(points.some(p=>sx*p.x>25&&sz*p.z>0),land.seed+' '+kind);
+    assert.ok(points.some(p=>sx*p.x>103&&sz*p.z>25),land.seed+' '+kind);
    }
-   if(kind==='wood'||kind==='grain')assert.ok(distance(points[0])<9);
+   if(kind==='grain')assert.ok(distance(points[0])<=12);
    if(kind==='tribe'||kind==='village'){
-    assert.equal(points.length,12);
+    assert.equal(points.length,24);
     assert.equal(new Set(points.map(p=>p.name)).size,points.length);
    }
    if(kind==='tribe')assert.ok(points.every(p=>p.r>=3.5));
@@ -135,6 +137,31 @@ test('中立村庄、部族和四种资源覆盖各方，第一座村庄在西�
     for(const p of points)for(let j=0;j<8;j++){
      const a=j*Math.PI/4;
      assert.ok(passable(p.x+1.35*Math.cos(a),p.z+1.35*Math.sin(a),false));
+    }
+   }
+  }
+ }
+});
+
+test('勘察前可在出生地西岸就近建木场和石场，资源场外围预留平地',()=>{
+ for(const land of lands){
+  const {features,hub,ground,passable,west}=land;
+  const {send,tick}=createLocalMarch(land,ground);
+  for(const kind of ['wood','stone']){
+   const sites=features.filter(p=>p.kind===kind);
+   const nearest=sites[0],distance=Math.hypot(nearest.x,nearest.z);
+   assert.ok(distance>=6&&distance<=12,land.seed);
+   assert.ok(nearest.x<west(nearest.z)-1.4);
+   const crew={x:hub.x+1.02,z:.13,id:6};
+   assert.equal(send(crew,nearest.x,nearest.z+.85,{trail:0,moved:0,founded:true}),'');
+   tick(crew,90);
+   assert.equal(crew.target,null);
+   for(const site of sites){
+    assert.ok(passable(site.x,site.z+.85,false));
+    for(let j=0;j<16;j++){
+     const a=j*Math.PI/8,x=site.x+1.45*Math.cos(a),z=site.z+1.45*Math.sin(a);
+     assert.ok(passable(x,z,false),land.seed);
+     assert.ok(Math.abs(ground(x,z)-ground(site.x,site.z))<.001);
     }
    }
   }

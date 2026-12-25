@@ -1,0 +1,80 @@
+// 只通过桌面网页版的可见控件操作。可选的截图目录用于对比施工前后。
+const {createRequire}=require('node:module');
+const {resolve}=require('node:path');
+const {chromium}=createRequire(resolve(__dirname,'../源码/package.json'))('playwright');
+const assert=require('node:assert/strict');
+
+async function run(){
+ const browser=await chromium.launch({executablePath:process.env.CHROME_PATH,args:['--enable-unsafe-swiftshader']});
+ const page=await browser.newPage({viewport:{width:1440,height:880}});
+ const errors=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ page.setDefaultTimeout(45000);
+ const data=()=>page.locator('#homeland').evaluate(el=>({...el.dataset}));
+ try{
+  await page.addInitScript(q=>localStorage.setItem('wmqs2-graphics',JSON.stringify({quality:q,fps:30})),
+   process.env.CAMP_SHOTS?2:0);
+  const url=new URL(process.argv[2]||'http://127.0.0.1:8080/');
+  url.searchParams.set('view','play');url.searchParams.set('seed','渭水');
+  await page.goto(url.href,{waitUntil:'domcontentloaded'});
+  const shot=async name=>{
+   if(process.env.CAMP_SHOTS)await page.screenshot({path:resolve(process.env.CAMP_SHOTS,name+'.png')});
+  };
+  const click=selector=>page.locator(selector).click();
+  const wait=values=>page.waitForFunction(values=>Object.entries(values).every(([key,x])=>
+   document.querySelector('#homeland')?.dataset[key]===String(x)),values);
+  await wait({founded:0,mist:1});
+  assert.match(await page.innerText('#camp-size'),/180 × 120/);
+  assert.deepEqual(await page.locator('[data-resource]').evaluateAll(a=>a.map(el=>el.dataset.resource)),['wood','stone','grain']);
+  await click('#founder');await click('[data-order=found]');
+  await wait({founded:1,job:'',workers:1});
+  await click('[data-map="6"]');await shot('orders');
+  await click('[data-order=road]');
+  await page.mouse.move(686,559);await page.waitForSelector('#camp-road-tip');
+  assert.match(await page.innerText('#camp-road-tip'),/秒/);
+  await page.keyboard.down('Shift');
+  await page.mouse.click(686,559);
+  await page.keyboard.up('Shift');
+  await wait({waypoints:1,ap:5,roads:0});
+  await page.mouse.move(865,618);
+  await page.waitForFunction(()=>document.querySelector('#camp-road-tip').innerText.includes('秒'));
+  await shot('road');
+  await page.mouse.click(865,618,{button:'right'});
+  await wait({waypoints:0,paving:1,ap:5,roads:0});
+  await page.keyboard.press('Escape');
+  await wait({selected:6,paving:0,ap:5,roads:0});
+  for(const [kind,building,counter,rate] of [['wood','伐木场','lumber',27],['stone','采石厂','quarries',18]]){
+   await click('[data-order=build]');await wait({buildingSite:1});
+   await click('[data-find="'+kind+'"]');
+   await page.waitForSelector('#camp-build');
+   assert.ok((await page.innerText('#camp-build')).includes(building));
+   await shot(kind+'-before');
+   await click('#camp-build');
+   await wait({job:'build',buildingSite:0});
+   await wait({job:'',[counter]:1,ap:5});
+   assert.equal(await page.innerText('[data-resource="'+kind+'"] em'),'+'+rate+'/分');
+   await shot(kind);
+   await click('[data-deposit="'+kind+'"].finished');
+   assert.ok((await page.innerText('#camp-message')).includes(building));
+  }
+  assert.equal((await data()).lumber,'1');
+  // 连接木石两座场，进度抵达树干时才砍树，规划预览不会改变地图。
+  await click('[data-order=road]');
+  const lumber=page.locator('[data-deposit="wood"].finished');
+  await lumber.hover();
+  await page.waitForFunction(()=>/已吸附.*伐木 1 棵/.test(document.querySelector('#camp-road-tip').innerText));
+  await wait({paving:1,felled:0,roads:0});
+  await shot('preview');
+  await lumber.click();await wait({job:'road',paving:0});
+  await wait({job:'',roads:1,felled:1});
+  await page.waitForTimeout(800);await shot('cleared');
+  await click('#camp-reset');await click('#camp-reset');
+  await wait({quarries:0,lumber:0,roads:0,felled:0,founded:0,units:0});
+  assert.deepEqual(errors,[]);
+  console.log('通过三种物资、道路预览与撤回、迷雾寻访、木石两场建设与投产、铺路砍树、重开。');
+ }catch(e){
+  console.error(await data(),await page.innerText('#camp-message'),errors);
+  throw e;
+ }finally{await browser.close()}
+}
+run().catch(e=>{console.error(e);process.exitCode=1});

@@ -1,7 +1,9 @@
+import {facilities} from './homeland-deposits.js';
+
 // 所有聚点共用物资。按秒累计未满一单位的产出，界面只显示整数。
 export function createStores(){
- const stock={wood:60,iron:0,stone:40,grain:80};
- const rates={wood:0,iron:0,stone:0,grain:0};
+ const stock={wood:60,stone:40,grain:80};
+ const rates={wood:0,stone:0,grain:0};
  const partial={...rates};
  // 海贝按枚单独记账，不随时间生产，也不受物资仓容限制。
  const ledger={shell:10,craft:0,rites:0,influence:0};
@@ -30,9 +32,11 @@ export function createStores(){
   const roads=s.roads.filter(r=>r.progress===1).length;
   stores.limit=300*(1+n);
   rates.wood=6*n+3*crew;
-  rates.iron=3*n+3*artisans;
   rates.stone=6*n+6*artisans;
   rates.grain=12*n+12*fields+6*watered;
+  for(const {site,progress} of s.facilities){
+   if(progress===1)rates[site.kind]+=facilities[site.kind].rate;
+  }
   // 已经转任的人物仍计入所属聚点的累计入籍人数。每座聚点自带的劳作队单独剔除。
   const settled=people+s.units.length-n;
   ledger.craft=fields+roads+artisans+Number(s.drain===1);

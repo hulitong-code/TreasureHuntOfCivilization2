@@ -1,15 +1,22 @@
+import {timberAlong} from './homeland-trees.js';
+import {planRoad} from './homeland-road-plan.js';
+import {facilities,entrance} from './homeland-deposits.js';
 import {createStores} from './homeland-stores.js';
-import {createTowns} from './homeland-towns.js';
+import {createTowns,housing,residents} from './homeland-towns.js';
+import {houseRadius,houseDoor} from './homeland-march.js';
+import {crosses,lotReason} from './homeland-lots.js';
 export {residents,household} from './homeland-towns.js';
 
 // 河畔开局只有一支劳作队。行动点与队伍占用时间分别结算。
 export const orders = {
   found: {cost: 3},
-  survey: {cost: 2},
+  survey: {cost: 2,role:1},
   farm: {cost: 3},
-  drain: {cost: 4},
-  move: {cost: 3},
-  road: {cost: 3}
+  drain: {cost: 4,role:6},
+  move: {cost: 3,role:2},
+  road: {cost: 3,role:6},
+  build: {cost: 3,role:6},
+  house: {cost: 3,role:6}
 };
 
 // 以沿线距离分配行程。疏沟的末端可伸进水里，工人留在岸上。
@@ -50,7 +57,7 @@ function place(party, route, fraction) {
 export function createHomeland(land) {
   const {founder,plots,trail,ditch,homes,shelters,hub}=land;
   const state = {
-    time: 0, ap: 5, roads:[], fields: plots.map(()=>0), drain: 0, trail: 0,
+    time: 0, ap: 5, roads:[], felled:new Map(), facilities:[], houses:[], fields: plots.map(()=>0), drain: 0, trail: 0,
     moved: 0, job: null, party: null,
     foundation: 0, building: false, founded: false, production: null, units: [],
     population: {men:0,women:0}
@@ -72,13 +79,13 @@ export function createHomeland(land) {
     const error=march.send(unit,plot.x,plot.z,state);
     if(error)return error;
     state.ap-=2;
-    unit.tilling={index,progress:0};
+    unit.tilling={index,progress:0,seconds:has(4,unit.origin)?1.5:3};
     return '';
   }
   function workField(unit,dt){
     if(!unit.tilling||unit.target)return;
     const t=town(unit.origin),job=unit.tilling;
-    job.progress=Math.min(1,job.progress+dt*(1+bonus(t.index)/100)/3);
+    job.progress=Math.min(1,job.progress+dt*(1+bonus(t.index)/100)/job.seconds);
     if(job.progress>1-1e-9)job.progress=1;
     t.fields[job.index]=job.progress;
     if(job.progress===1)unit.tilling=null;
@@ -93,10 +100,41 @@ export function createHomeland(land) {
     if (typeof kind !== 'string' || !Object.hasOwn(orders,kind)) return '没有这道指令';
     if (kind === 'found' && state.founded) return '聚点已建立';
     if (kind === 'found' && !hub) return '没有可用的聚点位置';
-    if (kind==='road'&&!state.founded)return '请先建立聚点';
-    if(worker&&(!state.units.includes(worker)||worker.id!==6))return '请先选中劳作队';
-    if(worker?worker.job:state.job)return '劳作队尚未归来';
-    if(worker?.origin&&['survey','drain','move'].includes(kind))return '由苇湾的劳作队负责';
+    if(kind==='road'||kind==='build'||kind==='house'){
+      if(!state.founded)return '请先建立聚点';
+      if(!worker)return '请先选中劳作队';
+    }
+    if(kind==='build'&&index!==undefined){
+      if(!land.features?.includes(index)||!Object.hasOwn(facilities,index.kind))return '请选择木材或石料产地';
+      if(state.facilities.some(f=>f.site===index))return '这里已建场或正在施工';
+    }
+    if(worker){
+      if(kind==='farm')return '请选中农耕者开田';
+      if(kind==='found')return '请先选中奠基者';
+      const role=orders[kind].role;
+      if(!state.units.includes(worker)||worker.id!==role)return '请先选中'+residents[role].name;
+      if(worker.job)return residents[role].name+'正在执行任务';
+    }else if(state.job)return '队伍尚未归来';
+    if(kind==='house'){
+      const {wood,stone}=state.stores.stock;
+      const missing=[];
+      if(wood<housing.wood)missing.push('木材 '+(housing.wood-wood));
+      if(stone<housing.stone)missing.push('石料 '+(housing.stone-stone));
+      if(missing.length)return '还缺'+missing.join('、');
+      if(index!==undefined){
+        const blocked=lotReason(land,state,index);
+        if(blocked)return blocked;
+        // 派工时已锁定往返路线，新建宅院须避让其他队伍的去路与归途。
+        for(const unit of state.units){
+          const plan=plans.get(unit);
+          if(!plan||plan.road)continue;
+          for(const part of [plan.out,plan.work,plan.back]){
+            if(crosses(index.x,index.z,part?.path,houseRadius))return '请避开劳作队的施工路线';
+          }
+        }
+      }
+    }
+    if(worker?.origin&&['survey','drain','move'].includes(kind))return '由苇湾的'+residents[worker.id].name+'负责';
     if(['survey','drain','move'].includes(kind)&&state.units.some(u=>u.job?.kind===kind))return '已有队伍在执行';
     const t=town(worker?.origin);
     if (kind === 'farm') {
@@ -115,7 +153,41 @@ export function createHomeland(land) {
     return '';
   }
 
-  function issue(kind,index,march,worker) {
+  // 预览和落实施工走同一条路径，途中不改变真实单位的位置或已有行军计划。
+  function roadPlan(worker,targets,march,sites=[]){
+    const goals=Array.isArray(targets)?targets:[targets];
+    if(!worker||!march||!goals.length||!goals.at(-1))return {error:'请点选道路终点'};
+    const pending=[],points=[worker];
+    let start=worker;
+    for(const end of goals){
+      const leg=planRoad(start,end,march,state,{sites,pending});
+      if(leg.error)return leg;
+      pending.push(leg);
+      points.push(...leg.path.slice(1));
+      start={id:6,...leg.goal};
+    }
+    const work=route(points);
+    const labor=Math.max(2.5,work.length/1.5);
+    const trees=timberAlong(land,work.path).filter(p=>!state.felled.has(p.key));
+    return {...work,trees,goal:pending.at(-1).goal,snapped:pending.at(-1).snapped,
+      labor,seconds:(.55+labor)/(1+bonus(worker.origin)/100)};
+  }
+  function stopRoad(worker){
+    const plan=plans.get(worker);
+    if(!plan?.road)return false;
+    const built=plan.road.length*plan.road.progress;
+    const i=state.roads.indexOf(plan.road);
+    if(built<1e-6)state.roads.splice(i,1);
+    else{
+      const points=plan.road.path.filter(p=>p.length<built);
+      state.roads[i]={...route([...points,worker]),progress:1};
+    }
+    plans.delete(worker);worker.job=null;worker.phase=null;worker.moving=false;
+    warehouse.update(state);
+    return true;
+  }
+
+  function issue(kind,index,march,worker,sites=[]) {
     const error = reason(kind,index,worker);
     if (error) return error;
     // 菜单可先查询是否还有可选田地，真正下令必须指定一块。
@@ -124,19 +196,24 @@ export function createHomeland(land) {
 
     const origin=worker?.origin??0;
     const base=worker?{x:worker.x,z:worker.z}:state.founded?{x:hub.x,z:hub.z+1.18}:founder;
-    let work, back, labor, approach=[],road;
+    let work, back, labor, approach=[],road,facility,trees;
     if(kind==='road'){
-      if(!march||!index)return '请点选道路终点';
-      const helper={...base,id:6,ap:5};
-      const error=march.send(helper,index.x,index.z,state);
-      if(error)return error;
-      work=route([base,...helper.path]);
-      if(work.length<.7)return '道路太短，请选更远的位置';
-      if(state.roads.some(r=>Math.hypot(r.path.at(-1).x-index.x,r.path.at(-1).z-index.z)<.36))return '此处已有道路';
-      back=route([...work.path].reverse());
-      labor=Math.max(2.5,work.length/1.5);
-      road={...work,progress:0};
+      const plan=roadPlan(worker,index,march,sites);
+      if(plan.error)return plan.error;
+      work={path:plan.path,length:plan.length};labor=plan.labor;
+      trees=plan.trees;road={...work,progress:0};
       state.roads.push(road);
+    }else if(kind==='house'){
+      if(!index||!march)return '请点选一处平地';
+      const site={x:index.x,z:index.z};
+      work=route([{x:site.x,z:site.z+houseDoor}]);
+      labor=housing.seconds;
+      facility={site,progress:0,origin};
+    }else if(kind==='build'){
+      if(!index||!march)return '请点选木材或石料产地';
+      work=route([entrance(index)]);
+      labor=facilities[index.kind].seconds;
+      facility={site:index,progress:0,origin};
     }else if (kind === 'found') {
       state.building=true;
       const gate={x:hub.x,z:hub.z+1.05};
@@ -170,25 +247,31 @@ export function createHomeland(land) {
     }
 
     if(worker&&march&&kind!=='road'){
-      const helper={...base,id:6,ap:5},first=work.path[0];
+      const helper={...base,id:worker.id,ap:5},first=work.path[0];
       const goal=kind==='move'?{x:first.x,z:first.z+.7}:first;
-      const blocked=march.send(helper,goal.x,goal.z,state);
+      const world=kind==='house'?{...state,houses:[...state.houses,facility]}:state;
+      const blocked=march.send(helper,goal.x,goal.z,world);
       if(blocked)return blocked;
       approach=helper.path;
-      if(kind==='farm')back=route([first,...[...approach].reverse(),base]);
       if(kind==='move'||kind==='survey')back=route([...[...work.path].reverse(),...[...approach].reverse(),base]);
       if(kind==='drain')back=route([...work.path].reverse().concat([...approach].reverse(),base));
     }
+    // 已确认可达才占地扣款。选址、改选、路径失败均保留原有指令和库存。
+    if(kind==='house'){
+      state.stores.stock.wood-=housing.wood;
+      state.stores.stock.stone-=housing.stone;
+      state.houses.push(facility);
+    }else if(facility)state.facilities.push(facility);
     const out = route([base,...approach,work.path[0]]);
     // 以出发时的专长锁定本次工期，中途训练完成不跳过行程。
     const specialist=(kind==='survey'&&has(1))||(kind==='move'&&has(2))||
       ((kind==='farm'||kind==='drain')&&has(4,origin));
     const speed=(specialist?2:1)*(1+bonus(origin)/100);
     const start = Math.max(.55,out.length/2.25)/speed, finish = start+labor/speed;
-    const duration = kind==='road'?finish:finish+Math.max(.55,back.length/2.65)/speed;
+    const duration = road||facility?finish:finish+Math.max(.55,back.length/2.65)/speed;
     if(worker)march?.stop(worker);
     const owner=worker||state;
-    plans.set(owner,{out,work,back,start,finish,duration,elapsed:0,road});
+    plans.set(owner,{out,work,back,start,finish,duration,elapsed:0,road,facility,trees,nextTree:0});
     state.ap -= cost(kind);
     owner.job = {kind,index,phase:'out',progress:0,remaining:duration};
     if(worker)worker.phase='out';
@@ -214,7 +297,7 @@ export function createHomeland(land) {
       working(state);
       for(const unit of state.units){
         working(unit);
-        if(unit.tilling&&!unit.target)until((1-unit.tilling.progress)*3/(1+bonus(unit.origin)/100));
+        if(unit.tilling&&!unit.target)until((1-unit.tilling.progress)*unit.tilling.seconds/(1+bonus(unit.origin)/100));
       }
       advanceTime(step);
       dt-=step;
@@ -250,7 +333,20 @@ export function createHomeland(land) {
       state.founded=done===1;
       state.building=!state.founded;
     }
-    if (job.kind === 'road') plan.road.progress=done;
+    if (job.kind === 'road'){
+      const road=plan.road;
+      road.progress=done;
+      // 同一树干可能被两支队伍经过。按实际完成里程伐树，只在首次清除时收木材。
+      while(done>0&&plan.nextTree<plan.trees.length&&plan.trees[plan.nextTree].length<=road.length*done+1e-9){
+        const tree=plan.trees[plan.nextTree++];
+        if(state.felled.has(tree.key))continue;
+        const crossing=start+tree.length/road.length*(finish-start);
+        state.felled.set(tree.key,state.time-(t-crossing));
+        job.felled=(job.felled||0)+1;
+        state.stores.stock.wood=Math.min(state.stores.limit,state.stores.stock.wood+1);
+      }
+    }
+    if (plan.facility) plan.facility.progress=done;
     if (job.kind === 'survey') state.trail = done;
     if (job.kind === 'farm') town(owner.origin).fields[job.index] = done;
     if (job.kind === 'drain') state.drain = done;
@@ -258,7 +354,7 @@ export function createHomeland(land) {
     if (t >= duration-1e-9) {
       if(owner===state)state.party=null;
       else{
-        place(party,job.kind==='road'?plan.work:plan.back,1);
+        place(party,plan.road||plan.facility?plan.work:plan.back,1);
         party.moving=false;party.phase=null;
       }
       plans.delete(owner);owner.job=null;
@@ -275,5 +371,5 @@ export function createHomeland(land) {
     if(!error)warehouse.update(state);
     return error;
   }
-  return {state,issue,tick,reason,cost,available,cultivate,stopCultivation,...towns,settle};
+  return {state,issue,tick,reason,cost,roadPlan,stopRoad,workingRoad:u=>plans.get(u)?.road,available,cultivate,stopCultivation,...towns,settle};
 }

@@ -45,7 +45,7 @@ function river(rng){
    smooth((abs(z)-12)/16)*(.75+.95*sin(.23*z+p));
  }
  const fords=[];
- for(const [low,high] of [[6.2,9.7],[15,19.3],[26,32],[39,45],[52,area.maxZ-1.5]]){
+ for(const [low,high] of [[6.2,9.7],[15,19.3],[26,32],[39,45],[52,58],[65,72],[79,area.maxZ-1.5]]){
   for(const z of [rng(-high,-low),rng(low,high)])fords.push(point((west(z)+east(z))*.5,z));
  }
  return {west,east,fords};
@@ -101,9 +101,10 @@ function onPath(x,z,trail){
 // 分段的山口横切山脊，湖盆沿独立的低地带散布。
 function ranges(rng,side){
  const ridges=[],lakes=[];
+ const extent=floor((area.maxZ-8)/25)*25;
  for(let x=17;x<xMax/2;x+=24){
   const passes=[];
-  for(const z of [-50,-26,0,25,49]){
+  for(let z=-extent;z<=extent;z+=25){
    passes.push({z:z+rng(-6,6),slope:rng(-.47,.47),width:rng(.82,1.36)});
   }
   ridges.push({
@@ -111,7 +112,7 @@ function ranges(rng,side){
    width:rng(4.4,7.3),peak:rng(2.24,3.28),passes
   });
  }
- for(let x=29;x<xMax/2;x+=25)for(let z=-50;z<=50;z+=25){
+ for(let x=29;x<xMax/2-7;x+=25)for(let z=-extent;z<=extent;z+=25){
   lakes.push({x:side*(x+rng(-5.5,5.5)),z:z+rng(-6,6),tilt:rng(-.64,.64),
    rx:rng(2.6,5.8),rz:rng(2.55,5.8)});
  }
@@ -212,16 +213,19 @@ function elevation(height){
  return {ground,level};
 }
 
-const labels={grain:'粮食',wood:'木材',stone:'石料',iron:'铁矿'};
-const villageNames=['槐里','泉邑','桐村','白沙','栗乡','青丘','石埠','南塬','汀兰','桑野','白榆','蒲泽','云溪','竹坞','陶河','崖柏'];
-const tribeNames=['赤羽部','玄鸟部','白麓部','涂山部','青竹部','石熊部','鹿鸣部','长风部','朱雀部','桑林部','河狼部','飞廉部','云泽部','苍梧部','玉泉部','古柏部'];
+const labels={grain:'粮食',wood:'木材',stone:'石料'};
+const villageNames=['槐里','泉邑','桐村','白沙','栗乡','青丘','石埠','南塬','汀兰','桑野','白榆','蒲泽','云溪','竹坞','陶河','崖柏',
+ '赤岗','北滩','枣林','芦湾','松涧','东谷','玉台','麦坡','百泉','杏野','风陵','桐泽'];
+const tribeNames=['赤羽部','玄鸟部','白麓部','涂山部','青竹部','石熊部','鹿鸣部','长风部','朱雀部','桑林部','河狼部','飞廉部','云泽部','苍梧部','玉泉部','古柏部',
+ '青兕部','长弓部','桐鱼部','白鹭部','鸣鸢部','野牛部','泉石部','飞雁部','苍松部','林虎部','赤陶部','连山部'];
+const columns=8,rows=3;
 
 // 用半步采样筛出与河畔连通的候选地。队列存放行列索引，不按地图面积分配临时坐标对象。
 function reachableSites(rng,ground,passable,west){
  const stride=2*sampleWidth+1;
  const queue=new Uint32Array(stride*(2*sampleHeight+1)),visited=new Uint8Array(queue.length);
  const start=-2*(xMin+zMin*stride);
- const districts=Array.from({length:12},()=>[]),near=[],all=[];
+ const districts=Array.from({length:columns*rows},()=>[]),near=[],all=[];
  function clear(x,z){
   const y=ground(x,z);
   return y>.07&&y<1.44&&passable(x,z,false);
@@ -253,7 +257,7 @@ function reachableSites(rng,ground,passable,west){
 }
 
 function district({x,z}){
- return floor((x-area.minX)*6/(area.maxX-area.minX))+(z>=0?6:0);
+ return floor((x-area.minX)*columns/xMax)+columns*floor((z-area.minZ)*rows/zMax);
 }
 
 // 在每个大区分配不同用途的地标，候选点依坡度、植被和间距评分。划区不限制行军。
@@ -262,34 +266,38 @@ function landmarks(rng,{passable,ground,biome,level,fords,west}){
  const features=[],villages=[...villageNames],tribes=[...tribeNames];
  const take=list=>list.splice(floor(rng(0,list.length)),1)[0];
  function place(kind,sites,low=0,high=Infinity){
-  const town=kind==='village'||kind==='tribe',radius=town?1.35:.75;
+  const town=kind==='village'||kind==='tribe',yard=kind==='wood'||kind==='stone';
+  const radius=town?1.35:yard?1.45:.75;
   const local=sites===near;
   let best,score=-Infinity;
   function rate(p,relax){
    const {x,z}=p,y=ground(x,z);
    if(y<.12||y>1.42||!passable(x,z,false))return;
+   // 整个场院都避开近村高岸。只检测圆周上的离散点可能漏过陡坡的尖角。
+   if((town||yard)&&max(0,-11.3-x,x+5.16)**2+max(0,-5.6-z,z-5.2)**2<radius**2)return;
    const dist=x*x+z*z;
-   if(!relax&&(dist<low*low||dist>high*high))return;
-   if(fords.some(f=>abs(f.z-z)<2&&abs(f.x-x)<4))return;
+   if((local||!relax)&&(dist<low*low||dist>high*high))return;
+   if(fords.some(f=>abs(f.z-z)<2&&abs(f.x-x)<(relax?3:4)))return;
    let nearest=256;
    for(const f of features){
     const d=(f.x-x)**2+(f.z-z)**2;
-    const gap=relax?3.4:local?3.85:town&&f.r>=1.35?14.5:6.1;
+    const gap=relax?3.9:local?4.45:town&&(f.kind==='village'||f.kind==='tribe')?14.5:6.1;
     if(d<gap*gap)return;
     nearest=min(nearest,d);
    }
    let spread=0;
-   for(let j=0;j<8;j++){
-    const a=j*Math.PI/4,u=x+radius*cos(a),v=z+radius*sin(a);
+   const samples=yard?16:8;
+   for(let j=0;j<samples;j++){
+    const a=2*j*Math.PI/samples,u=x+radius*cos(a),v=z+radius*sin(a);
     if(!passable(u,v,false))return;
     spread=max(spread,abs(y-ground(u,v)));
    }
-   if(spread>.48)return;
+   if(spread>(relax?.89:.48))return;
    const soil=biome(x,z);
    let merit=rng(0,1)-spread*1.24+nearest*.003;
    if(kind==='wood')merit+=soil==='forest'?1.7:0;
    if(kind==='grain')merit+=soil==='plain'?1.6:0;
-   if(kind==='stone'||kind==='iron')merit+=y*1.26;
+   if(kind==='stone')merit+=y*1.26;
    if(local)merit-=.09*abs(Math.sqrt(dist)-(low+high)*.5);
    if(merit>score){score=merit;best=p}
   }
@@ -301,12 +309,12 @@ function landmarks(rng,{passable,ground,biome,level,fords,west}){
   if(!best)throw new Error('未找到可达的地标位置');
   const name=town?take(kind==='tribe'?tribes:villages):labels[kind];
   features.push({...best,kind,name,r:kind==='tribe'?rng(3.5,5.2):radius});
-  level(best,town?1.64:radius);
+  // 木场、石场沿外围放置工棚，含高程插值余量留足半径 1.45 的施工平地。
+  level(best,town?1.64:yard?1.98:radius);
   return best;
  }
  const first=place('village',near,9,15);
- place('wood',near,5.7,8.9);place('grain',near,5.7,8.9);
- place('stone',near,9,17);place('iron',near,10,19.7);
+ place('wood',near,6,12);place('stone',near,6,12);place('grain',near,5.7,12);
  for(const [i,sites] of districts.entries()){
   if(i!==district(first))place('village',sites,15);
   place('tribe',sites,16);
@@ -314,7 +322,8 @@ function landmarks(rng,{passable,ground,biome,level,fords,west}){
  for(const sites of districts){
   for(const kind of Object.keys(labels)){
    place(kind,sites,14);
-   if(rng()<.88)place(kind,sites,14);
+   place(kind,sites,14);
+   if(rng()<.84)place(kind,sites,14);
   }
  }
  return features;

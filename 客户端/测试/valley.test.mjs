@@ -21,8 +21,8 @@ test('同种子复现完整地图，各次生成互不干扰', () => {
 
 test('六边形相邻关系对称、无横向越界', () => {
   const {width,height,neighbors,cells} = generateValley('渭河');
-  assert.equal(width,120);
-  assert.equal(height,80);
+  assert.equal(width,180);
+  assert.equal(height,120);
   assert.equal(cells.length,width*height);
   for (const [i,c] of cells.entries()) {
     assert.equal(i,c.i);
@@ -45,7 +45,7 @@ test(count+' 个种子均有连续河道、初始物资和两条独立高岸路�
   const wet = c => c.kind==='water'||c.kind==='ford';
   for (let k=0;k<count;k++) {
     const seed = '河谷测试-'+k;
-    const [cols,rows] = [[120,80],[144,92],[168,108],[193,121],[212,144],[254,161],[280,170]][k%7];
+    const [cols,rows] = [[120,80],[144,92],[168,108],[180,120],[193,121],[212,144],[254,161],[280,170]][k%8];
     const map = generateValley(seed,cols,rows);
     assert.equal(map.width,cols);
     assert.equal(map.height,rows);

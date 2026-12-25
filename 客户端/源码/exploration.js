@@ -30,7 +30,7 @@ export function createExploration(canvas,camp,land,chart){
  const paper=document.createElement('canvas'),ink=paper.getContext('2d');
  const {depth:projectZ,rise:up}=camp.view;
  const {minX,maxX,minZ,maxZ}=land.bounds;
- const resolution=20,x0=minX-9,y0=minZ*projectZ-9;
+ const resolution=Math.min(20,4608/(maxX-minX+18)),x0=minX-9,y0=minZ*projectZ-9;
  paper.width=Math.ceil((maxX-minX+18)*resolution);
  paper.height=Math.ceil(((maxZ-minZ)*projectZ+18)*resolution);
  const prev=new WeakMap();
@@ -71,8 +71,13 @@ export function createExploration(canvas,camp,land,chart){
  for(const home of land.homes)reveal(home,1.68);
  for(const [i,plot] of land.plots.entries())reveal(plot,i===1?2.49:1.62);
  function update(state,enabled){
-  if(state.founded)reveal(land.hub,3.66);
+  if(state.founded){
+   reveal(land.hub,3.66);
+   for(const p of land.plots)reveal(p,3.07);
+  }
   for(const town of state.outposts)reveal(town.site,4.35);
+  for(const f of state.facilities)if(f.progress===1)reveal(f.site,3.4);
+  for(const h of state.houses)if(h.progress===1)reveal(h.site,2.94);
   if(state.party)track(state.party,1.94);
   for(const unit of state.units)track(unit,unit.id===1?3.84:2.38);
   if(state.trail===1)for(const p of land.trail)reveal(p,2.18);

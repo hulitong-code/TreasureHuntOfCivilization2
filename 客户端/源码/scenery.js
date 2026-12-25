@@ -156,6 +156,7 @@ export function createScenery(scene){
  const matrix=new T.Matrix4(),rot=new T.Quaternion(),v=new T.Vector3(),s=new T.Vector3(),tmp=new T.Matrix4();
  const up=new T.Vector3(0,1,0),color=new T.Color();
  let last='',missing=false,visible,ordered,loading=0;
+ const animated=[];
  function clear(batch){for(const mesh of batch.meshes){mesh.removeFromParent();mesh.dispose()}}
  function render(id,points,time){
   const batch=batches.get(id);
@@ -163,9 +164,10 @@ export function createScenery(scene){
   const {asset,meshes}=batch;
   for(const mesh of meshes){mesh.count=points.length;mesh.visible=points.length>0}
   for(const p of points)if(buildings.has(id))p.modelReady=true;
-  points.forEach(({x,y,z,angle,r,value,stretch=1},i)=>{
+  points.forEach(({x,y,z,angle,r,value,stretch=1,fall},i)=>{
    const bob=id==='canoe'?.004*Math.sin(time*1.75+i):0;
    matrix.compose(v.set(x,y+bob,z),rot.setFromAxisAngle(up,angle),s.set(r,r*stretch,r));
+   if(fall)matrix.setPosition(0,0,0).premultiply(fall).setPosition(v);
    color.setRGB(value,value,value);
    for(const [j,mesh] of meshes.entries()){
     mesh.setMatrixAt(i,tmp.multiplyMatrices(matrix,asset.parts[j].frame));mesh.setColorAt(i,color);
@@ -185,8 +187,9 @@ export function createScenery(scene){
    const key=[res,cx,cz,w,h].join('-');
    if(key!==last){
     if(visible)for(const id of buildings)for(const p of visible[id]||[])p.modelReady=false;
-    last=key;visible={};missing=true;
+    last=key;visible={};missing=true;animated.length=0;
     for(const group of patches.values())for(const p of group.userData.objects){
+     if(p.felled)continue;
      if(w>31&&!dock.has(p.id)&&!buildings.has(p.id))continue;
      if(w>18&&p.id==='millet')continue;
      if(Math.abs(p.x-cx)>w*.5+p.r||Math.abs(p.z-cz)>h*.5+p.r+.8)continue;
@@ -198,6 +201,7 @@ export function createScenery(scene){
     for(const [id,points] of ordered){
      points.sort((a,b)=>priority(a)-priority(b));
      points.length=Math.min(points.length,Math.ceil(sizes[id]*(aniso<=2&&!buildings.has(id)?.45:1)));
+     if(id==='canoe'||points.some(p=>p.fall))animated.push(id);
     }
     const rank=([id,points])=>dock.has(id)?-.5:priority(points[0])*(buildings.has(id)||woodland.has(id)?.54:1);
     ordered.sort((a,b)=>rank(a)-rank(b));
@@ -222,7 +226,7 @@ export function createScenery(scene){
      }
      render(id,points,time);
     }
-   }else if(visible.canoe)render('canoe',visible.canoe,time);
+   }else for(const id of animated)render(id,visible[id],time);
   },
   dispose(){for(const batch of batches.values())clear(batch)}
  };

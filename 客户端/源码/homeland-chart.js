@@ -1,81 +1,159 @@
+import {paintMist} from './exploration.js';
+
 // 小地图只显示真实探明的地点。隐藏迷雾可以临时看全图，不改变记录。
-const hues={plain:'#bcac72',forest:'#576d45',marsh:'#729887',hill:'#a88252',
- mountain:'#75543e',canyon:'#d6b580',water:'#427f8c',ford:'#c5d4bc'};
-const inks={grain:'#ffcf6c',wood:'#bde797',stone:'#eee8cc',iron:'#efae91',
+const hues={plain:[188,172,114],forest:[87,109,69],marsh:[114,152,135],hill:[168,130,82],
+ mountain:[117,84,62],canyon:[214,181,128],water:[66,127,140],ford:[197,212,188]};
+const inks={grain:'#ffcf6c',wood:'#bde797',stone:'#eee8cc',
  village:'#97e7cf',tribe:'#ff9774',ford:'#bcf2ff'};
+const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
+
+// 底图仅生成一次。加密采样使近景保留岸线弯曲和山脊明暗。
+function paintLand(map,land){
+ const {minX,maxX,minZ,maxZ}=land.bounds;
+ const {width,height}=map.canvas,dx=(maxX-minX)/width,dz=(maxZ-minZ)/height;
+ const image=map.createImageData(width,height);
+ for(let v=0;v<height;v++)for(let u=0;u<width;u++){
+  const x=minX+(u+.5)*dx,z=minZ+(v+.5)*dz,y=land.ground(x,z);
+  const kind=land.biome(x,z);
+  const [r,g,b]=hues[kind];
+  const light=kind==='water'?clamp(1.1+y,.65,1.15):clamp(1+(y-land.ground(x-.4,z-.34))*.9,.67,1.37);
+  const offset=(v*width+u)*4;
+  image.data[offset]=r*light;image.data[offset+1]=g*light;
+  image.data[offset+2]=b*light;image.data[offset+3]=255;
+ }
+ map.putImageData(image,0,0);
+}
+
+function frame(ctx,x,z,w,h){
+ // 双描边在雾区和亮色河滩都能读清。缩至全图后仍留出视框中心。
+ ctx.strokeStyle='#0e1a1ad9';ctx.lineWidth=5;ctx.strokeRect(x,z,w,h);
+ ctx.strokeStyle='#ffe6a0';ctx.lineWidth=2;ctx.strokeRect(x,z,w,h);
+ const d=Math.min(10,w/4,h/4);
+ ctx.beginPath();
+ for(const i of [0,1])for(const j of [0,1]){
+  const a=x+i*w,b=z+j*h;
+  ctx.moveTo(a+(i?-d:d),b);ctx.lineTo(a,b);ctx.lineTo(a,b+(j?-d:d));
+ }
+ ctx.strokeStyle='#fff8de';ctx.lineWidth=3.5;ctx.stroke();
+}
+
 export function createChart(canvas,land,camp){
  const {minX,maxX,minZ,maxZ}=land.bounds;
- const ctx=canvas.getContext('2d'),ratio=canvas.width/(maxX-minX);
- canvas.height=Math.round((maxZ-minZ)*ratio);
+ const worldW=maxX-minX,worldH=maxZ-minZ;
+ const width=canvas.width,height=Math.round(worldH*width/worldW);
+ canvas.height=height;
+ const ctx=canvas.getContext('2d');
  const locations=[...land.features,...land.fords.map(p=>({...p,kind:'ford',name:'浅滩'}))];
- const local=new Set();
- const layer=()=>{
+ const discovered=new Set();
+ const layer=(willReadFrequently=false)=>{
   const sheet=document.createElement('canvas');
-  sheet.width=canvas.width;sheet.height=canvas.height;
-  return sheet.getContext('2d');
+  sheet.width=width*2;sheet.height=height*2;
+  return sheet.getContext('2d',{willReadFrequently});
  };
- const map=layer(),fog=layer();
- const col=x=>(x-minX)*ratio,row=z=>(z-minZ)*ratio;
- for(let j=0;j<canvas.height;j++)for(let i=0;i<canvas.width;i++){
-  const x=minX+i/ratio,z=minZ+j/ratio;
-  map.fillStyle=hues[land.biome(x,z)];map.fillRect(i,j,1,1);
- }
- fog.fillStyle='#182e2d';fog.fillRect(0,0,canvas.width,canvas.height);
+ const map=layer(),fog=layer(true);
+ const col=x=>(x-minX)*fog.canvas.width/worldW,row=z=>(z-minZ)*fog.canvas.height/worldH;
+ paintLand(map,land);
+ paintMist(fog,fog.canvas.width,fog.canvas.height);
+ fog.fillStyle='#10272677';fog.fillRect(0,0,fog.canvas.width,fog.canvas.height);
  fog.globalCompositeOperation='destination-out';
  function reveal(p,r){
   fog.beginPath();
-  fog.arc(col(p.x),row(p.z),r*ratio*.82,0,Math.PI*2);fog.fill();
+  fog.arc(col(p.x),row(p.z),r*fog.canvas.width/worldW*.82,0,Math.PI*2);fog.fill();
   for(const site of locations){
-   if(!local.has(site)&&Math.hypot(site.x-p.x,site.z-p.z)<r*.86)local.add(site);
+   if(!discovered.has(site)&&Math.hypot(site.x-p.x,site.z-p.z)<r*.86)discovered.add(site);
   }
  }
- function locate(e){
-  const rect=canvas.getBoundingClientRect();
-  camp.place(minX+(maxX-minX)*(e.clientX-rect.left)/rect.width,
-             minZ+(maxZ-minZ)*(e.clientY-rect.top)/rect.height);
+
+ let local=true,drag=null,shown=null;
+ function region(){
+  const v=camp.view;
+  const scale=local?Math.min(1,Math.max(.25,v.w*1.5/worldW,v.h*1.5/worldH)):1;
+  const w=worldW*scale,h=worldH*scale;
+  return {x:clamp(v.x-w/2,minX,maxX-w),z:clamp(v.z-h/2,minZ,maxZ-h),w,h};
  }
+ function setLocal(value){
+  local=!!value;shown=null;drag=null;
+ }
+ function locate(e){
+  const box=canvas.getBoundingClientRect(),{x,z,w,h}=drag.region;
+  camp.place(x+w*clamp((e.clientX-box.left)/box.width,0,1),
+             z+h*clamp((e.clientY-box.top)/box.height,0,1));
+ }
+ // 按下时冻结正在显示的范围，让视框跟着指针移动；松开后近景才重新居中。
  canvas.onpointerdown=e=>{
-  if(e.button!==0||!e.isPrimary)return;
-  e.preventDefault();canvas.setPointerCapture(e.pointerId);locate(e);
+  if(e.button!==0||!e.isPrimary||drag)return;
+  e.preventDefault();canvas.setPointerCapture(e.pointerId);
+  drag={id:e.pointerId,region:shown||region()};locate(e);
  };
- canvas.onpointermove=e=>{if(canvas.hasPointerCapture(e.pointerId))locate(e)};
+ canvas.onpointermove=e=>{if(drag?.id===e.pointerId)locate(e)};
+ canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=e=>{
+  if(drag?.id===e.pointerId)drag=null;
+ };
+
  function draw(state,shrouded,overlay){
-  const view=camp.view,places=shrouded?local:locations;
-  ctx.drawImage(map.canvas,0,0);
-  if(shrouded)ctx.drawImage(fog.canvas,0,0);
+  const view=camp.view,places=shrouded?discovered:locations;
+  shown=drag?.region||region();
+  const {x:left,z:top,w,h}=shown;
+  const ratio=width/w,sx=x=>(x-left)*ratio,sz=z=>(z-top)*height/h;
+  const paint=sheet=>{
+   const s=sheet.canvas;
+   ctx.drawImage(s,(left-minX)/worldW*s.width,(top-minZ)/worldH*s.height,
+    w/worldW*s.width,h/worldH*s.height,0,0,width,height);
+  };
+  paint(map);
   const dot=(p,r,color)=>{
-   ctx.beginPath();ctx.arc(col(p.x),row(p.z),r,0,Math.PI*2);
+   ctx.beginPath();ctx.arc(sx(p.x),sz(p.z),r,0,Math.PI*2);
    ctx.fillStyle=color;ctx.fill();ctx.lineWidth=1.7;ctx.strokeStyle='#121d1c';ctx.stroke();
   };
   for(const road of state.roads){
-   ctx.beginPath();
-   for(const p of road.path){
-    if(p.length>road.length*road.progress)break;
-    ctx.lineTo(col(p.x),row(p.z));
+   const done=road.length*road.progress;
+   if(!done)continue;
+   const start=road.path[0];
+   ctx.beginPath();ctx.moveTo(sx(start.x),sz(start.z));
+   for(let i=1;i<road.path.length;i++){
+    const p=road.path[i],prev=road.path[i-1];
+    if(p.length>done){
+     const t=(done-prev.length)/(p.length-prev.length);
+     ctx.lineTo(sx(prev.x+(p.x-prev.x)*t),sz(prev.z+(p.z-prev.z)*t));
+     break;
+    }
+    ctx.lineTo(sx(p.x),sz(p.z));
    }
-   ctx.strokeStyle='#fbd58f';ctx.lineWidth=2;ctx.stroke();
+   ctx.strokeStyle='#47321ed9';ctx.lineWidth=local?5:3.5;ctx.stroke();
+   ctx.strokeStyle='#fbd58f';ctx.lineWidth=local?2.7:1.6;ctx.stroke();
   }
+  if(shrouded)paint(fog);
+  const built=new Map(state.facilities.map(f=>[f.site,f]));
   const allied=new Set(state.outposts.map(t=>t.site));
   for(const p of places){
    if(allied.has(p))continue;
-   dot(p,p.kind==='tribe'||p.kind==='village'?4:2.65,inks[p.kind]);
+   if(built.has(p)){
+    const r=local?4.5:3;
+    ctx.fillStyle=built.get(p).progress===1?'#fff0a6':'#c39761';
+    ctx.fillRect(sx(p.x)-r,sz(p.z)-r,r*2,r*2);
+    ctx.lineWidth=1.7;ctx.strokeStyle='#121d1c';
+    ctx.strokeRect(sx(p.x)-r,sz(p.z)-r,r*2,r*2);
+    continue;
+   }
+   dot(p,(p.kind==='tribe'||p.kind==='village'?4:2.65)+(local?1.4:0),inks[p.kind]);
    if(p.kind==='tribe'){
-    ctx.beginPath();ctx.arc(col(p.x),row(p.z),p.r*ratio,0,Math.PI*2);
+    ctx.beginPath();ctx.arc(sx(p.x),sz(p.z),p.r*ratio,0,Math.PI*2);
     ctx.strokeStyle='#ffaf87b0';ctx.lineWidth=1.8;ctx.stroke();
    }
   }
-  dot(state.founded?land.hub:land.founder,5,'#ffdf8a');
-  for(const site of allied)dot(site,5,'#ffdf8a');
-  for(const unit of state.units)dot(unit,3.3,'#f5fffb');
-  ctx.strokeStyle='#fff1bf';ctx.lineWidth=1.65;
-  ctx.strokeRect(col(view.x-view.w/2),row(view.z-view.h/2),view.w*ratio,view.h*ratio);
+  dot(state.founded?land.hub:land.founder,local?6:5,'#ffdf8a');
+  for(const site of allied)dot(site,local?6:5,'#ffdf8a');
+  for(const h of state.houses)if(h.progress===1)dot(h.site,local?3.5:2.6,'#f9c47d');
+  for(const unit of state.units)dot(unit,local?4:3.3,'#f5fffb');
+  frame(ctx,sx(view.x-view.w/2),sz(view.z-view.h/2),view.w*ratio,view.h*height/h);
   // 地标锚点跟随地势起伏。部族边界沿地表投影，在村寨四周留出空隙。
   overlay.save();
   overlay.font='bold 13px "PingFang SC", sans-serif';
   overlay.textAlign='center';overlay.textBaseline='middle';
-  const width=overlay.canvas.clientWidth,height=overlay.canvas.clientHeight;
+  const {clientWidth,clientHeight}=overlay.canvas;
   for(const p of places){
    if(allied.has(p)||Math.abs(view.x-p.x)>view.w/2+7||Math.abs(view.z-p.z)>view.h/2+10)continue;
+   if(state.founded&&(p.kind==='wood'||p.kind==='stone'))continue;
    const tribe=p.kind==='tribe',village=tribe||p.kind==='village',color=inks[p.kind];
    const pt=camp.screen(p),x=pt.x,y=pt.y-pt.scale*(village?1.03:p.kind==='ford'?.25:.58)-12;
    if(tribe){
@@ -88,7 +166,7 @@ export function createChart(canvas,land,camp){
     overlay.lineWidth=2;overlay.strokeStyle='#ffc197c4';overlay.setLineDash([8,6]);overlay.stroke();
     overlay.setLineDash([]);overlay.fillStyle='#c946211b';overlay.fill();
    }
-   if(x< -50||x>width+50||y< -24||y>height+24)continue;
+   if(x< -50||x>clientWidth+50||y< -24||y>clientHeight+24)continue;
    const name=p.kind==='village'&&!p.name.endsWith('村')?p.name+'村':p.name;
    const w=Math.ceil(overlay.measureText(name).width)+20;
    overlay.fillStyle=tribe?'#582e20ed':'#132623ed';
@@ -98,7 +176,12 @@ export function createChart(canvas,land,camp){
    overlay.beginPath();overlay.moveTo(x-4,y+11);overlay.lineTo(x+4,y+11);overlay.lineTo(x,y+15);overlay.fill();
   }
   overlay.restore();
-  return local.size;
+  return discovered.size;
  }
- return {draw,reveal};
+ // 自由选址与小地图使用同一份探索记录，关雾预览不写入记录。
+ function explored(p){
+  return p.x>=minX&&p.x<maxX&&p.z>=minZ&&p.z<maxZ&&
+   fog.getImageData(Math.floor(col(p.x)),Math.floor(row(p.z)),1,1).data[3]<128;
+ }
+ return {draw,reveal,known:p=>discovered.has(p),explored,setLocal,get isLocal(){return local}};
 }

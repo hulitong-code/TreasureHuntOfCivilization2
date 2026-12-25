@@ -1,0 +1,97 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {crosses,lotReason} from '../源码/homeland-lots.js';
+import {generateHomeland} from '../源码/homeland-terrain.js';
+import {campProps,scatterPatch,treeKey} from '../源码/homeland-trees.js';
+import {createLocalMarch,houseDoor,houseRadius,roadHalfWidth} from '../源码/homeland-march.js';
+
+const flat={ground:()=>.2,passable:()=>true};
+const at=(x,z)=>({x,z});
+const zero=at(0,0),land=generateHomeland('渭水');
+
+test('建屋检查院内、圆周和门口的可通行性，支持离聚点很远的任意坐标',()=>{
+ const bounds={minX:-150,maxX:150,minZ:-85,maxZ:85};
+ const world={...flat,bounds,hub:zero};
+ for(const site of [undefined,at(Infinity,0),at(0,NaN)])assert.ok(lotReason(world,{},site));
+ assert.equal(lotReason(world,{},at(-138.3518,79.035)),'');
+ assert.match(lotReason(world,{},at(-149.3,0)),/地图/);
+ assert.match(lotReason(world,{},at(2,84.1)),/地图/);
+ assert.match(lotReason({...flat,ground:(x,z)=>z>.8?.085:.2},{},zero),/水/);
+ assert.match(lotReason({...flat,ground:(x,z)=>x>.7?1.6:.2},{},zero),/山/);
+ assert.match(lotReason({...flat,ground:(x,z)=>Math.abs(z-.375)<.01?.41:.2},{},zero),/起伏/);
+ const shelf={...flat,passable:(x,z,surveyed)=>surveyed||z<.9};
+ assert.match(lotReason(shelf,{trail:.8},zero),/勘察/);
+ assert.equal(lotReason(shelf,{trail:1},zero),'');
+ assert.match(lotReason({...flat,passable:x=>x>-.69},{trail:1},zero),/通行/);
+});
+
+test('避开原聚点、新聚点、两地的未开垦田地、各类地标及沟渠',()=>{
+ const plot={...at(6,0),w:2,d:.8,angle:Math.PI/2};
+ const world={...flat,hub:zero,plots:[plot]};
+ assert.match(lotReason(world,{},at(1.6,.7)),/聚点/);
+ assert.match(lotReason(world,{},at(6,1.65)),/田地/);
+ assert.equal(lotReason(world,{},at(7.25,.1)),'');
+ const state={outposts:[{site:zero,plots:[plot]}]};
+ assert.match(lotReason(flat,state,at(.7,0)),/聚点/);
+ assert.match(lotReason(flat,state,at(6,1.65)),/田地/);
+ for(const kind of ['wood','stone','grain','tribe','village']){
+  assert.ok(lotReason({...flat,features:[{kind,...zero}]},{},at(.88,.5)));
+ }
+ assert.match(lotReason({...flat,ditch:[at(-2,1),at(2,1)]},{},zero),/沟渠/);
+ assert.match(lotReason({...flat,trail:[at(-2,0),at(2,0)]},{},zero),/小路/);
+});
+
+test('迁居释放旧宅位置，施工中和已落成的居民屋均保留南侧通道',()=>{
+ const world={...flat,homes:[zero],shelters:[at(5,0)]};
+ assert.match(lotReason(world,{moved:0},zero),/住宅/);
+ assert.match(lotReason(world,{moved:0},at(5,0)),/安置点/);
+ assert.equal(lotReason(world,{moved:1},zero),'');
+ assert.ok(lotReason(world,{moved:1},at(5,0)));
+ for(const progress of [0,.6,1]){
+  const state={houses:[{site:zero,progress,origin:3}]};
+  for(const site of [at(1.49,0),at(0,1.62),at(0,-1.62)])assert.ok(lotReason(flat,state,site));
+  assert.equal(lotReason(flat,state,at(1.51,0)),'');
+ }
+});
+
+test('道路整段含圆头预留占地，门口可接路，规划中和未完工段同样生效',()=>{
+ const path=[at(-8,0),at(8,0),at(8,0),at(12,4)];
+ assert.ok(crosses(9,1,path,.1));
+ assert.ok(crosses(-8.5,0,path,.51));
+ assert.ok(!crosses(-8.5,0,path,.49));
+ assert.ok(!crosses(0,0,[],.1));
+ assert.ok(crosses(0,0,[zero],.1));
+ for(const progress of [0,.2,1]){
+  const state={roads:[{path,progress}]};
+  assert.match(lotReason(flat,state,at(3,houseRadius+roadHalfWidth-.01)),/道路/);
+  assert.equal(lotReason(flat,state,at(3,-houseDoor)),'');
+ }
+});
+
+test('树位和门口随砍伐记录实时解锁，预览无须重建镜头中的区块',()=>{
+ const site=at(-2.42,3.1),felled=new Map();
+ assert.match(lotReason(land,{felled},site),/树/);
+ const {plants}=scatterPatch(land,-8,0);
+ const trunk=plants.find(p=>Math.hypot(site.x-p.x,site.z-p.z)<houseRadius);
+ felled.set(treeKey(trunk),0);
+ assert.equal(lotReason(land,{felled},site),'');
+ assert.match(lotReason(land,{},site),/树/);
+ const world={...land,...flat,hub:at(-12,-12),homes:[],shelters:[],plots:[],trail:[],ditch:[]};
+ const willow=campProps(world).find(p=>p.id==='willow');
+ assert.match(lotReason(world,{},at(willow.x,willow.z-houseDoor)),/树/);
+});
+
+test('渭水开局田地南面可连续选建两屋，工人能绕过屋身到达门口',()=>{
+ const march=createLocalMarch(land,land.ground);
+ const crew={x:land.hub.x+1.02,z:.13,id:6};
+ const state={founded:true,moved:0,trail:0,houses:[]};
+ for(const site of [at(-3.58,3.05),at(-1.29,2.95)]){
+  assert.equal(lotReason(land,state,site),'');
+  state.houses.push({site,origin:0,progress:0});
+  const gate=at(site.x,site.z+houseDoor);
+  assert.equal(march.send(crew,gate.x,gate.z,state),'');
+  march.tick(crew,40);
+  assert.deepEqual(at(crew.x,crew.z),gate);
+  state.houses.at(-1).progress=1;
+ }
+});

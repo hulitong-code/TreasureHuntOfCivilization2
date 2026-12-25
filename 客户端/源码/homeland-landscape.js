@@ -1,11 +1,38 @@
 import * as T from 'three';
 import {terrainSurface,bedrock} from './earth.js';
+import {edge,campProps,scatterPatch,treeKey} from './homeland-trees.js';
 
 const {sin,cos}=Math,smooth=T.MathUtils.smoothstep;
-const edge=8,steps=80;
+const steps=80;
 const tones={plain:0xa4b467,forest:0x84994e,marsh:0x7e9c72,hill:0xb19d62,
  mountain:0xae9a89,canyon:0xb98e61,water:0xd2bb85,ford:0xbeb08b};
 const colors=Object.fromEntries(Object.entries(tones).map(([key,c])=>[key,new T.Color(c)]));
+
+// 每棵树的根部遮蔽仅乘一次，砍伐时撤销这一棵的贡献，保留交叠树影。
+function shadeTrees(tile,plants,shade){
+ const {x0,z0}=tile.userData,stride=steps+1;
+ const roots=plants.map(p=>({key:treeKey(p),ix:Math.round((p.x-x0)*10),
+  iz:Math.round((p.z-z0)*10),radius:Math.ceil(6*p.r),lit:true}));
+ function refresh(felled){
+  let changed=false;
+  for(const root of roots){
+   const lit=felled?.has(root.key)??false;
+   if(lit===root.lit)continue;
+   root.lit=lit;changed=true;
+   const {ix,iz,radius}=root;
+   for(let j=Math.max(-iz,-radius);j<=Math.min(steps-iz,radius);j++){
+    for(let k=Math.max(-ix,-radius);k<=Math.min(steps-ix,radius);k++){
+     const i=(iz+j)*stride+ix+k,ao=1-.56*Math.max(0,1-(k*k+j*j)/(radius*radius))**2;
+     const factor=lit?1/ao:ao;
+     shade.setXYZ(i,shade.getX(i)*factor,shade.getY(i)*factor,shade.getZ(i)*factor);
+    }
+   }
+  }
+  if(changed)shade.needsUpdate=true;
+ }
+ refresh();
+ tile.userData.refreshShade=refresh;
+}
 
 // 相邻地块共用采样坐标。只给可能出水的三角形附加水面，湖泊与河道共享倒影。
 function relief(tile,land,plants,soil,wet){
@@ -38,15 +65,7 @@ function relief(tile,land,plants,soil,wet){
    }
   }
  }
- for(const {x,z,r} of plants){
-  const ix=Math.round((x-x0)*10),iz=Math.round((z-z0)*10),radius=Math.ceil(6*r);
-  for(let j=Math.max(-iz,-radius);j<=Math.min(steps-iz,radius);j++){
-   for(let k=Math.max(-ix,-radius);k<=Math.min(steps-ix,radius);k++){
-    const i=(iz+j)*stride+ix+k,ao=1-.56*Math.max(0,1-(k*k+j*j)/(radius*radius))**2;
-    shade.setXYZ(i,shade.getX(i)*ao,shade.getY(i)*ao,shade.getZ(i)*ao);
-   }
-  }
- }
+ shadeTrees(tile,plants,shade);
  plane.setAttribute('color',shade);
  plane.computeVertexNormals();
  const surface=new T.Mesh(plane,soil);
@@ -86,57 +105,15 @@ function addStones(tile,stones,ground,random,rock,mineral){
 }
 
 export function buildCountryside(group,land,wet,flora){
- const {ground,west,east,random,homes,shelters,hub,features,fords,biome}=land;
- const patches=new Map([['camp',group]]),objects=group.userData.objects;
+ const {ground}=land;
+ const patches=new Map([['camp',group]]);
  const soil=terrainSurface(),rock=stoneShape(),mineral=bedrock();
  mineral.vertexColors=false;
- const prop=(id,x,z,r,angle=random()*6,y=ground(x,z)-.036)=>objects.push({id,x,z,y,r,angle,value:1});
- const landing=-.86-random()*.64;
- prop('canoe',west(landing)+.58,landing,1.32,1.28,.008);
- const near=-3.37-random();
- prop('willow',west(near)-.27,near,1.68+random()*.37);
- const opposite=.41+random()*2;
- prop('willow',east(opposite)+.32,opposite,1.70+random()*.44);
- const focus=[...objects],reserved=[...homes,...shelters,hub,...features];
+ group.userData.objects.push(...campProps(land));
  function build(x0,z0,key){
-  const occupied=new Set(),random=land.scatter(key);
-  const tile=new T.Group(),plants=[],grass=[],stones=[];
-  const nearby=reserved.filter(p=>Math.abs(p.x-x0-4)<6&&Math.abs(p.z-z0-4)<6);
-  const props=[];
+  const {plants,grass,stones,props,random}=scatterPatch(land,x0,z0);
+  const tile=new T.Group();
   tile.userData={x0,z0,objects:props};
-  const prop=(id,x,z,r,angle=random()*6,y=ground(x,z)-.036)=>props.push({id,x,z,y,r,angle,value:1});
-  const clearing=(x,z)=>nearby.some(p=>(x-p.x)**2+(z-p.z)**2<
-   (p.kind==='tribe'||p.kind==='village'?1.65:p.kind?1.06:1.12)**2);
-  for(let i=0;i<370;i++){
-   const z=z0+random()*edge,left=random()<.5;
-   const x=(left?west(z):east(z))+(random()-.3)*(left?-1:1)*.49;
-   if(x<x0||x>=x0+edge||ground(x,z)<-.04||left&&Math.abs(z-1)<.33)continue;
-   if(i%3===0)grass.push({x,z,r:.08+random()*.23,reed:true});
-   else stones.push({x,z,r:.018+.094*random()**3});
-  }
-  for(let i=0;i<222;i++){
-   const x=x0+random()*edge,z=z0+random()*edge,y=ground(x,z);
-   if(y<.105||clearing(x,z))continue;
-   const camp=x>-8.22&&x<1.22&&z>-3.58&&z<3.35;
-   if(camp&&x>-5.4&&x<.4&&z>-.96&&z<2.42)continue;
-   const zone=biome(x,z),marsh=zone==='marsh';
-   grass.push({x,z,r:random()*.126+.073,reed:marsh&&random()<.7});
-   if(camp||fords.some(f=>Math.abs(z-f.z)<.63&&Math.abs(x-f.x)<3.6))continue;
-   if(zone==='mountain'||zone==='canyon'){
-    if(random()<.41)stones.push({x,z,r:.07+random()**2*.46});
-    if(random()<.034)prop(zone==='canyon'?'outcrop':'cliff',x,z,1.55+random()*1.6,random()*6,y-.33);
-   }
-   const chance=zone==='forest'?.58:zone==='hill'?.23:marsh?.065:zone==='plain'?.099:.04;
-   if(random()>chance||focus.some(o=>(x-o.x)**2+(z-o.z)**2<.67)||props.some(o=>(x-o.x)**2+(z-o.z)**2<.67))continue;
-   const ix=Math.floor((x-x0)*1.9),iz=Math.floor((z-z0)*1.9);
-   if(occupied.has(ix+iz*256))continue;
-   occupied.add(ix+iz*256);
-   let r=.76+random()*(zone==='forest'?1.47:1.13);
-   if(x>-6.2&&x<1&&z>3.2)r=Math.min(r,.69*(z-2.86));
-   const pine=y>.74&&random()<.79;
-   if(r>1.29&&random()<.12)prop(marsh?'willow':pine?'pine':'oak',x,z,r);
-   else plants.push({x,z,r,pine});
-  }
   relief(tile,land,plants,soil,wet);
   addStones(tile,stones,ground,random,rock,mineral);
   flora.grow(tile,plants,grass,[],ground,land.seed+'#'+key);

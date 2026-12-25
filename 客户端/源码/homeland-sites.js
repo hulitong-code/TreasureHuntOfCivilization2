@@ -1,5 +1,7 @@
 import * as T from 'three';
 import {buildHamlets} from './hamlets.js';
+import {buildWorkshop} from './homeland-industry.js';
+import {buildCottage} from './homeland-cottage.js';
 
 const tau=Math.PI*2,wood=0x724022,bark=0x482c20,cut=0xcd9656,rope=0xe4be7b;
 
@@ -15,15 +17,22 @@ export function buildSites(group,land){
  const brick=new T.BoxGeometry().toNonIndexed().attributes.position;
  const up=new T.Vector3(0,1,0),q=new T.Quaternion(),v=new T.Vector3(),size=new T.Vector3();
  const color=new T.Color();
- let seed=13;
- for(const ch of String(land.seed))seed=Math.imul(seed^ch.codePointAt(0),16777619);
- function random(){
-  seed=(Math.imul(1664525,seed)+1013904223)>>>0;
-  return seed/4294967296;
+ function sequence(key){
+  let seed=13;
+  for(const ch of String(key))seed=Math.imul(seed^ch.codePointAt(0),16777619);
+  return ()=>{
+   seed=(Math.imul(1664525,seed)+1013904223)>>>0;
+   return seed/4294967296;
+  };
  }
+ const baseRandom=sequence(land.seed),resources=new Map(),workshops=new Map(),cottages=new Map();
 
- function site({x,z,kind,name}){
-  const angle=kind==='ford'?0:(random()-.5)*.78;
+ function site(feature,building){
+  const {x,z,kind,name}=feature;
+  const cottage=building==='cottage';
+  // 施工顺序不影响各处木棚的朝向与用料。
+  const random=building?sequence(land.seed+'/'+x+'/'+z):baseRandom;
+  const angle=cottage||kind==='ford'?0:(random()-.5)*(building?.19:.78);
   const c=Math.cos(angle),s=Math.sin(angle),positions=[],colors=[];
   const px=(u,w)=>x+u*c+w*s,pz=(u,w)=>z+w*c-u*s;
   const floor=(u,w)=>ground(px(u,w),pz(u,w));
@@ -65,14 +74,18 @@ export function buildSites(group,land){
    for(let j=0;j<edge.length;j++){
     const a=edge[j],b=edge[(j+1)%edge.length];
     for(let i=0;i<5;i++){
-     const s=i*.22,t=s+.22;
+     const spacing=building?.2:.22,s=i*spacing,t=s+spacing;
      triangle(a(s),a(t),b(t),tone,.86+.24*random());
      if(i)triangle(a(s),b(t),b(s),tone,.86+.24*random());
     }
    }
   }
 
-  if(kind==='grain'){
+  let finish;
+  if(building){
+   const parts={positions,at,beam,boulder,block,triangle,court,random};
+   finish=cottage?buildCottage(parts):buildWorkshop(kind,parts);
+  }else if(kind==='grain'){
    // 曲穗粟在垄上成行，割下的粟束倒挂在木架上。
    court(.73,0x75522d);
    for(let row=0;row<5;row++){
@@ -116,27 +129,21 @@ export function buildSites(group,land){
      beam(at(.42,w,h+.049),at(.586,w+.151,h+.283),.018,wood);
     }
    }
-  }else if(kind==='iron'||kind==='stone'){
-   const ore=kind==='iron';
-   const tones=ore?[0x514441,0x4b4950,0x813d27,0xab5231]:[0xa59779,0x978b75,0xc0b798,0x7a756f];
-   court(.718,ore?0x925333:0x91846c);
+  }else if(kind==='stone'){
+   const tones=[0xa59779,0x978b75,0xc0b798,0x7a756f];
+   court(.718,0x91846c);
    for(let i=0;i<37;i++){
     const a=i*2.4,d=.497*Math.sqrt(i/37),u=Math.sin(a)*d,w=Math.cos(a)*d-.094;
     const h=(.6-d)*(.63+random()*.52);
     boulder(at(u,w),.114+random()*.139,h,tones[i%4]);
-    if(ore&&i%3===0)boulder(at(u,w,h*.68),.124,.061,0xc36e38);
    }
-   if(ore){
-    for(let i=0;i<12;i++)boulder(at((random()-.5)*.72,.362+random()*.19),.064,.064,tones[i%4]);
-   }else{
-    const peak=at(-.29,.16,.75),tip=at(-.04,.436,.73);
-    for(const [u,w] of [[-.547,.3],[-.409,-.282],[-.073,.325]])
-     beam(at(u,w,-.036),peak,.023,wood);
-    beam(at(-.545,-.154,.622),tip,.026,bark);
-    beam(tip,at(-.04,.436,.305),.008,rope);
-    block(at(-.04,.436,.224),.21,.145,.163,0xab9d87);
-    for(const u of [-.114,.034])beam(at(-.04,.436,.305),at(u,.522,.151),.008,rope);
-   }
+   const peak=at(-.29,.16,.75),tip=at(-.04,.436,.73);
+   for(const [u,w] of [[-.547,.3],[-.409,-.282],[-.073,.325]])
+    beam(at(u,w,-.036),peak,.023,wood);
+   beam(at(-.545,-.154,.622),tip,.026,bark);
+   beam(tip,at(-.04,.436,.305),.008,rope);
+   block(at(-.04,.436,.224),.21,.145,.163,0xab9d87);
+   for(const u of [-.114,.034])beam(at(-.04,.436,.305),at(u,.522,.151),.008,rope);
   }else if(kind==='ford'){
    // 石径沿实际浅滩横穿，岸桩在两头标出渡口。
    const a=west(z)-x,b=east(z)-x;
@@ -150,7 +157,7 @@ export function buildSites(group,land){
     beam(at(u,w,-.061),at(u,w,.39),.042,wood);
     beam(at(u,w,.262),at(u,w,.313),.049,rope);
    }
-  }else{
+  }else if(kind==='village'||kind==='tribe'){
    const tribe=kind==='tribe';
    court(1.21,0xb99363);
    function house(id,u,w,r,turn,variant){
@@ -186,7 +193,7 @@ export function buildSites(group,land){
     block(at(u,.97,.567),.184,.353,.014,tribe?0xb73820:0x26706c);
     for(const h of [.446,.687])block(at(u,.984,h),.188,.026,.014,rope);
    }
-  }
+  }else return;
   const geometry=new T.BufferGeometry();
   geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));
   geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));
@@ -194,12 +201,42 @@ export function buildSites(group,land){
   const mesh=new T.Mesh(geometry,mat);
   mesh.name=kind==='ford'?'浅滩':name;mesh.position.set(x,0,z);mesh.rotation.y=angle;
   mesh.castShadow=mesh.receiveShadow=true;group.add(mesh);
+  if(cottage){
+   mesh.name='居民屋';
+   cottages.set(feature,{mesh,update:finish(geometry)});
+  }else if(building){
+   mesh.name=kind==='wood'?'伐木场':'采石厂';
+   workshops.set(feature,{mesh,update:finish(geometry)});
+  }else if(kind==='wood'||kind==='stone')resources.set(feature,mesh);
  }
  for(const feature of features)site(feature);
  for(const ford of fords)site({...ford,kind:'ford'});
  const {annexes}=buildHamlets({seed:land.seed,sites:{},cells:[],neighbors:[]},lots,true);
  group.add(annexes);
- return ()=>{
+ return (time=0,facilities=[],houses=[])=>{
   for(let i=0;i<lots.length;i++)annexes.children[i].visible=!lots[i].modelReady;
+  // 首次动工才分配网格，取消施工时立即复原资源。原物和设施互斥显示。
+  for(const [feature,{mesh}] of workshops){
+   mesh.visible=false;resources.get(feature).visible=true;
+  }
+  for(const {site:feature,progress} of facilities){
+   if(!(progress>0)||!resources.has(feature))continue;
+   if(!workshops.has(feature))site(feature,'workshop');
+   const {mesh,update}=workshops.get(feature);
+   resources.get(feature).visible=false;mesh.visible=true;
+   update(time,progress);
+  }
+  // 自选宅地可撤销重选，清理废弃地基，仅保留仍在施工和已经入住的院舍。
+  for(const {mesh} of cottages.values())mesh.visible=false;
+  for(const {site:plot,progress} of houses){
+   if(!(progress>0))continue;
+   if(!cottages.has(plot))site(plot,'cottage');
+   const {mesh,update}=cottages.get(plot);
+   mesh.visible=true;
+   update(progress);
+  }
+  for(const [plot,{mesh}] of cottages)if(!mesh.visible){
+   mesh.removeFromParent();mesh.geometry.dispose();cottages.delete(plot);
+  }
  };
 }

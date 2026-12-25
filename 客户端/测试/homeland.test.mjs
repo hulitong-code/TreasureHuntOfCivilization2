@@ -115,10 +115,13 @@ test('先勘察再逐户转移，路径连续、无涉水和瞬移',()=>{
 });
 
 test('整帧越过任务与小步推进结果一致',()=>{
-  const a = createHomeland(camp), b = createHomeland(camp);
+  const deposit={kind:'wood',x:-3.7,z:.84};
+  const map={...camp,features:[deposit],ground:()=>.2,passable:()=>true};
+  const a=createHomeland(map),b=createHomeland(map);
   for (const kind of Object.keys(orders)) {
     for(const game of [a,b]){
-      const args=kind==='road' ? [point(-3.2,1.8),createLocalMarch(camp,()=>.2),game.state.units[0]] : [0];
+      const sites={road:point(-3.2,1.8),build:deposit,house:point(-6.6,0)};
+      const args=sites[kind]?[sites[kind],createLocalMarch(map,map.ground),game.state.units[0]]:[0];
       assert.equal(game.issue(kind,...args),'');
     }
     a.tick(12);
@@ -359,70 +362,130 @@ function twoCrews(seed){
   return {game,march,terrain,a,b};
 }
 
-test('随机河谷勘察、疏沟、迁居及开田都由选中队伍往返，避开深水、峭壁和聚点院墙',()=>{
+function train(game,id){
+  assert.equal(game.produce(id),'');
+  game.tick(residents[id].seconds);
+  const unit=game.state.units.at(-1);
+  assert.equal(unit.id,id);
+  return unit;
+}
+
+function specialists(seed){
+  const terrain=generateHomeland(seed),game=established(terrain);
+  const march=createLocalMarch(terrain,terrain.ground);
+  const [crew]=game.state.units;
+  return {game,march,terrain,crew,scout:train(game,1),settler:train(game,2),farmer:train(game,5)};
+}
+
+test('聚点成立后劳作队不能代替专职人物，选错人物不会扣点或中断原来的行军',()=>{
+  const {game:g,march,terrain,crew,scout,settler,farmer}=specialists('渭水'),{state}=g;
+  const plot=terrain.plots[0];
+  assert.equal(march.send(crew,plot.x,plot.z,state),'');
+  const before=structuredClone(state);
+  for(const unit of [crew,settler,farmer])assert.match(g.issue('survey',undefined,march,unit),/勘河人/);
+  for(const unit of [scout,settler,farmer])assert.match(g.issue('drain',undefined,march,unit),/劳作队/);
+  assert.match(g.issue('farm',0,march,crew),/农耕者/);
+  for(const unit of [crew,scout,settler])assert.match(g.cultivate(unit,0,march),/农耕者/);
+  assert.deepEqual(state,before);
+  assert.equal(g.issue('survey',undefined,march,scout),'');
+  g.tick(30);
+  // 山路已通，排除勘察前置条件造成的误判。
+  const surveyed=structuredClone(state);
+  for(const unit of [crew,scout,farmer])assert.match(g.issue('move',undefined,march,unit),/迁居队/);
+  assert.deepEqual(state,surveyed);
+  march.tick(crew,30);
+  assert.deepEqual(position(crew),position(plot));
+});
+
+test('勘河人、劳作队和迁居队各自往返，农耕者抵达田地后开垦，沿途避开深水、峭壁和聚点院墙',()=>{
   for(const seed of ['苇湾','河洛']){
-    const terrain=generateHomeland(seed),g=established(terrain),{state}=g;
-    const march=createLocalMarch(terrain,terrain.ground),[crew]=state.units;
-    const start=position(crew);
-    assert.match(g.issue('move',undefined,march,crew),/勘察/);
-    for(const [kind,index] of [['survey'],['drain'],['move'],['move'],['move'],['farm',1]]){
-      const moved=state.moved;
-      assert.equal(g.issue(kind,index,march,crew),'',seed+' '+kind);
+    const {game:g,march,terrain,crew,scout,settler,farmer}=specialists(seed),{state}=g;
+    function checkPath(unit,last){
+      assert.ok(terrain.passable(unit.x,unit.z,true));
+      assert.ok(Math.abs(unit.x-terrain.hub.x)>=.92||Math.abs(unit.z-terrain.hub.z)>=.86);
+      assert.ok(distance(last,unit)<.03);
+    }
+    assert.match(g.issue('move',undefined,march,settler),/勘察/);
+    for(const [kind,unit] of [['survey',scout],['drain',crew],['move',settler],['move',settler],['move',settler]]){
+      const start=position(unit),moved=state.moved;
+      assert.equal(g.issue(kind,undefined,march,unit),'',seed+' '+kind);
       assert.equal(state.job,null);
       assert.equal(state.party,null);
       const stages=new Set();
-      for(let i=0;i<5000&&crew.job;i++){
-        const last=position(crew);
-        stages.add(crew.job.phase);
-        assert.ok(terrain.passable(crew.x,crew.z,true));
-        assert.ok(Math.abs(crew.x-terrain.hub.x)>=.92||Math.abs(crew.z-terrain.hub.z)>=.86);
-        g.tick(.01);
-        assert.ok(distance(last,crew)<.03);
+      for(let i=0;i<10000&&unit.job;i++){
+        const last=position(unit);
+        stages.add(unit.job.phase);
+        g.tick(.005);
+        checkPath(unit,last);
       }
       assert.deepEqual([...stages],['out','work','back']);
-      assert.equal(crew.job,null);
-      assert.equal(crew.moving,false);
-      assert.ok(distance(crew,start)<1e-8);
+      assert.equal(unit.job,null);
+      assert.equal(unit.moving,false);
+      assert.ok(distance(unit,start)<1e-8);
       if(kind==='move')assert.equal(state.moved,moved+1);
     }
+    assert.equal(g.cultivate(farmer,1,march),'');
+    for(let i=0;i<5000&&farmer.tilling;i++){
+      const last=position(farmer);
+      march.tick(farmer,.01);
+      g.tick(.01);
+      checkPath(farmer,last);
+      if(farmer.target)assert.equal(state.fields[1],0);
+    }
+    assert.equal(farmer.tilling,null);
+    assert.deepEqual(position(farmer),position(terrain.plots[1]));
     assert.equal(state.trail,1);assert.equal(state.drain,1);
     assert.equal(state.moved,3);assert.deepEqual(state.fields,[0,1,0]);
-    assert.match(g.issue('move',undefined,march,crew),/全部转移/);
+    assert.match(g.issue('move',undefined,march,settler),/全部转移/);
   }
 });
 
-test('两队能从各自当前位置并行派工并同时生产，不能重复勘察或迁移同一户',()=>{
-  const {game:g,march,terrain,a,b}=twoCrews('上游'),{state}=g;
-  assert.equal(march.send(a,terrain.plots[0].x,terrain.plots[0].z,state),'');
-  march.tick(a,.35);
-  assert.ok(a.target);
-  const starts=[position(a),position(b)];
-  assert.equal(g.issue('survey',undefined,march,a),'');
-  assert.equal(a.target,null);
-  assert.deepEqual(position(a),starts[0]);
-  assert.match(g.issue('survey',undefined,march,b),/已有队伍/);
-  assert.ok(g.issue('farm',0,march,a));
-  assert.match(g.issue('drain',undefined,march,b),/行动点/);
+test('勘察和疏沟可与生产并行，迁居和开田可同时推进，重复派同一任务不扣点',()=>{
+  const {game:g,march,terrain,crew,scout,settler,farmer}=specialists('上游'),{state}=g;
+  const otherScout=train(g,1),otherSettler=train(g,2),otherFarmer=train(g,5),otherCrew=train(g,6);
+  assert.equal(march.send(scout,terrain.plots[0].x,terrain.plots[0].z,state),'');
+  march.tick(scout,.35);
+  assert.ok(scout.target);
+  const starts=[position(scout),position(crew)];
+  assert.equal(g.issue('survey',undefined,march,scout),'');
+  assert.equal(scout.target,null);
+  assert.deepEqual(position(scout),starts[0]);
+  assert.match(g.issue('survey',undefined,march,otherScout),/已有队伍/);
+  assert.ok(g.issue('survey',undefined,march,scout));
+  assert.match(g.issue('drain',undefined,march,crew),/行动点/);
   assert.equal(state.ap,3);
   g.tick(1);
-  assert.equal(g.issue('drain',undefined,march,b),'');
+  assert.equal(g.issue('drain',undefined,march,crew),'');
+  assert.equal(scout.job.kind,'survey');
+  assert.equal(crew.job.kind,'drain');
+  assert.match(g.issue('drain',undefined,march,otherCrew),/已有队伍/);
   assert.equal(state.ap,0);
   g.tick(2);
   assert.equal(g.produce(1),'');
   assert.equal(state.production.id,1);
-  assert.equal(a.job.kind,'survey');
-  assert.equal(b.job.kind,'drain');
+  assert.equal(scout.job.kind,'survey');
+  assert.equal(crew.job.kind,'drain');
   g.tick(30);
-  assert.ok(g.has(1));
+  assert.equal(state.units.filter(u=>u.id===1).length,3);
   assert.equal(state.trail,1);assert.equal(state.drain,1);
-  for(const [i,u] of [a,b].entries()){
+  for(const [i,u] of [scout,crew].entries()){
     assert.equal(u.job,null);
     assert.ok(distance(starts[i],u)<1e-8);
   }
-  assert.equal(g.issue('move',undefined,march,b),'');
-  assert.match(g.issue('move',undefined,march,a),/已有队伍/);
+  assert.equal(g.issue('move',undefined,march,settler),'');
+  assert.match(g.issue('move',undefined,march,otherSettler),/已有队伍/);
   assert.equal(state.ap,2);
-  g.tick(30);assert.equal(state.moved,1);
+  assert.equal(g.cultivate(farmer,0,march),'');
+  assert.equal(state.ap,0);
+  g.tick(2);
+  assert.equal(settler.job.kind,'move');
+  assert.ok(g.cultivate(otherFarmer,0,march));
+  assert.equal(state.ap,2);
+  assert.equal(g.cultivate(otherFarmer,2,march),'');
+  for(const u of [farmer,otherFarmer])march.tick(u,30);
+  g.tick(30);
+  assert.equal(state.moved,1);
+  assert.deepEqual(state.fields,[1,0,1]);
 });
 
 test('铺路从队伍脚下延伸到选定地点，跨河经浅滩，竣工后留在终点并可接着铺路',()=>{
@@ -432,7 +495,7 @@ test('铺路从队伍脚下延伸到选定地点，跨河经浅滩，竣工后�
     .reduce((best,p)=>distance(p,a)<distance(best,a)?p:best);
   const start=position(a);
   assert.ok(createHomeland(terrain).issue('road',target,march));
-  for(const dest of [undefined,water,terrain.hub,point(a.x+.1,a.z)]){
+  for(const dest of [undefined,water,point(a.x+.1,a.z)]){
     assert.ok(g.issue('road',dest,march,a));
     assert.equal(state.ap,5);assert.equal(state.roads.length,0);
     assert.ok(!a.job);
@@ -445,7 +508,7 @@ test('铺路从队伍脚下延伸到选定地点，跨河经浅滩，竣工后�
   assert.deepEqual(road.path.at(-1),{...position(target),length:road.length});
   for(let i=1;i<road.path.length;i++)assert.ok(road.path[i].length>road.path[i-1].length);
   g.tick(1);
-  assert.match(g.issue('road',target,march,b),/已有道路/);
+  assert.equal(g.roadPlan(b,target,march).error,undefined);
   assert.equal(state.ap,3);assert.equal(state.roads.length,1);
   assert.equal(g.issue('road',terrain.plots[2],march,b),'');
   assert.equal(state.ap,0);
@@ -462,11 +525,12 @@ test('铺路从队伍脚下延伸到选定地点，跨河经浅滩，竣工后�
   assert.deepEqual(state.roads.map(r=>r.progress),[1,1]);
   assert.ok(distance(a,target)<1e-8);
   assert.ok(distance(b,terrain.plots[2])<1e-8);
-  assert.equal(g.issue('road',start,march,a),'');
+  assert.match(g.issue('road',start,march,a),/已有道路/);
+  assert.equal(g.issue('road',terrain.hub,march,a),'');
   assert.ok(distance(state.roads[2].path[0],target)<1e-8);
   // 落在结算容差内时，任务和道路必须同时标记完工，行军加成才能生效。
   g.tick(a.job.remaining-5e-10);
   assert.equal(a.job,null);
   assert.equal(state.roads[2].progress,1);
-  assert.ok(distance(a,start)<1e-8);
+  assert.ok(distance(a,{x:terrain.hub.x,z:terrain.hub.z+1.18})<1e-8);
 });
