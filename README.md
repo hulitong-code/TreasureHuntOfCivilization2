@@ -28,7 +28,19 @@
 
 ## 本地配置
 
-`env.hlt.gen3d.local` 存放本地 API 密钥，已被 `.gitignore` 排除，**不要提交到任何公开仓库**。
+根目录的 `env.hlt.gen3d.local`（已被 `.gitignore` 排除）存放本地 API 密钥，需要调用生成类工具时从这里读取 `KEY=VALUE`：
+
+| 变量 | 用途 |
+| --- | --- |
+| `TRIPO_API_KEY` | Tripo 3D 模型生成 |
+| `MESHY_API_KEY` | Meshy 3D 模型生成 |
+| `LUX3D_GLOBAL_API_KEY` | 3D 生成 |
+| `HYPER3D_API_KEY` | 3D 生成 |
+| `ELEVENLABS_API_KEY` | ElevenLabs 语音合成 |
+| `SUNO_API_KEY` | Suno 音乐生成 |
+| `GITHUB_KEY` | GitHub 访问（已保存在系统钥匙串） |
+
+**该文件严禁提交到任何仓库，也不要贴进日志、截图或公开文档。** 源文件、提示词与调用记录可以入库，密钥不行。
 
 ## 设计文档
 
