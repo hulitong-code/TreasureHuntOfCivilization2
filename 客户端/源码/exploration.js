@@ -76,6 +76,9 @@ export function createExploration(canvas,camp,land,chart){
    for(const p of land.plots)reveal(p,3.07);
   }
   for(const town of state.outposts)reveal(town.site,4.35);
+  for(const t of [state,...state.outposts]){
+   t.plots?.forEach((p,i)=>{if(t.fields[i]===1)reveal(p,2.1)});
+  }
   for(const f of state.facilities)if(f.progress===1)reveal(f.site,3.4);
   for(const h of state.houses)if(h.progress===1)reveal(h.site,2.94);
   if(state.party)track(state.party,1.94);

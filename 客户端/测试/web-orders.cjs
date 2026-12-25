@@ -10,7 +10,7 @@ async function run(){
   args:['--enable-unsafe-swiftshader']
  });
  try{
-  // 固定种子和视口。暂停时河卫、迁居队和对岸空地的屏幕坐标保持不变。
+  // 固定种子和视口。暂停时河卫、开拓者和对岸空地的屏幕坐标保持不变。
   const page=await browser.newPage({viewport:{width:1340,height:814},hasTouch:true});
   const guardPoint=[442,400],settlerPoint=[974,400],destination=[1194,480],empty=[760,310];
   page.setDefaultTimeout(90000);

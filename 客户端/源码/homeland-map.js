@@ -12,7 +12,7 @@ import {createActors} from './homeland-actors.js';
 import {createFoundingVillage} from './homeland-hall.js';
 import {createHamlet} from './homeland-hamlet.js';
 import {createResidents} from './homeland-residents.js';
-import {createVillagers,createOutpostVillagers} from './homeland-villagers.js';
+import {createVillagers,createOutpostVillagers,createConvoys} from './homeland-villagers.js';
 import {buildCountryside} from './homeland-landscape.js';
 import {createRoads} from './homeland-roads.js';
 import {buildSites} from './homeland-sites.js';
@@ -67,6 +67,7 @@ function buildRegion(scene,land,wet,nature){
  const country=buildCountryside(region,land,wet,flora),{patches}=country;
  const sites=buildSites(region,land),roads=createRoads(region,land);
  const village=createVillagers(region,land),villages=new Map(),children=createChildren(region,land);
+ const convoys=createConvoys(region,land);
  const road=surveyTrail(region,land),founding=createFoundingVillage(region,land);
  const farm=createFarm(region,ground,plots,ditch);
  scene.add(region);
@@ -80,30 +81,34 @@ function buildRegion(scene,land,wet,nature){
     wet.uniforms.reflectStrength.value=0;
    }
    country.update(view);roads(state.roads);
+   // 田地和水渠可能伸出所属村庄的可见范围，统一跟着实际地块更新。
+   farm.update(state.fields,state.drain,state.time,state);
    if(clearMeadow(patches,state))nature.invalidate();
    animateFelling(patches,state.felled,state.time,nature);
    const {x,z,w,h}=view;
+   const occupied=convoys(state,view);
    for(const town of state.outposts){
     if(Math.abs(town.site.x-x)>w/2+4||Math.abs(town.site.z-z)>h/2+6)continue;
-    if(!villages.has(town))villages.set(town,{
-     hamlet:createHamlet(region,land,town),
-     crowd:createOutpostVillagers(region,land,town.site),
-     fields:createFarm(region,ground,town.plots)
-    });
+    if(!villages.has(town)){
+     if(town.site.custom){sites.addOutpost(town.site);nature.invalidate()}
+     villages.set(town,{
+      hamlet:createHamlet(region,land,town),
+      crowd:createOutpostVillagers(region,land,town.site)
+     });
+    }
     const outpost=villages.get(town);
     outpost.hamlet(state);
-    outpost.crowd(town.population,state.time,state.units);
-    outpost.fields.update(town.fields,0,state.time);
+    outpost.crowd(town.population,state.time,occupied);
    }
    nature.update(patches,x,z,w,h,state.time,config.aniso);
-   sites(state.time,state.facilities,state.houses);village(state);
+   sites(state.time,state.facilities,state.houses);village(state,occupied);
    children(state,view);
    founding.updateFallbacks();
-   road(state.trail);farm.update(state.fields,state.drain,state.time);
+   road(state.trail);
    flora.update(state.time);
   },
   dispose(){
-   region.removeFromParent();country.dispose();
+   region.removeFromParent();country.dispose();farm.dispose();
    const resources=new Set();
    region.traverse(node=>{
     if(node.isInstancedMesh)resources.add(node);

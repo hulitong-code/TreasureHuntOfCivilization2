@@ -9,7 +9,7 @@ function pos(u){return {x:u.x,z:u.z}}
 
 test('五支队伍在不同的可通行地点集结，行动力各自独立',()=>{
   const data=generateValley('大河之畔'), m=createMarch(data);
-  assert.deepEqual(m.units.map(u=>u.name),['河卫','勘河人','迁居队','渡口行商','治水工匠']);
+  assert.deepEqual(m.units.map(u=>u.name),['河卫','勘河人','开拓者','渡口行商','治水工匠']);
   assert.equal(new Set(m.units.map(u=>u.cell)).size,5);
   assert.equal(new Set(m.units.map(u=>u.max)).size,5);
   assert.ok(m.seen.size<data.cells.filter(c=>c.known).length);

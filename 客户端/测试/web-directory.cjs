@@ -70,7 +70,7 @@ async function exercise(browser,url,width,height){
   await shot('units');
   await wheel(false);await check(6);
 
-  // 一座聚点、两栋居民屋、两处产地，最后由迁居队寻访第六个地标。
+  // 一座聚点、两栋居民屋、两处产地，最后由开拓者寻访第六个地标。
   await click('[data-locate=unit-6]');await click('[data-list=sites]');
   for(let i=0;i<2;i++){
    await click('[data-order=house]');await click('#camp-suggest');

@@ -159,6 +159,37 @@ export function createChart(canvas,land,camp){
    ctx.strokeStyle='#47321ed9';ctx.lineWidth=local?5:3.5;ctx.stroke();
    ctx.strokeStyle='#fbd58f';ctx.lineWidth=local?2.7:1.6;ctx.stroke();
   }
+  // 田地和水渠只画完工部分，先画在地形之上，再由原有探索遮罩裁去雾区。
+  // 坐标投影沿用当前近景或全图范围，不回读像素，也不写入探索记录。
+  for(const t of [state,...state.outposts]){
+   if(!t.fields)continue;
+   for(let i=0;i<t.fields.length;i++){
+    if(t.fields[i]!==1)continue;
+    const p=t.plots[i],x=sx(p.x),y=sz(p.z);
+    if(x< -10||x>width+10||y< -10||y>height+10)continue;
+    const dx=Math.max(3,p.w*ratio),dy=Math.max(2.5,p.d*height/h);
+    ctx.fillStyle='#d1d568';ctx.fillRect(x-dx/2,y-dy/2,dx,dy);
+    ctx.lineWidth=local?1.4:1;ctx.strokeStyle='#54331d';
+    ctx.strokeRect(x-dx/2,y-dy/2,dx,dy);
+    if(local&&dy>=5){
+     ctx.fillStyle='#826134';ctx.fillRect(x-dx/2,y-.55,dx,1.1);
+    }
+   }
+  }
+  if(state.drain===1||state.canals?.some(c=>c.progress===1)){
+   ctx.save();ctx.beginPath();
+   const channel=(path=[],inlet=path[0])=>{
+    if(!inlet)return;
+    ctx.moveTo(sx(inlet.x),sz(inlet.z));
+    for(const p of path)ctx.lineTo(sx(p.x),sz(p.z));
+   };
+   if(state.drain===1)channel(state.ditch??land.ditch);
+   for(const c of state.canals??[])if(c.progress===1)channel(c.path,c.inlet);
+   ctx.lineJoin=ctx.lineCap='round';
+   ctx.strokeStyle='#153d42';ctx.lineWidth=local?4.5:2.7;ctx.stroke();
+   ctx.strokeStyle='#79e2e2';ctx.lineWidth=local?2.4:1.4;ctx.stroke();
+   ctx.restore();
+  }
   if(shrouded)paint(fog);
   if(range){
    const {site,radius}=range;

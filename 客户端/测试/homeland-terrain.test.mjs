@@ -258,7 +258,7 @@ test('勘察前可在出生地西岸就近建木场和石场，资源场外围�
  }
 });
 
-test('勘察前迁居队可从聚点前往近村、远处地标和安置地',()=>{
+test('勘察前开拓者可从聚点前往近村、远处地标和安置地',()=>{
  for(const land of lands){
   const {features,hub,shelters,fords}=land;
   const {send}=createLocalMarch(land,land.ground);

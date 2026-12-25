@@ -1,5 +1,6 @@
 import {crosses} from './homeland-lots.js';
 import {houseRadius,roadHalfWidth} from './homeland-march.js';
+import {edge} from './homeland-trees.js';
 
 const near=(p,q,r)=>(p.x-q.x)**2+(p.z-q.z)**2<r*r;
 
@@ -29,38 +30,80 @@ export function meadow(land,key,grass,trees){
  return props;
 }
 
-// 只清理已经铺到的路面，停工时保留未到达路段的草花。
-function laid({path,progress,length}){
- if(progress>=1)return path;
+// 道路与水渠只清理已经施工的里程，沟首额外接到实际水源。
+function laid({path,progress,length,inlet}){
  if(!progress)return [];
- const end=progress*length;
- const steps=path.filter(p=>p.length<end);
- const a=steps.at(-1),b=path[steps.length];
- if(a&&b){
+ if(progress>=1)return inlet?[inlet,...path]:path;
+ const steps=inlet?[inlet,path[0]]:[path[0]];
+ const end=progress*(length??path.at(-1).length);
+ for(let i=1;i<path.length;i++){
+  const a=path[i-1],b=path[i];
+  if(b.length<=end){steps.push(b);continue}
   const t=(end-a.length)/(b.length-a.length);
-  steps.push({x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t});
+  steps.push({x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t});break;
  }
  return steps;
+}
+
+// botany 在正式地图上把草和芦苇画成四顶点叶片。只压缩当前区块的可见索引，
+// 取消开田后从原始索引恢复，树木、地形顶点和其他区块均不重建。
+const grassIndex=new WeakMap();
+function clearBlades(tile,occupied){
+ const geo=tile.children?.find(mesh=>mesh.name==='林木与粟田')?.geometry;
+ if(!geo)return;
+ const index=geo.index,pos=geo.attributes.position;
+ let original=grassIndex.get(geo);
+ if(!occupied&&!original)return;
+ if(!original)original=index.array.slice();
+ let n=0;
+ for(let i=0;i<original.length;i+=6){
+  const j=original[i],x=(pos.getX(j)+pos.getX(j+1))*.5,z=(pos.getZ(j)+pos.getZ(j+1))*.5;
+  if(occupied?.(x,z,.1))continue;
+  for(let k=0;k<6;k++)index.array[n++]=original[i+k];
+ }
+ if(n===original.length)grassIndex.delete(geo);
+ else grassIndex.set(geo,original);
+ index.needsUpdate=true;
+ geo.setDrawRange(0,n);
+}
+
+function onPlot(x,z,size,p){
+ const u=x-p.x,v=z-p.z,c=Math.cos(p.angle||0),s=Math.sin(p.angle||0);
+ return Math.abs(u*c-v*s)<=p.w/2+size&&Math.abs(u*s+v*c)<=p.d/2+size;
 }
 
 // 灌木与野花不占用宅地或产出木材。基建占地后清除，重新载入远处区块也遵守已有布局。
 export function clearMeadow(patches,state){
  const roads=state.roads.map(r=>r.progress===1?'完':Math.floor(r.progress*r.length*5));
- const stamp=[state.houses.length,state.outposts.length,...roads].join('/');
- let changed=false,paths;
+ const canals=state.canals??[],fields=[];
+ for(const t of [state,...state.outposts]){
+  t.plots?.forEach((p,i)=>{if(t.fields?.[i]>0)fields.push(p)});
+ }
+ const stamp=[state.houses.length,state.outposts.length,...roads,'田',...fields.map(p=>p.x+','+p.z),
+  '沟',...canals.map(c=>c.progress===1?'通':Math.ceil(c.progress*c.path.at(-1).length*12))].join('/');
+ let changed=false,paths,channels;
  for(const tile of patches.values()){
   const data=tile.userData;
   if(!data.herbs||data.clearedFor===stamp)continue;
   data.clearedFor=stamp;
   paths??=state.roads.map(laid);
+  channels??=canals.map(laid);
+  const nearby=p=>data.x0===undefined||p.x>=data.x0-1.6&&p.x<=data.x0+edge+1.6&&
+    p.z>=data.z0-1.6&&p.z<=data.z0+edge+1.6;
+  const local=fields.filter(nearby);
+  const cuts=channels.filter(path=>data.x0===undefined||crosses(data.x0+edge/2,data.z0+edge/2,path,edge*.85));
+  const villages=state.outposts.filter(t=>t.site?.custom&&nearby(t.site));
+  const occupied=local.length||cuts.length||villages.length?(x,z,size)=>
+    villages.some(t=>near(t.site,{x,z},1.21+size))||local.some(q=>onPlot(x,z,size,q))||
+    cuts.some(path=>crosses(x,z,path,.14+size)):null;
+  clearBlades(tile,occupied);
   for(const p of data.herbs){
-   if(p.cleared)continue;
    const size=p.r*.38;
-   if(state.houses.some(h=>near(h.site,p,houseRadius+size))||
-      state.outposts.some(t=>t.plots.some(q=>near(q,p,1.04+size)))||
-      paths.some(path=>crosses(p.x,p.z,path,roadHalfWidth+size))){
-    p.cleared=changed=true;
-   }
+   const hidden=state.houses.some(h=>near(h.site,p,houseRadius+size))||
+      state.outposts.some(t=>t.plots.some(q=>!q.custom&&near(q,p,1.04+size)))||
+      paths.some(path=>crosses(p.x,p.z,path,roadHalfWidth+size))||
+      !!occupied?.(p.x,p.z,size);
+   if(!!p.cleared!==hidden){p.cleared=hidden;changed=true}
   }
  }
  return changed;

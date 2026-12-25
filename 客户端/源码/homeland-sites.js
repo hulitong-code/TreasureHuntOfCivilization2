@@ -230,7 +230,7 @@ export function buildSites(group,land){
     prev=at(u,w,.117);
    }
    // 对应舆图中的旗色。敌对部落挂赤幡，中立部落和可落户的村落挂青幡。
-   const flag=feature.faction==='hostile'?0xb73820:0x21736e;
+   const flag=feature.custom?0xb67a24:feature.faction==='hostile'?0xb73820:0x21736e;
    for(const u of [-.47,.47]){
     beam(at(u,.941,-.032),at(u,.941,.785),.026,bark);
     beam(at(u-.138,.941,.753),at(u+.138,.941,.753),.016,wood);
@@ -261,7 +261,14 @@ export function buildSites(group,land){
  for(const ford of fords)site({...ford,kind:'ford'});
  const {annexes}=buildHamlets({seed:land.seed,sites:{},cells:[],neighbors:[]},lots,true);
  group.add(annexes);
- return (time=0,facilities=[],houses=[])=>{
+ // 新址采用与中立村落相同的院落和高清模型，仅为新建的院舍生成远景替身。
+ const addOutpost=feature=>{
+  const first=lots.length;
+  site(feature);
+  const added=buildHamlets({seed:land.seed,sites:{},cells:[],neighbors:[]},lots.slice(first),true);
+  annexes.add(...added.annexes.children);
+ };
+ function update(time=0,facilities=[],houses=[]){
   for(let i=0;i<lots.length;i++)annexes.children[i].visible=!lots[i].modelReady;
   // 首次动工才分配网格，取消施工时立即复原资源。原物和设施互斥显示。
   for(const [feature,{mesh}] of workshops){
@@ -286,5 +293,6 @@ export function buildSites(group,land){
   for(const [plot,{mesh}] of cottages)if(!mesh.visible){
    mesh.removeFromParent();mesh.geometry.dispose();cottages.delete(plot);
   }
- };
+ }
+ return Object.assign(update,{addOutpost});
 }

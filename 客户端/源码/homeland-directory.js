@@ -12,7 +12,7 @@ export const directoryPanel=`
   <div id="camp-entries"></div>
  </aside>`;
 
-const jobs={road:'铺路',house:'建屋',survey:'勘察',move:'迁居',farm:'开田',drain:'疏沟',build:'建场'};
+const jobs={road:'铺路',house:'建屋',survey:'勘察',move:'迁居',farm:'开田',drain:'疏沟',canal:'开沟',build:'建场'};
 const short={village:'村',tribe:'寨',wood:'木',stone:'石',grain:'田',clay:'土',copper:'铜',jade:'玉'};
 const descriptions={village:'村落 · 可设聚点',grain:'粮食产地',clay:'黏土产地',copper:'铜矿产地',jade:'玉石产地'};
 function text(el,s){if(el.textContent!==s)el.textContent=s}
@@ -77,7 +77,7 @@ export function bindDirectory(root,game,land,chart,locate){
   const workers=state.founded?state.units.length:1;
   const key=[discovered,state.founded,state.outposts.length,state.houses.length,state.facilities.length,
    state.houses.filter(p=>p.progress===1).length,state.facilities.filter(p=>p.progress===1).length,
-   state.stores.ledger.influence,state.stores.ledger.craft,state.moved,state.drain===1].join('/');
+   state.stores.ledger.influence,state.stores.ledger.craft,state.births,...state.outposts.map(t=>game.used(t.index)),game.used(),state.moved,state.drain===1].join('/');
   if(stamp!==key){sites=getSites();stamp=key}
   text(army.firstElementChild,String(workers));text(places.firstElementChild,String(sites.length));
   if(closed)return;
@@ -112,8 +112,8 @@ export function bindDirectory(root,game,land,chart,locate){
    }
    for(const u of state.units){
     const r=residents[u.id],n=1+Math.floor(u.key/1000);
-    const phase=u.job?jobs[u.job.kind]:u.target?(u.resting?'休整':'行军'):u.tilling?'开田':'待命';
-    const detail=phase+' · '+game.town(u.origin).name+'　'+u.ap.toFixed(1)+'/5';
+    const phase=u.job?jobs[u.job.kind]:u.autoExplore?(u.resting?'探路休整':'自动探路'):u.target?(u.resting?'休整':'行军'):u.tilling?'开田':'待命';
+    const detail=phase+' · '+(u.passengers?'随行 '+(u.passengers.men+u.passengers.women)+' 人':game.town(u.origin).name)+'　'+u.ap.toFixed(1)+'/5';
     row({key:'unit-'+u.key,unit:u,site:u},'portraits/'+r.file,'',r.name+(n===1?'':' '+n),
      detail,selected===u.key,u.ap/5);
    }

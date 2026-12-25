@@ -132,7 +132,7 @@ test('分邑自然满员仍能转任，外派不腾出出生名额，开田扩�
  checkPopulation(g);
 });
 
-test('迁居队抵达中立村落后才可设立聚点，同一地点不能重复设立',()=>{
+test('开拓者抵达中立村落后才可设立聚点，同一地点不能重复设立',()=>{
  const {g,march}=home(),{state}=g;
  const settler=train(g,2),site=g.nearestVillage(settler);
  assert.equal(site.kind,'village');
@@ -173,7 +173,7 @@ test('迁居队抵达中立村落后才可设立聚点，同一地点不能重�
  checkPopulation(g);
 });
 
-test('分邑迁居队只从本邑迁出平民，原聚点与在外单位不受影响',()=>{
+test('分邑开拓者只从本邑迁出平民，原聚点与在外单位不受影响',()=>{
  const {g,march}=fullOutpost(),settler=train(g,2,1),site=g.nearestVillage(settler);
  const home={...g.state.population},before={...g.town(1).population};
  assert.equal(march.send(settler,site.x,site.z,g.state),'');
@@ -333,7 +333,7 @@ test('同一聚点的两名农耕者可分别开田，停下一人不影响另�
  assert.deepEqual([g.count(),g.deployed(),g.used(),g.capacity()],[8,2,10,16]);
 });
 
-test('勘河人先勘察，迁居队再转移住户，劳作队误接单不扣点也不打断行军',()=>{
+test('勘河人先勘察，开拓者再转移住户，劳作队误接单不扣点也不打断行军',()=>{
  const {g,march}=home(),{state}=g;
  const scout=train(g,1),settler=train(g,2),worker=unit(g,6);
  const starts=[scout,settler].map(u=>[u.x,u.z]);
@@ -355,8 +355,8 @@ test('勘河人先勘察，迁居队再转移住户，劳作队误接单不扣�
  g.tick(60);
  assert.equal(state.trail,1);
  assert.equal(state.moved,0);
- assert.match(g.issue('move',undefined,march,worker),/迁居队/);
- assert.match(g.issue('move',undefined,march,scout),/迁居队/);
+ assert.match(g.issue('move',undefined,march,worker),/开拓者/);
+ assert.match(g.issue('move',undefined,march,scout),/开拓者/);
  assert.deepEqual(worker,before);
  assert.equal(state.ap,5);
  assert.equal(g.issue('move',undefined,march,settler),'');

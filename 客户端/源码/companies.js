@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {companyModels} from './company-models.js';
 
-const names = ['河卫', '勘河人', '迁居队', '渡口行商', '治水工匠'];
+const names = ['河卫', '勘河人', '开拓者', '渡口行商', '治水工匠'];
 const squads = [
   [[-.17,.14],[.17,.14],[-.17,-.16],[.17,-.16]],
   [[-.14,.12],[.13,-.13]],

@@ -1,5 +1,6 @@
 import {houseDoor as door,houseRadius as radius,roadHalfWidth} from './homeland-march.js';
-import {campProps,edge,scatterPatch,treeKey} from './homeland-trees.js';
+import {campProps,edge,treeTrunks,treeKey} from './homeland-trees.js';
+import {worldPerUnit} from './valley-size.js';
 
 const doorstep=.14,trunk=.08;
 const samples=[[0,0],[0,door],[-doorstep,door],[doorstep,door]];
@@ -40,31 +41,75 @@ export function crosses(x,z,path,r){
 }
 
 // 预览只缓存附近的树干。伐木记录逐次核对，砍完即可选址，无须等镜头重建。
-const groves=new WeakMap();
-function wooded(land,{felled},x,z){
+const banks=new WeakMap();
+export function touchesTrees(land,{felled},x,z,span,intersects,visit){
  if(!land.scatter)return false;
- let data=groves.get(land);
- if(!data){
-  data={banks:campProps(land).filter(p=>p.treeKey),patches:new Map()};
-  groves.set(land,data);
- }
- const occupied=p=>blocked(x-p.x,z-p.z,trunk)&&!felled?.has(p.treeKey??treeKey(p));
- if(data.banks.some(occupied))return true;
- const {patches}=data,span=radius+trunk;
+ if(!banks.has(land))banks.set(land,campProps(land).filter(p=>p.treeKey));
+ const occupied=p=>intersects(p)&&!felled?.has(p.treeKey??treeKey(p))&&(!visit||visit(p));
+ if(banks.get(land).some(occupied))return true;
  for(let col=Math.floor((x-span)/edge);col*edge<=x+span;col++){
-  for(let row=Math.floor((z-span)/edge);row*edge<=z+door+doorstep+trunk;row++){
-   const key=col+'_'+row;
-   let trees=patches.get(key);
-   if(!trees){
-    const {plants,props}=scatterPatch(land,col*edge,row*edge);
-    trees=plants.concat(props.filter(p=>p.treeKey));
-    patches.set(key,trees);
-    if(patches.size>16)patches.delete(patches.keys().next().value);
-   }
-   if(trees.some(occupied))return true;
+  for(let row=Math.floor((z-span)/edge);row*edge<=z+span;row++){
+   if(treeTrunks(land,col*edge,row*edge).some(occupied))return true;
   }
  }
  return false;
+}
+
+// 新邑覆盖与旧村同大的院落，校验整个屋基，避免中心在陆地而屋檐落在河上。
+export const villageRadius=1.35;
+const villageGap=5*worldPerUnit;
+const villageSamples=[];
+for(const [n,count] of [[0,1],[3,36],[1,12],[2,24]]){
+ for(let i=0;i<count;i++){
+  const a=Math.PI*2*i/count;
+  villageSamples.push([villageRadius*n/3*Math.cos(a),villageRadius*n/3*Math.sin(a)]);
+ }
+}
+export function settlementLotReason(land,state,site,trees=[],features=land.features){
+ const {x,z}=site,{bounds}=land,r=villageRadius;
+ const distance=p=>Math.hypot(x-p.x,z-p.z);
+ if(bounds&&(x-r<bounds.minX||x+r>bounds.maxX||z-r<bounds.minZ||z+r>bounds.maxZ))return '新址超出地图边界';
+ const towns=[state,...state.outposts];
+ if(towns.some(t=>distance(t.site)<villageGap))return '请与已有聚点相距至少 5 个坐标单位';
+ for(const p of features||[]){
+  if(Math.abs(x-p.x)>villageGap||Math.abs(z-p.z)>villageGap)continue;
+  if(p.kind==='tribe'||p.kind==='village'){
+   if(distance(p)<villageGap)return '请与村落和部落相距至少 5 个坐标单位';
+  }else if(distance(p)<r+(p.r??1.45))return '请避开产地';
+ }
+ let low=Infinity,high=-Infinity;
+ for(const [dx,dz] of villageSamples){
+  const u=x+dx,v=z+dz,y=land.ground(u,v);
+  if(!(y>=.105)||land.shore?.(u,v)<0)return '请避开水面和浅滩';
+  if(y>1.56||land.passable&&!land.passable(u,v,state.trail===1))return '请避开山峰和陡坡';
+  low=Math.min(low,y);high=Math.max(high,y);
+  if(high-low>.22)return '地势起伏过大，请选择平地';
+ }
+ if(land.homes.some((p,i)=>i>=state.moved&&distance(p)<r+.71)||land.shelters.some(p=>distance(p)<r+.71))return '请避开屋舍和安置点';
+ for(const {site:p} of state.houses){
+  if(distance(p)<r+radius||distance({x:p.x,z:p.z+door})<r+doorstep)return '请避开居民屋和工地';
+ }
+ for(const t of towns){
+  if(t.plots.some(p=>distance(p)<r+Math.hypot(p.w,p.d)/2))return '请避开田地';
+ }
+ if(crosses(x,z,land.trail,r+.14)||state.roads.some(p=>crosses(x,z,p.path,r+roadHalfWidth)))return '请避开道路和施工路线';
+ if(crosses(x,z,land.ditch,r+.12)||state.canals.some(c=>crosses(x,z,c.path,r+.12)))return '请避开沟渠';
+ // 预览时只记屋基内的零星树木。真正落成才像分邑开田一样清场，不发放木材。
+ if(touchesTrees(land,state,x,z,r+trunk,p=>distance(p)<r+trunk,p=>trees.push(p)>2))return '林木过密，请另选空地';
+ return '';
+}
+
+// 只在玩家请求推荐时扫描邻近地块。先筛去无效地形，再查迷雾像素和完整行军路径。
+export function suggestLot(land,state,unit,known,march){
+ const radius=15,features=(land.features||[]).filter(p=>Math.hypot(p.x-unit.x,p.z-unit.z)<radius+villageGap);
+ let routes=0;
+ for(let i=0;i<640;i++){
+  const a=i*2.39996323,r=radius*Math.sqrt((i+1)/640);
+  const site={x:unit.x+Math.cos(a)*r,z:unit.z+Math.sin(a)*r};
+  if(settlementLotReason(land,state,site,[],features)||!known(site))continue;
+  if(!march.query(unit,site.x,site.z,state).error)return site;
+  if(++routes===4)break;
+ }
 }
 
 export function lotReason(land,state,site){
@@ -87,10 +132,10 @@ export function lotReason(land,state,site){
  }
  if(hub&&rectangle(site,hub,.92,.86))return '请避开聚点';
  for(const town of state.outposts||[]){
-  if(blocked(x-town.site.x,z-town.site.z,1.35))return '请避开聚点';
+  if(blocked(x-town.site.x,z-town.site.z,villageRadius))return '请避开聚点';
   for(const p of town.plots||[])if(rectangle(site,p,p.w/2,p.d/2))return '请避开田地';
  }
- for(const p of land.plots||[])if(rectangle(site,p,p.w/2,p.d/2))return '请避开田地';
+ for(const p of state.plots||land.plots||[])if(rectangle(site,p,p.w/2,p.d/2))return '请避开田地';
  for(const [i,p] of (land.homes||[]).entries()){
   if(i>=(state.moved??0)&&blocked(x-p.x,z-p.z,.71))return '请避开已有住宅';
  }
@@ -105,10 +150,13 @@ export function lotReason(land,state,site){
   if(blocked(x-p.x,z-p.z,r))return '请避开产地和村寨';
  }
  if(crosses(x,z,land.ditch,radius+.12)||crosses(x,z+door,land.ditch,doorstep+.12))return '请避开沟渠';
+ for(const canal of state.canals||[]){
+  if(crosses(x,z,canal.path,radius+.12)||crosses(x,z+door,canal.path,doorstep+.12))return '请避开沟渠';
+ }
  if(crosses(x,z,land.trail,radius+.14))return '请避开迁居小路';
  for(const road of state.roads||[]){
   if(crosses(x,z,road.path,radius+roadHalfWidth))return '请避开道路及施工路线';
  }
- if(wooded(land,state,x,z))return '此处有树，请另选空地';
+ if(touchesTrees(land,state,x,z,door+doorstep+trunk,p=>blocked(x-p.x,z-p.z,trunk)))return '此处有树，请另选空地';
  return '';
 }

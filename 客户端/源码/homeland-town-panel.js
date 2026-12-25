@@ -26,9 +26,9 @@ const builds=[
 const fold=(key,title,n)=>'<button class="town-fold" data-town-group="'+key+'" aria-expanded="true" aria-controls="town-'+key+'"><span>'+title+'</span><small>'+n+'</small>'+icon('next')+'</button>';
 const stats=[['people','人口'],['grain','净粮'],['wood','木材'],['stone','石料'],['field','农田']];
 const labels=[
- ['户口',['男性平民','女性平民','孩童','出队人口','人口上限','居民屋']],
+ ['户口',['男性平民','女性平民','孩童','出队人口','随行平民','人口上限','居民屋']],
  ['粮食收支 · 每分钟',['基础与田地产粮','成人口粮','孩童口粮','粮食净变化']],
- ['乡邑营建',['开垦农田','伐木场','采石厂','劳作效率']]
+ ['乡邑营建',['开垦农田','已灌溉','通水沟渠','伐木场','采石厂','劳作效率']]
 ];
 const markup=()=>`
  <header class="town-heading">
@@ -98,7 +98,7 @@ export function bindTownPanel(root,{open,close,build,locate}){
   const {men,women}=t.population,children=t.children.length,deployed=game.deployed(i);
   const workers=s.units.filter(u=>u.origin===i&&u.id===6),bonus=game.bonus(i);
   const idle=workers.find(u=>readyCrew(u,i));
-  const jobs=workers.filter(u=>u.job?.kind==='build'||u.job?.kind==='house');
+  const jobs=workers.filter(u=>['build','house','canal','drain'].includes(u.job?.kind));
   const work=$('town-work');
   while(work.children.length>jobs.length)work.lastElementChild.remove();
   jobs.forEach((u,k)=>{
@@ -109,8 +109,8 @@ export function bindTownPanel(root,{open,close,build,locate}){
     row.title='定位施工队';work.append(row);
    }
    if(row.worker!==u){row.worker=u;row.onclick=()=>locate(u)}
-   const job=u.job,name=job.kind==='house'?'居民屋':facilities[job.index.kind].name;
-   write(row.firstElementChild,name+' · '+(job.phase==='out'?'前往施工地点':'施工中'));
+   const job=u.job,name=job.kind==='build'?facilities[job.index.kind].name:({house:'居民屋',canal:'新沟',drain:'苇湾旧沟'})[job.kind];
+   write(row.firstElementChild,name+' · '+(job.phase==='out'?'前往施工地点':job.phase==='back'?'返程':'施工中'));
    write(row.children[1],Math.ceil(job.remaining)+' 秒　›');
    row.lastElementChild.style.width=(100*job.progress).toFixed(1)+'%';
   });
@@ -121,9 +121,10 @@ export function bindTownPanel(root,{open,close,build,locate}){
    if(kind==='house')return game.reason('house',undefined,idle);
    return game.depositHint(kind,i)||game.reason('build',undefined,idle);
   });
-  const data=[men,women,children,deployed,cap,houses,totals.grain,-totals.adults*adultRation,-children*childRation,signed(totals.net),
-   totals.fields+' / '+t.plots.length,totals.woodSites,totals.stoneSites,(100+bonus)+'%'];
-  const values=[used+'/'+cap,signed(totals.net),signed(totals.wood),signed(totals.stone),totals.fields+'/'+t.plots.length];
+  const data=[men,women,children,deployed-game.travelling(i),game.travelling(i),cap,houses,totals.grain,-totals.adults*adultRation,-children*childRation,signed(totals.net),
+   totals.fields+' 块',totals.watered+' 块',
+   (s.canals.filter(c=>c.origin===i&&c.progress===1).length+Number(i===0&&s.drain===1))+' 条',totals.woodSites,totals.stoneSites,(100+bonus)+'%'];
+  const values=[used+'/'+cap,signed(totals.net),signed(totals.wood),signed(totals.stone),totals.fields+' 块'];
   const stamp=[...data,...values,...available,s.outposts.length].join('|');
   if(stamp===last)return;
   last=stamp;

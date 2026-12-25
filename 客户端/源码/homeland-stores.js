@@ -1,4 +1,6 @@
 import {facilities} from './homeland-deposits.js';
+import {harvest} from './homeland-irrigation.js';
+import {passengerCount} from './homeland-towns.js';
 
 export const adultRation=2,childRation=adultRation/2;
 
@@ -8,10 +10,11 @@ const stoneRate=(n,artisans)=>6*n+6*artisans;
 const grainRate=(n,fields,watered)=>12*n+12*fields+6*watered;
 export function townYield(s,t){
  const {men,women}=t.population,children=t.children.length;
- const fields=t.fields.filter(v=>v===1).length;
+ const {fields,watered}=harvest(s,t);
  let crew=0,artisans=0,adults=men+women,woodSites=0,stoneSites=0;
  for(const u of s.units)if(u.origin===t.index){
   if(!u.initial)adults++;
+  adults+=passengerCount(u);
   if(u.id===6)crew++;
   if(u.id===4)artisans++;
  }
@@ -19,8 +22,8 @@ export function townYield(s,t){
   if(f.site.kind==='wood')woodSites++;
   if(f.site.kind==='stone')stoneSites++;
  }
- const grain=grainRate(1,fields,!t.index&&s.drain===1?fields:0);
- return {fields,adults,woodSites,stoneSites,grain,net:grain-adults*adultRation-children*childRation,
+ const grain=grainRate(1,fields,watered);
+ return {fields,watered,adults,woodSites,stoneSites,grain,net:grain-adults*adultRation-children*childRation,
   wood:woodRate(1,crew)+woodSites*facilities.wood.rate,
   stone:stoneRate(1,artisans)+stoneSites*facilities.stone.rate};
 }
@@ -57,19 +60,20 @@ export function createStores(){
  function update(s){
   const towns=s.founded?[s,...s.outposts]:[];
   const n=towns.length;
-  let adults=0,children=0,fields=0,crew=0,artisans=0;
+  let adults=0,children=0,fields=0,watered=0,crew=0,artisans=0;
   for(const town of towns){
    adults+=town.population.men+town.population.women;
    children+=town.children.length;
-   fields+=town.fields.filter(p=>p===1).length;
+   const crops=harvest(s,town);
+   fields+=crops.fields;watered+=crops.watered;
   }
   for(const u of s.units){
    // 转任后继续领一份成年口粮。每个聚点的首支赠队不占人口。
    if(!u.initial)adults++;
+   adults+=passengerCount(u);
    if(u.id===6)crew++;
    if(u.id===4)artisans++;
   }
-  const watered=s.drain===1?s.fields.filter(p=>p===1).length:0;
   const roads=s.roads.filter(r=>r.progress===1).length;
   stores.limit=300*(1+n);
   rates.wood=woodRate(n,crew);
@@ -80,7 +84,7 @@ export function createStores(){
   for(const {site,progress} of s.facilities){
    if(progress===1)rates[site.kind]+=facilities[site.kind].rate;
   }
-  ledger.craft=fields+roads+artisans+Number(s.drain===1);
+  ledger.craft=fields+roads+artisans+Number(s.drain===1)+s.canals.filter(c=>c.progress===1).length;
   ledger.rites=n+s.moved;
   ledger.influence=adults+children+5*n+Number(s.trail===1);
  }

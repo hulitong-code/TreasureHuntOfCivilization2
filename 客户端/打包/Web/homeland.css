@@ -797,3 +797,39 @@
 .atlas-note button{padding:.27em .8em;min-width:2.5em}
 .atlas-note button:disabled{opacity:.55}
 #atlas-info{color:#e2c98f}
+
+/* 河谷水利。沿用选址浮签，规划栏只占地图下沿。 */
+#camp-person #camp-canal,#camp-person #camp-special{color:#c8f5db;border-color:#8dbca5;background:#24574c}
+#water-actions{
+ display:flex;align-items:center;gap:.65em;pointer-events:auto;
+ background:var(--camp-panel);padding:.55em .8em;border:1px solid var(--camp-line);
+ box-shadow:0 4px 18px #071a1669
+}
+#water-actions div{display:grid;gap:.32em;padding:0 1.2em 0 .45em;border-right:1px solid var(--camp-line);min-width:17em}
+#water-actions strong{font:600 1.12em var(--serif);color:#ffe2a6;letter-spacing:.06em}
+#water-actions small{font-size:.91em;color:#bce8c5}
+#water-actions button{white-space:nowrap;padding:.72em 1em;border:1px solid var(--camp-line)}
+#water-actions #water-confirm:enabled{color:#fff1c3;border-color:#e0bb74;background:linear-gradient(#977044,#714421)}
+#water-actions button:hover:enabled{background:#356257;filter:brightness(1.18)}
+#water-actions button:disabled{opacity:.52;cursor:default}
+
+/* 开拓者出发前编户，途中显示随行人数。 */
+#camp-migration,#camp-numbers,#camp-numbers div{display:flex;gap:.7em;align-items:center}
+#camp-migration{
+ pointer-events:auto;padding:.65em 1em;max-width:100%;background:var(--camp-panel);
+ border:1px solid var(--camp-line);box-shadow:0 4px 16px #0b171773
+}
+#camp-migration .camp-origin{display:grid;gap:.24em;padding-right:1.2em;border-right:1px solid var(--camp-line)}
+#camp-migration strong{font:600 1.12em var(--serif);color:#ffe2a6}
+#camp-migration small{color:#cad9c2;font-size:.91em}
+#camp-migration button{white-space:nowrap;padding:.65em .95em;border:1px solid var(--camp-line)}
+#camp-migration #camp-load:enabled,#camp-migration #camp-outpost:enabled{
+ color:#fff1c3;border-color:#e0bb74;background:linear-gradient(#977044,#714421)
+}
+#camp-numbers{gap:1.2em;padding:0 .4em}
+#camp-numbers div{gap:.45em;font-weight:600}
+#camp-numbers output{min-width:1.3em;font-variant-numeric:tabular-nums;text-align:center}
+#camp-numbers button{font-size:1.2em;background:#45635455;padding:.22em .5em}
+#camp-migration button:hover:enabled,#camp-person #camp-auto[aria-pressed=true]{background:#366657;filter:brightness(1.16)}
+#camp-migration button:disabled{opacity:.48;cursor:default}
+#camp-person #camp-auto{color:#d2efc6;border-color:#8dbca5;background:#214d43}

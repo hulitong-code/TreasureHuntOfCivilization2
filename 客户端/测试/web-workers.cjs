@@ -116,7 +116,7 @@ async function run(){
   assert.ok(await page.isVisible('#founder'));
   assert.equal(await page.locator('.camp-resident,[data-map="town-1"]').count(),0);
   assert.deepEqual(errors,[]);
-  console.log('通过劳作队铺路与重复生产、农耕者开田、迁居队设立聚点、分聚点生产、人口切换和重开。');
+  console.log('通过劳作队铺路与重复生产、农耕者开田、开拓者设立聚点、分聚点生产、人口切换和重开。');
  }finally{await browser.close()}
 }
 run().catch(e=>{console.error(e);process.exitCode=1});

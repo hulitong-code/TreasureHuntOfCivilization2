@@ -127,7 +127,7 @@ async function run(){
   await cancel();
   await waitFor({selected:'',fields:'1',ap:'5'});
 
-  // 勘察只影响迁居。劳作队、勘河人和迁居队分别接受自己的指令。
+  // 勘察只影响迁居。劳作队、勘河人和开拓者分别接受自己的指令。
   await train(2);
   assert.ok(await camp.locator('#camp-task').isDisabled());
   assert.match(await camp.locator('#camp-task').innerText(),/先勘察/);

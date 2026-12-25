@@ -118,7 +118,7 @@ async function run(){
   await click('#founder');
   assert.deepEqual(await actions(),['found']);
   assert.deepEqual(errors,[]);
-  console.log('建聚点、生产取消与恢复、行军、揭雾、劳作队分工、勘河人勘察、迁居队转移住户和重开已通过。');
+  console.log('建聚点、生产取消与恢复、行军、揭雾、劳作队分工、勘河人勘察、开拓者转移住户和重开已通过。');
  }finally{await browser.close()}
 }
 run().catch(e=>{console.error(e);process.exitCode=1});

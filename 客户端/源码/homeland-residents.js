@@ -14,7 +14,7 @@ function workers(){
  team.userData.walk=(time,moving,span,ground,selected,job)=>{
   walk(time,moving,span,ground,selected);
   const task=job?.phase==='work'?job.kind:null;
-  const dig=task==='build'||task==='house'||task==='road'||task==='drain';
+  const dig=task==='build'||task==='house'||task==='road'||task==='drain'||task==='canal';
   // 原步态每帧重置胸骨，叠加错开节奏的挥槌、探路和负重动作。
   team.scale.setScalar(detail?.visible?1.03:1.42);
   if(!task)return;

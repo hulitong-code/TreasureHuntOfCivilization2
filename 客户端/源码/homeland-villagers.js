@@ -169,16 +169,13 @@ function outpostPlaces(group,land,site){
  return spots;
 }
 
-function createCrowd(group,land,name,capacity,scaleFactor){
+function createFigures(group,land,name,capacity,scaleFactor){
  const crowd=new T.Group();
- crowd.name=name+' · 村中百姓';crowd.visible=false;group.add(crowd);
+ crowd.name=name;crowd.visible=false;group.add(crowd);
  const {men,women,leg,basket,batches}=figures(crowd,capacity);
  const pivot=new T.Object3D(),joint=new T.Object3D(),part=new T.Object3D();
  const world=new T.Matrix4(),base=new T.Matrix4(),color=new T.Color();
  const tones=[0xfff6e1,0xf7ecff,0xffdfbe,0xddd7ed];
- // 男女分别编号。每次训练只移除该性别最后一人，不挪动其他人的位置。
- const occupied=new Array(capacity*2);
- let previous;
  function limb(mesh,x,y,z,pitch,roll){
   part.position.set(x,y,z);part.rotation.set(pitch,0,roll);part.updateMatrix();
   mesh.setMatrixAt(mesh.count++,world.multiplyMatrices(base,part.matrix));
@@ -186,11 +183,12 @@ function createCrowd(group,land,name,capacity,scaleFactor){
  function draw(i,woman,p,time){
   const {body,arm}=woman?women:men;
   const phase=1.97*i,cycle=(.75+.037*(i%5))*time+phase;
-  const x=p.x+p.r*sin(cycle),z=p.z;
+  const x=p.x+(p.r||0)*sin(cycle),z=p.z;
   const walking=p.r>0,speed=walking?abs(cos(cycle)):0;
-  const stride=.284*speed*sin(time*9.1+phase);
-  const work=(1-speed)*(.5+.5*sin(2.46*cycle));
-  const yaw=walking?1.54*Math.tanh(5*cos(cycle)):p.yaw+.15*sin(cycle);
+  const convoy=p.moving!==undefined;
+  const stride=(p.moving ? .43 : .284*speed)*sin(time*9.1+phase);
+  const work=convoy?0:(1-speed)*(.5+.5*sin(2.46*cycle));
+  const yaw=convoy?p.yaw:walking?1.54*Math.tanh(5*cos(cycle)):p.yaw+.15*sin(cycle);
   const scale=scaleFactor*((woman?.43:.453)+.017*cos(i*4));
   pivot.position.set(x,land.ground(x,z)+scale*(.425-.043*abs(stride)),z);
   pivot.rotation.y=yaw;pivot.scale.setScalar(scale);pivot.updateMatrix();
@@ -206,10 +204,30 @@ function createCrowd(group,land,name,capacity,scaleFactor){
   }
   if(i%3!==1)limb(basket,0,.151,-.185,-.081,0);
  }
- return function update(options,population,time,units=[],party){
+ function clear(){
   for(const m of batches)m.count=0;
-  crowd.visible=!!population&&(population.men+population.women>0);
-  if(!crowd.visible)return;
+  crowd.visible=false;
+ }
+ function finish(){
+  crowd.visible=leg.count>0;
+  for(const m of batches){
+   m.instanceMatrix.needsUpdate=true;
+   if(m.instanceColor)m.instanceColor.needsUpdate=true;
+   m.computeBoundingSphere();
+  }
+ }
+ clear();
+ return {draw,clear,finish};
+}
+
+function createCrowd(group,land,name,capacity,scaleFactor){
+ const {clear,draw,finish}=createFigures(group,land,name+' · 村中百姓',capacity,scaleFactor);
+ // 男女分别编号。每次训练只移除该性别最后一人，不挪动其他人的位置。
+ const occupied=new Array(capacity*2);
+ let previous;
+ return function update(options,population,time,units=[],party){
+  clear();
+  if(!population||!(population.men+population.women))return;
   if(options!==previous){previous=options;occupied.fill(null)}
   // 只让被队伍占用位置的村民让路，其余人保持原来的活动范围。
   const blocked=({x,z,r})=>party&&distance(party,x,z)<r+.43||units.some(u=>distance(u,x,z)<r+.38);
@@ -222,20 +240,75 @@ function createCrowd(group,land,name,capacity,scaleFactor){
    }
    if(occupied[i])draw(i,woman,occupied[i],time);
   }
-  for(const m of batches){
-   m.instanceMatrix.needsUpdate=true;
-   if(m.instanceColor)m.instanceColor.needsUpdate=true;
-   m.computeBoundingSphere();
+  finish();
+ };
+}
+
+// 开拓者在前，村民在后交错随行。靠近河岸、院落时优先向队伍两侧收拢。
+function formation(group,land,state,unit,occupied){
+ const {men,women}=unit.passengers,yaw=unit.yaw||0,dx=sin(yaw),dz=cos(yaw);
+ const nearby=(group.userData.objects||[]).filter(o=>
+  (o.id==='council'||o.id==='cottage'||o.id==='tower')&&distance(o,unit.x,unit.z)<4);
+ const places=[];
+ function tryPlace(side,back,gap=.33){
+  const x=unit.x+side*dz-back*dx,z=unit.z-side*dx-back*dz;
+  if(!land.passable(x,z,true)||occupied.some(o=>distance(o,x,z)<gap))return;
+  if(nearby.some(o=>distance(o,x,z)<.55*o.r+.09))return;
+  if(state.houses?.some(h=>distance(h.site,x,z)<.75))return;
+  const p={x,z,yaw,moving:!!unit.moving};
+  occupied.push(p);places.push(p);
+ }
+ const count=men+women;
+ for(let row=0;row<4&&places.length<count;row++){
+  for(const side of [-.46,.46,0]){
+   tryPlace(side,.46+row*.44+(side?0:.13));
+   if(places.length===count)break;
   }
+ }
+ // 满员通过狭窄浅滩时，先尝试正常间距，再缩短间距排成窄队。
+ for(const step of [.42,.28]){
+  for(let ring=1;ring*step<=2.53&&places.length<count;ring++){
+   for(let i=0;i<6*ring&&places.length<count;i++){
+    const a=(i%2?-1:1)*Math.ceil(i/2)*Math.PI/(3*ring);
+    tryPlace(step*ring*sin(a),step*ring*cos(a),step*.8);
+   }
+  }
+ }
+ return places;
+}
+
+export function createConvoys(group,land){
+ // 只为视野内的随行者分配实例。解散、落户或调离时清空，后续队伍复用。
+ const batches=[],capacity=24;
+ return function update(state,view){
+  for(const batch of batches)batch.clear();
+  let occupied=state.units,total=0;
+  for(const u of state.units){
+   if(u.id!==2||!u.passengers)continue;
+   if(abs(u.x-view.x)>view.w/2+1||abs(u.z-view.z)>view.h/2+4)continue;
+   if(occupied===state.units)occupied=state.units.slice();
+   const places=formation(group,land,state,u,occupied);
+   let {men,women}=u.passengers;
+   for(let i=0;i<places.length;i++){
+    const index=Math.floor(total/capacity);
+    batches[index]??=createFigures(group,land,'开拓者 · 随行平民',capacity,1.03);
+    const woman=!men||!!women&&i%2===1;
+    if(woman)women--;else men--;
+    batches[index].draw(i,woman,places[i],state.time);
+    total++;
+   }
+  }
+  for(let i=0;i*capacity<total;i++)batches[i].finish();
+  return occupied;
  };
 }
 
 export function createVillagers(group,land){
  const update=createCrowd(group,land,'苇湾',36,.94);
  let previous=-1,options;
- return ({time,population,founded,moved=0,party,units})=>{
+ return ({time,population,founded,moved=0,party,units},occupied=units)=>{
   if(founded&&moved!==previous){options=places(land,moved);previous=moved}
-  update(options,founded?population:null,time,units,party);
+  update(options,founded?population:null,time,occupied,party);
  };
 }
 

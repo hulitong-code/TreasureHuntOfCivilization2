@@ -120,7 +120,7 @@ test('整帧越过任务与小步推进结果一致',()=>{
   const a=createHomeland(map,()=>true),b=createHomeland(map,()=>true);
   for (const kind of Object.keys(orders)) {
     for(const game of [a,b]){
-      const sites={road:point(-3.2,1.8),build:deposit,house:point(-6.6,0)};
+      const sites={canal:[point(.2,1),point(.2,0)],road:point(-3.2,1.8),build:deposit,house:point(-6.6,0)};
       const args=sites[kind]?[sites[kind],createLocalMarch(map,map.ground),game.state.units[0]]:[0];
       assert.equal(game.issue(kind,...args),'');
     }
@@ -407,13 +407,13 @@ test('聚点成立后劳作队不能代替专职人物，选错人物不会扣�
   g.tick(30);
   // 新址已勘察，排除勘察前置条件造成的误判。
   const surveyed=structuredClone(state);
-  for(const unit of [crew,scout,farmer])assert.match(g.issue('move',undefined,march,unit),/迁居队/);
+  for(const unit of [crew,scout,farmer])assert.match(g.issue('move',undefined,march,unit),/开拓者/);
   assert.deepEqual(state,surveyed);
   march.tick(crew,30);
   assert.deepEqual(position(crew),position(plot));
 });
 
-test('勘河人、劳作队和迁居队各自往返，农耕者抵达田地后开垦，沿途避开深水、峭壁和聚点院墙',()=>{
+test('勘河人、劳作队和开拓者各自往返，农耕者抵达田地后开垦，沿途避开深水、峭壁和聚点院墙',()=>{
   for(const seed of ['苇湾','河洛']){
     const {game:g,march,terrain,crew,scout,settler,farmer}=specialists(seed),{state}=g;
     function checkPath(unit,last){
