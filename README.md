@@ -1,8 +1,26 @@
 # 利葛特的文明求索2
 
+<p align="center">
+  <img src="docs/screenshots/01-main-menu.png" alt="《文明求索2》主界面：河谷晨曦" width="100%">
+</p>
+
 以中国历史为背景的回合制文明经营教育游戏。玩家在七章、从夏到清的朝代段落中建城、修路、通商、处理地方争端，经营方式决定旧朝怎样失去统治，也决定新朝接手时还能做多少事。
 
 当前版本：**美术预览版 0.1.0**（Electron + Three.js，君主图鉴与主界面可运行，战役玩法尚未开放）。
+
+## 游戏截图
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/02-emperor-gallery.png" alt="君主图鉴：大禹" width="100%"></td>
+    <td width="50%"><img src="docs/screenshots/03-dayu-closeup.png" alt="大禹模型近景" width="100%"></td>
+  </tr>
+  <tr>
+    <td colspan="2"><img src="docs/screenshots/04-graphics-settings.png" alt="画面设置" width="100%"></td>
+  </tr>
+</table>
+
+> 以上为美术预览版 0.1.0 的实机画面：主界面、君主图鉴（大禹 3D 模型可旋转缩放）、画面设置。
 
 ## 仓库结构
 
@@ -12,6 +30,7 @@
 | `君主/` | 君主 3D 模型与制作资料（大禹模型、木耒道具、参考图、提示词） |
 | `剧情设计.md` | 战役剧情、朝代交接与玩法设计 |
 | `王朝末局与传承设计.md` | 王朝末期与跨朝传承的具体机制设计 |
+| `docs/screenshots/` | README 展示用的实机截图 |
 | `发布/` | 打包产物（App、Windows 压缩包、预览截图）。**不入库**，见下方说明 |
 
 ## 运行
