@@ -54,7 +54,15 @@ async function run(){
  for(const file of ['world.css','figures.js'])copy(file);
  // 网页直接从场景源码打包，不覆盖离线客户端上一次发布的渲染脚本。
  const source=path.join(client,'源码');
- requireSource('esbuild').buildSync({absWorkingDir:source,
+ // 只收录正式游戏的资源。图鉴人物和行军观景专用的模型仍在各自页面加载。
+ const separate=new Set(['Dayu_Leisi','ai','houyi','mi','tushan','yi','zhu','gaoan','shitan','weiwan',
+  'kiln','granary','watchhut','weavery','millet','pine','oak','willow','canoe','cliff','landing','cottage','tower','bank','reed']);
+ const models={};
+ for(const file of glbs){
+  const name=path.basename(file);
+  if(!separate.has(path.basename(name,'.glb')))models[name]=stamp('assets/4k/'+name);
+ }
+ requireSource('esbuild').buildSync({absWorkingDir:source,define:{__HOMELAND_MODELS__:JSON.stringify(models)},
    stdin:{resolveDir:source,contents:"import './scene.js'; import './homeland.js'; import './leader-stage.js';"},bundle:true,minify:true,
    outfile:path.join(output,'scene.js')});
  for(const file of ['web.css','brand.css','brand.js','leaders.css','leaders.js'])copy(file,file,__dirname);
@@ -102,7 +110,7 @@ async function run(){
 <link rel="icon" href="./icon.png">
 <link rel="canonical" href="https://3swordsmen.com/wenming2/">`)
   .replace('<script defer src="scene.js">','<link rel="stylesheet" href="./web.css">\n<link rel="stylesheet" href="./brand.css">\n<script defer src="brand.js"></script>\n<script defer src="scene.js">')
-  .replace('<main id="home">','<main id="home"><div class="web-brand"><a href="https://3swordsmen.com/">三剑客</a><span id="delivery">4K 模型 · 0.2.22</span><a id="atlas-link" href="?view=atlas">伊洛河谷舆图</a><a id="river-link" href="?view=village">看村落</a></div>')
+  .replace('<main id="home">','<main id="home"><div class="web-brand"><a href="https://3swordsmen.com/">三剑客</a><span id="delivery">4K 模型 · 0.2.23</span><a id="atlas-link" href="?view=atlas">伊洛河谷舆图</a><a id="river-link" href="?view=village">看村落</a></div>')
   .replace('<button data-cmd="world" class="selected">','<button data-cmd="play" class="selected"><span>正式游戏</span><em>伊洛河谷</em></button>\n   <button data-cmd="world">')
   .replace('</head>', '<link rel="stylesheet" href="./leaders.css">\n<script defer src="./leaders.js"></script>\n</head>')
   .replace('<main id="world"', leaders+'\n<main id="homeland" hidden aria-label="正式游戏 · 河畔奠基"></main>\n<main id="world"')
@@ -111,27 +119,31 @@ async function run(){
   .replace('本版可在随机河谷调动队伍','建成苇湾后，劳作队负责疏沟、建场、建屋和铺路。派勘河人自动探路，农耕者沿河渠开田，开拓者携民定居。还可在随机河谷调动队伍')
   .replace('战役尚未开放。','后续时代尚未开放。')
   .replace('data-cmd="exit"><span>退出游戏','data-cmd="site"><span>返回官网')
-  .replaceAll('0.2.0','0.2.22').replaceAll('夏代预览版', '夏代网页版');
+  .replaceAll('0.2.0','0.2.23').replaceAll('夏代预览版', '夏代网页版');
  write('client.js',read('client.js').replace("home:'exit'",'home:null')
   .replace("'gallery', 'world']", "'gallery', 'world', 'homeland', 'leaders']")
   .replace('function display(page) {', "function display(page) {\n    if (current === 'leaders' && page !== 'leaders') window.closeLeaders(page === 'homeland');")
+  .replace('if (dialog.open) dialog.close();\n    syncPause();', "if (dialog.open) dialog.close();\n    if (current === 'homeland' && page === 'leaders') suspended = false; else syncPause();")
   .replace("current === 'world' && !!modal()", "(current === 'world' || current === 'homeland') && !!modal()")
   .replace('window.suspendWorld?.(suspended);', "if (current === 'homeland') window.suspendHomeland(suspended); else window.suspendWorld?.(suspended);")
-  .replace('window.leaveWorld?.();', "window.leaveWorld?.();\n    if (current === 'homeland' && page !== 'homeland') window.leaveHomeland();")
+  .replace('window.leaveWorld?.();', "window.leaveWorld?.();\n    if (current === 'homeland' && page !== 'homeland' && page !== 'leaders') window.leaveHomeland();")
   .replace('window.applyWorldSettings?.(config());', 'window.applyWorldSettings?.(config());\n    window.applyHomelandSettings(config());')
-  .replace('  function command(cmd, id)', `  window.playHomeland = () => {
-    display('homeland');
-    try { window.startHomeland(config()); }
-    catch (error) {
-      console.error(error);
-      display('home');
-      toast('河畔载入失败，请检查网络与浏览器图形加速。');
-    }
+  .replace('  function command(cmd, id)', `  window.playHomeland = (source = 'direct') => {
+    display('leaders');
+    window.openLeaders();
+    window.loadLeader(config(), source);
   };
   function command(cmd, id)`)
   .replace("case 'world':", `case 'play': display('leaders'); window.openLeaders(); break;
       case 'confirm-leader': window.loadLeader(config()); break;
-      case 'leader-back': if (!window.backToLeaders()) command('home'); break;
+      case 'leader-back': {
+        const target = window.backToLeaders();
+        if (target === 'paused') {
+          display('homeland');
+          showDialog('pause');
+        } else if (target !== 'choose') command('home');
+        break;
+      }
       case 'start-leader':
         if (current === 'leaders' && window.leaderReady()) {
           display('homeland');

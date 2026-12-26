@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {warmSurfaces} from './surfaces.js';
 
 // 共享实拍底色与 OpenGL 法线，地形变动仅重建混合权重。
 // 将地貌、海拔、坡度作为混合依据，避免重复的纹理边缘。
@@ -15,23 +16,65 @@ export function groundFiltering(aniso=4){
   if(tex.image)tex.needsUpdate=true;
  }
 }
-// 复用地表实际发出的请求。可选高清模型继续按镜头位置流式载入。
+// 地表和图标的 load 事件可能早于像素解码。超时也必须允许手动重试。
+async function decoded(request){
+ let timer;
+ try{
+  const ready=async()=>{
+   const image=await request;
+   await image.decode();
+   return image;
+  };
+  return await Promise.race([ready(),new Promise((_,reject)=>{
+   timer=setTimeout(()=>reject(Error('河谷贴图载入超时')),60000);
+   timer.unref?.();
+  })]);
+ }finally{clearTimeout(timer)}
+}
+
+// 全部地表共用一次请求，不依赖镜头是否看得见山崖、河岸或农田。
 const groundLoads=[];
-export async function waitForGround(onProgress){
- let completed=0;
- await Promise.all(groundLoads.map(async load=>{
-  if(await load())onProgress(++completed,groundLoads.length);
- }));
- if(completed<groundLoads.length)throw new Error('河谷地表未能完整载入');
+export async function waitForGround(onProgress,signal,root=document.getElementById('homeland')){
+ if(signal?.aborted)return;
+ for(const id of [...layers,'cliff_side']){field(id,false);field(id,true)}
+ coverMap();shingleMap();
+ const jobs=groundLoads.map(async load=>{
+  if(!await load())throw Error('河谷地表未能完整载入');
+ });
+ jobs.push(warmSurfaces(signal));
+ if(document.fonts)jobs.push(document.fonts.ready);
+ for(const image of root?.querySelectorAll('img[src]')??[]){
+  jobs.push(decoded(image).catch(()=>{
+   if(signal?.aborted)return;
+   image.src=image.src;
+   return decoded(image);
+  }));
+ }
+ // 重选领袖时立刻结束本轮等待，共享纹理留给下一局，旧回调不能更新进度。
+ let completed=0,closed=false,abort;
+ const ready=Promise.all(jobs.map(job=>job.then(()=>{
+  if(!closed&&!signal?.aborted)onProgress?.(++completed,jobs.length);
+ })));
+ try{
+  if(signal)await Promise.race([ready,new Promise(resolve=>{
+   abort=resolve;
+   signal.addEventListener('abort',abort,{once:true});
+  })]);
+  else await ready;
+ }finally{
+  closed=true;
+  signal?.removeEventListener('abort',abort);
+ }
 }
 
 // 每张图共享一次请求。网络短暂断开时重试一次，手动重试只补缺失的图。
 function groundTexture(url){
  const map=new T.Texture(),loader=new T.ImageLoader();
+ const request=()=>decoded(loader.loadAsync(url));
  let pending;
  function load(){
   if(pending)return pending;
-  pending=loader.loadAsync(url).catch(()=>loader.loadAsync(url)).then(image=>{
+  pending=request().catch(request).then(image=>{
    map.image=image;
    map.needsUpdate=true;
    return true;

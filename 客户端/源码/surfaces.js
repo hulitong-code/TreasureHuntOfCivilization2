@@ -73,6 +73,16 @@ const recipes={
  linen:{repeat:15,relief:.18,tint:.12,floor:.52,edge:.038}
 };
 
+// 每类材质只计算一张起伏图。分次生成，让低性能设备能继续绘制加载页。
+export async function warmSurfaces(signal){
+ for(const type of Object.keys(recipes)){
+  if(tiles.has(type))continue;
+  await new Promise(resolve=>setTimeout(resolve,0));
+  if(signal?.aborted)return;
+  relief(type);
+ }
+}
+
 export function finishSurface(material,id,geometry){
  if(!material?.isMeshStandardMaterial||finished.has(material))return;
  finished.add(material);

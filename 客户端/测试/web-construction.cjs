@@ -35,7 +35,8 @@ async function run(){
   await page.locator('#founder').waitFor({timeout:90000});
   await waitForModels(['hallframe','logboat']);
   assert.equal((await read()).foundation,'0');
-  assert.ok(!models.has('council.glb'));
+  assert.ok(models.has('council.glb'),'加载时已缓存主政厅');
+  assert.ok(await page.isHidden('#camp-hub'));
   await tick(1);await shot('start');
   await page.click('#founder');await page.click('[data-order=found]');
   for(const stage of [10,34,62,88]){
@@ -43,7 +44,7 @@ async function run(){
    const {foundation,founded}=await read();
    console.log('营建进度',foundation);
    assert.ok(+foundation>=stage&&+foundation<stage+7);
-   assert.equal(founded,'0');assert.ok(!models.has('council.glb'));
+   assert.equal(founded,'0');assert.ok(await page.isDisabled('#camp-hub'));
    await shot(stage);
   }
   await tick(8);

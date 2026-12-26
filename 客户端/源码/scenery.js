@@ -1,9 +1,9 @@
 import {finishSurface} from './surfaces.js';
 import {thatchRoof} from './homeland-thatch.js';
-import {readModel} from './assets.js';
+import {loadModel} from './assets.js';
+import {modelResource,collectingModels} from './homeland-preload.js';
 import {canopyDetail} from './canopy.js';
 import * as T from 'three';
-import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 // 网页近景使用 Tripo 和 Meshy 模型，远处共用程序林带和院舍。
 const sizes={clanwatch:3,loamhome:8,clayforge:4,cordwood:8,griststone:6,millettray:6,
@@ -41,7 +41,6 @@ const windDepth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking});
 windDepth.onBeforeCompile=groveWind;
 const dock=new Set(['canoe','landing','logboat']);
 const cache=new Map();
-const loader=new GLTFLoader();
 // 每次移动视角都按当前画面重排。已经开始的下载保留，尚未开始的旧视野草木让位给山体与建筑。
 // 屋檐与工场在极致档保留更高的纹理层级，细草和小陶罐按投影大小限幅。
 const focusModels=new Set(['council','reedhouse','loamhome','lodge','farmstead','clanwatch','logcamp','rockcamp']);
@@ -56,11 +55,8 @@ const queue=[];
 let active=0;
 function pump(){
  while(active<3&&queue.length){
-  const entry=queue.shift();
-  if(!entry.load)continue;
+  const run=queue.shift();
   active++;
-  const run=entry.load;
-  entry.load=null;
   run().finally(()=>{active--;pump()});
  }
 }
@@ -70,9 +66,7 @@ function release(asset){
  for(const t of asset.maps){t.dispose();t.image?.close?.()}
 }
 async function load(id,res){
- const file=id+'.glb';
- const buf=await readModel(file);
- const {scene}=await loader.parseAsync(buf,'');
+ const scene=await loadModel(id+'.glb');
  const bounds=new T.Box3().setFromObject(scene,true);
  const size=bounds.getSize(new T.Vector3()),center=bounds.getCenter(new T.Vector3());
  const scale=1/(trees.has(id)?size.y:Math.max(size.x,size.z));
@@ -196,17 +190,13 @@ async function load(id,res){
 function request(id,res){
  let entry=cache.get(id);
  if(entry?.res===res)return entry;
- release(entry?.asset);
- entry={res};cache.set(id,entry);
- entry.load=async()=>{
-  if(cache.get(id)!==entry)return;
-  try{
-   const asset=await load(id,res);
-   if(cache.get(id)===entry)entry.asset=asset;
-   else release(asset);
-  }
-  catch{entry.failed=true;console.warn('地貌模型载入失败，保留远景细节',id)}
- };
+ release(entry?.model.asset);
+ entry={res,model:modelResource(id,async()=>{
+  const asset=await load(id,res);
+  if(cache.get(id)!==entry)release(asset);
+  return asset;
+ })};
+ cache.set(id,entry);
  return entry;
 }
 
@@ -269,15 +259,14 @@ export function createScenery(scene){
     ordered.sort((a,b)=>rank(a)-rank(b));
     for(const id of batches.keys())if(!visible[id])render(id,[],time);
    }
-   if(missing){
+   if(missing||collectingModels()){
     missing=false;loading=0;queue.length=0;
     for(const [id,points] of ordered){
      const current=batches.get(id);
      const entry=request(id,textureLimit(id,res));
      if(current&&entry!==current.entry){clear(current);batches.delete(id)}
-     if(entry.load)queue.push(entry);
-     const asset=entry.asset;
-     if(!asset){if(!entry.failed){missing=true;loading++}continue}
+     const asset=entry.model(queue);
+     if(!asset){if(!entry.model.failed){missing=true;loading++}continue}
      if(!batches.has(id)){
       const meshes=asset.parts.map(({geometry,material,detail})=>{
        const m=new T.InstancedMesh(geometry,material,sizes[id]);

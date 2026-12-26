@@ -20,7 +20,8 @@
   $('leader-dots').append(dot);
   return dot;
  });
- let tipIndex=0,requested=false,context,gain,job;
+ let tipIndex=0,requested=false,context,gain,job,source,timer;
+ const restoring=()=>source==='paused'||source==='resume';
  function tip(n){
   tipIndex=(n+tips.length)%tips.length;
   $('leader-tip').textContent=tips[tipIndex];
@@ -80,8 +81,9 @@
  function phase(loading){
   page.dataset.phase=loading?'loading':'choose';
   $('leader-title').textContent=loading?'伊洛河谷':'领袖选择';
-  back.querySelector('span').textContent=loading?'重选':'返回';
-  back.setAttribute('aria-label',loading?'重选领袖':'返回主菜单');
+  const choose=loading&&source==='new';
+  back.querySelector('span').textContent=choose?'重选':'返回';
+  back.setAttribute('aria-label',choose?'重选领袖':source==='paused'?'返回原局':'返回主菜单');
   button.hidden=$('leader-load').hidden=$('leader-foot').hidden=!loading;
   page.querySelector('.ld-list').hidden=loading;
   page.scrollTop=page.querySelector('.ld-story').scrollTop=0;
@@ -89,49 +91,53 @@
  }
  function progress(value,message){
   bar.value=value;
-  status.textContent=message;
+  status.textContent=value>0&&value<100?message+'　'+value+'%':message;
  }
  // 给浏览器一次绘制加载画面的机会，再创建场景。重选时旧回调不能解锁新一局。
  const paint=()=>new Promise(requestAnimationFrame);
- async function prepare(settings){
+ async function prepare(settings,retry=false){
   const controller=job=new AbortController();
   const {signal}=controller;
-  progress(5,'正在生成地形');
+  progress(2,restoring()?'正在读取存档':'正在生成地形');
   start.disabled=true;
-  start.textContent='开始游戏';
+  start.textContent='载入中…';
   start.onclick=null;
   await paint();await paint();
   if(signal.aborted)return;
   land.inert=true;
   land.hidden=false;
   try{
-   await window.startHomeland(settings,{signal,progress});
+   await window.startHomeland(settings,{signal,progress,source,retry});
    if(signal.aborted)return;
    progress(100,'伊洛河谷已就绪');
+   start.textContent=restoring()?'继续游戏':'开始游戏';
    start.disabled=false;
+   if(source==='direct'){start.click();return}
    if(document.activeElement===button&&button.matches(':focus-visible'))start.focus({preventScroll:true});
   }catch(error){
    if(signal.aborted)return;
    console.error(error);
-   window.leaveHomeland();
+   controller.abort();
    land.hidden=true;
-   progress(0,'河谷载入失败，请检查网络或图形加速');
+   progress(0,error.archive?'存档无法还原，请返回选择其他进度':'资源载入失败，请检查网络或图形加速后重试');
    start.textContent='重新加载';
    start.disabled=false;
-   start.onclick=e=>{e.stopPropagation();controller.abort();prepare(settings)};
+   start.onclick=e=>{e.stopPropagation();prepare(settings,true)};
   }
  }
- function leaveStory(entering){
+ function leaveStory(entering,rollback=false){
   if(!job)return;
   job.abort();
   job=null;
+  clearInterval(timer);
   requested=false;
   voice.pause();
   if(voice.readyState)voice.currentTime=0;
   renderVoice();
   if(!entering){
-   if(!land.hidden)window.leaveHomeland();
-   land.hidden=true;
+   land.hidden=!rollback;
+   if(rollback)window.rollbackHomeland();
+   else window.leaveHomeland();
   }
   land.inert=false;
  }
@@ -141,10 +147,15 @@
   phase(false);
   entrance();
  };
- window.loadLeader=settings=>{
+ window.loadLeader=(settings,from='new')=>{
   if(job||page.hidden||confirm.disabled)return;
+  source=from;
   $('menu-music').pause();
+  $('xia-music').pause();
   tip(0);
+  timer=setInterval(()=>{
+   if(!motion.matches&&!document.hidden&&!$('leader-load').matches(':hover,:focus-within'))tip(tipIndex+1);
+  },9000);
   phase(true);
   window.leaderStage.confirm();
   prepare(settings);
@@ -152,12 +163,12 @@
   if($('music-volume').valueAsNumber)play();
   else renderVoice();
  };
- window.leaderReady=()=>!!job&&bar.value===100;
+ window.leaderReady=()=>!!job&&!job.signal.aborted&&bar.value===100;
  window.backToLeaders=()=>{
-  if(!job)return false;
-  leaveStory(false);
-  phase(false);
-  return true;
+  if(!job)return 'home';
+  leaveStory(false,source==='paused');
+  if(source==='new'){phase(false);return 'choose'}
+  return source==='paused'?'paused':'home';
  };
  window.closeLeaders=entering=>{
   leaveStory(entering);

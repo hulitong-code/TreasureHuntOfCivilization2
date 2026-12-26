@@ -1,8 +1,8 @@
 import {finishModel} from './surfaces.js';
 import * as T from 'three';
-import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import {readModel} from './assets.js';
+import {loadModel} from './assets.js';
+import {modelResource} from './homeland-preload.js';
 import {buildCompany} from './companies.js';
 import {fitCompany,unitScale} from './homeland-scale.js';
 
@@ -120,14 +120,12 @@ export function createActors(scene,ground,founder){
   crew.visible=false;
   scene.add(chief,crew);
   let disposed=false;
-  async function dressChief(){
-    const bytes=await readModel('Dayu.glb');
-    if(disposed)return;
-    const {scene:model}=await new GLTFLoader().parseAsync(bytes,'');
-    if(disposed){release(model);return}
+  const dressChief=modelResource('奠基者',async()=>{
+    const model=await loadModel('Dayu.glb');
+    if(disposed){release(model);return true}
     const box=new T.Box3().setFromObject(model,true);
     const height=box.max.y-box.min.y;
-    if(!(height>0&&Number.isFinite(height))){release(model);return}
+    if(!(height>0&&Number.isFinite(height))){release(model);throw Error('奠基者模型高度无效')}
     const pivot=new T.Group(),scale=1.1/height;
     pivot.add(model);
     pivot.scale.setScalar(scale);
@@ -139,8 +137,8 @@ export function createActors(scene,ground,founder){
     body.add(pivot);
     body.remove(fallback);
     release(fallback);
-  }
-  dressChief().catch(error=>console.warn('大禹模型载入失败，保留河畔奠基者',error));
+    return pivot;
+  });
 
   // 对应治水工匠的前排和右后排，搬家途中才背起行装。
   const basket=pack(),packs=[basket,basket.clone()];
@@ -149,6 +147,7 @@ export function createActors(scene,ground,founder){
   function update(time,party,selected,founded){
     if(disposed)return;
     chief.visible=!founded;
+    if(chief.visible)dressChief();
     body.rotation.y=.26+.032*Math.sin(.77*time)-(selected ? .16 : 0);
     body.scale.y=body.scale.x*(1+Math.sin(time*2.21)*.005);
     crew.visible=!!party;

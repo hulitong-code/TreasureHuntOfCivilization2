@@ -1,15 +1,16 @@
 import {createLibrary,request,siteToken,tokenKey,validSave} from './homeland-save.js';
+import {bindSlots} from './homeland-slots.js';
 
 function stamp(save){
  return new Date(save.savedAt).toLocaleString('zh-CN',{
-  month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false
+  month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false
  });
 }
 function summary(save){
  if(!save)return '暂无存档';
  if(!validSave(save))return '存档不兼容';
  const s=save.game.state;
- return (s.founded?'苇湾 · '+(1+s.outposts.length)+' 个聚点':'伊洛河谷 · 奠基')+
+ return (s.founded?(1+s.outposts.length)+' 个聚点 · '+s.units.length+' 支队伍':s.building?'苇湾 · 营建中':'伊洛河谷 · 奠基')+
   '　'+Math.floor(s.time/60)+' 分 '+Math.floor(s.time%60)+' 秒　'+stamp(save);
 }
 
@@ -17,10 +18,14 @@ function summary(save){
 export function bindArchive(){
  const $=id=>document.getElementById(id);
  const play=$('menu').querySelector('[data-cmd=play]');
- play.insertAdjacentHTML('afterend','<button type="button" id="archive-continue" disabled><span>继续游戏</span><em>读取中</em></button>');
+ play.insertAdjacentHTML('afterend',`
+  <button type="button" id="archive-continue" disabled><span>继续游戏</span><em>读取中</em></button>
+  <button type="button" id="archive-load" disabled><span>读取存档</span><em>选择进度</em></button>`);
  document.querySelector('.web-brand').insertAdjacentHTML('beforeend','<button type="button" id="archive-account">CUP 账号</button>');
  $('pause').querySelector('[data-cmd=close]').insertAdjacentHTML('afterend',
-  '<button id="archive-save" hidden>保存游戏</button>');
+  `<button id="archive-manual" hidden>保存游戏</button>
+   <button id="archive-read" hidden>读取存档</button>
+   <button id="archive-save" hidden>快速保存</button>`);
  $('pause').insertAdjacentHTML('beforeend','<button id="archive-status" aria-live="polite" hidden></button>');
  document.body.insertAdjacentHTML('beforeend',`
   <dialog id="archive-panel" aria-labelledby="archive-title">
@@ -54,11 +59,16 @@ export function bindArchive(){
    session.protected=!!session.owner.record.save;
   }
   render();
- },()=>!!session?.owner);
+ },()=>!!session?.owner||!!pending||slots.active);
  let session,approved;
- let capture,pending,challenge='',loginID=0,started=false,writing=0,feedback='',last=-1;
+ let capture,pending,challenge='',loginID=0,writing=0,feedback='',last=-1;
  const land=$('homeland');
- const playing=()=>!!capture&&!land.hidden&&!land.inert;
+ const playing=()=>!!capture&&!pending&&!land.hidden&&!land.inert;
+ const slots=bindSlots({library,summary,capture:()=>capture(),onLoad:load,
+  onSaved:index=>{feedback='已保存到本机存档 '+index;render()}
+ });
+ $('archive-manual').onclick=()=>slots.open('save');
+ $('archive-load').onclick=$('archive-read').onclick=()=>slots.open('load');
  function message(p){
   if(!p)return '正在读取存档';
   if(p.conflict)return '存档冲突 · 选择进度';
@@ -74,9 +84,9 @@ export function bindArchive(){
   resume.querySelector('em').textContent=writing?'保存中':conflict?'选择进度':s?stamp(s):p?'暂无存档':'读取中';
   resume.title=summary(s);
   account.textContent=user?'CUP · '+user.name+(conflict?' !':p.record.pending?' · 待同步':''):'登录 CUP 账号';
-  save.hidden=status.hidden=!capture;
-  save.disabled=writing||!p;
-  status.textContent=(feedback||(session?.protected?'已有存档 · 手动保存可替换':message(p)))+'　›';
+  $('archive-manual').hidden=$('archive-read').hidden=save.hidden=status.hidden=!capture;
+  $('archive-load').disabled=$('archive-manual').disabled=$('archive-read').disabled=save.disabled=!!writing||!p;
+  status.textContent=(feedback||(session?.protected?'已有存档 · 快速保存后恢复自动保存':message(p)))+'　›';
   $('archive-owner').textContent=(user?user.name:'游客')+'　·　'+message(p);
   $('archive-info').textContent=summary(s);
   $('archive-conflict').hidden=!conflict;
@@ -113,11 +123,13 @@ export function bindArchive(){
  panel.onclose=()=>{loginID++;verify();form.reset();submit.disabled=false};
  function home(){
   if(playing()){
-   capture=null;started=false;
+   capture=null;
    $('pause').querySelector('[data-cmd=home]').click();
   }
  }
  async function changed(){
+  slots.close();
+  if(pending)$('pause').querySelector('[data-cmd=home]').click();
   if(playing()){
    const saved=persist(false,true);
    home();
@@ -183,29 +195,35 @@ export function bindArchive(){
  }
  $('archive-here').onclick=()=>resolve(false);
  $('archive-there').onclick=()=>resolve(true);
- resume.onclick=()=>{
+ function load(save,manual=false){
   const p=library.profile;
-  if(!p||p.conflict||p.token&&siteToken()!==p.token)return show('请先确认账号和存档。');
-  pending=p.record.save;
-  try{window.playHomeland()}finally{pending=null}
- };
+  if(!p||p.conflict||p.token&&siteToken()!==p.token||!validSave(save))return show('请先确认账号和存档。');
+  if(pending||writing)return;
+  const inGame=playing();
+  if(inGame&&!confirm('读取「'+summary(save)+'」？进入后将放弃当前未保存的进度。'))return;
+  // 在离开暂停菜单前固定账号和快照。直到玩家正式进入，返回时仍能恢复原局。
+  const backup=inGame?capture():null;
+  pending={save,manual,owner:p,backup};
+  window.playHomeland(backup?'paused':'resume');
+ }
+ resume.onclick=()=>load(library.profile?.record.save);
  play.addEventListener('click',e=>{
   const p=library.profile;
   if(p?.conflict){e.stopImmediatePropagation();show();return}
   if(!p||writing){e.stopImmediatePropagation();show('正在读取或保存进度，请稍候。');return}
-  if(p.record.save&&!confirm('开始新游戏？新进度保存时会替换当前存档。')){
+  if(p.record.save&&!confirm('开始新游戏？自动保存和快速保存会更新最新进度，手动存档仍会保留。')){
    e.stopImmediatePropagation();return;
   }
   approved=p.record.save?.id;
  },true);
  async function persist(force=false,final=false){
-  if(!playing()||!started||!final&&writing)return;
+  if(!playing()||!final&&writing)return;
   const run=session;
   let enqueued=false;
   try{
    const data=capture();
    if(!force&&(data.game.state.time===last||!data.game.state.founded&&!data.game.state.job))return;
-   // 直接链接或切换种子进入的新局在玩家明确保存前不能覆盖已有进度。
+   // 读取旧手动档、直达或切换种子时，先保护已有的最新进度。
    if(!run.owner)return;
    if(run.protected){
     if(!force||!confirm('用当前游戏替换已有存档？'))return;
@@ -222,27 +240,31 @@ export function bindArchive(){
   finally{if(enqueued)writing--;render()}
  }
  save.onclick=()=>persist(true);
- const refresh=()=>{if(!capture)library.refresh()};
+ const refresh=()=>{if(!capture&&!pending&&!slots.active)library.refresh()};
  window.addEventListener('storage',e=>{if(e.key===tokenKey||e.key===null)changed()});
  window.addEventListener('online',()=>playing()?persist(false):refresh());
  window.addEventListener('focus',refresh);
  document.addEventListener('visibilitychange',()=>{if(document.hidden)persist()});
  window.addEventListener('pagehide',()=>persist(false,true));
  setInterval(()=>{if(!$('pause').open&&!document.hidden)persist()},45000);
- refresh();
+ const ready=library.refresh();
  return {
-  get pending(){return pending},
-  start(read,loading){
-   const owner=library.profile,prior=owner?.record.save;
-   session={owner,protected:!!prior&&!pending&&prior.id!==approved};
-   approved=null;
-   capture=read;started=!loading;feedback='';last=-1;render();
+  ready,
+  get pending(){return pending?.save},
+  cancel(){
+   const backup=pending?.backup;
+   pending=null;
+   return backup;
+  },
+  start(read){
+   const owner=pending?.owner||library.profile,prior=owner?.record.save;
+   session={owner,protected:!!prior&&(pending?pending.manual||pending.save.id!==prior.id:prior.id!==approved)};
+   approved=null;pending=null;
+   capture=read;feedback='';last=-1;render();
   },
   reset(){
    if(session){session.protected=!!session.owner?.record.save;feedback='';last=-1;render()}
   },
-  activate(){started=true},
-  leave(){persist(false,true);capture=null;session=null;started=false;render()},
-  failure(){show('存档无法读取，请检查版本。已保留原存档。')}
+  leave(){persist(false,true);pending=null;capture=null;session=null;render()}
  };
 }

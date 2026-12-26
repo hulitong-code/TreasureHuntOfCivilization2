@@ -81,7 +81,7 @@ async function device(browser,site){
  const context=await browser.newContext({viewport:{width:1440,height:880},serviceWorkers:'block'});
  const delayRead=await site.attach(context);
  const page=await context.newPage();
- page.setDefaultTimeout(20000);
+ page.setDefaultTimeout(90000);
  page.on('pageerror',e=>site.errors.push(e.message));
  page.on('dialog',async dialog=>{
   if(dialog.type()==='confirm'&&/用当前游戏替换已有存档/.test(dialog.message()))
@@ -117,6 +117,7 @@ async function device(browser,site){
  }
  async function resume(units,expectedSeed=seed){
   await click('#archive-continue:enabled');
+  await click('#leader-start:enabled');
   await check(units,expectedSeed);
  }
  async function found(map){
@@ -157,6 +158,7 @@ async function resumeDuringRefresh(c,site){
   await request;
   await c.click('#archive-continue:enabled');
  }finally{release()}
+ await c.click('#leader-start:enabled');
  await c.check(2);
  await c.pause();await c.click('#archive-save');await c.visible('#archive-conflict');
  const writes=site.requests.slice(before).filter(r=>r.method==='PUT');

@@ -55,6 +55,17 @@ window.addEventListener('DOMContentLoaded',()=>{
  const effects=channel(null,'effects','wmqs2-effects-volume');
  const click=channel(null,'click','wmqs2-click-volume');
  const channels=[menu,game,ambience,effects,click];
+ // 只预备游戏包内的夏朝音轨，仍由原播放器在正式进入后开始轮播。
+ const prepared=new Set();
+ window.prepareXiaMusic=async signal=>{
+  if(!game.value)return;
+  for(const file of playlist){
+   if(signal.aborted||prepared.has(file))continue;
+   const response=await fetch(file,{cache:'force-cache',signal:AbortSignal.timeout(90000)});
+   if(!response.ok||!(await response.blob()).size)throw Error('夏朝配乐未载入');
+   prepared.add(file);
+  }
+ };
  function render(){
   toggle.hidden=menu.value===0;
   toggle.dataset.playing=String(!music.paused);

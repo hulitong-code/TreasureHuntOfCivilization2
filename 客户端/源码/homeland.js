@@ -16,6 +16,8 @@ import {bindRegister,registerPanel,familyButton} from './homeland-register.js';
 import {sexName,housing} from './homeland-towns.js';
 import {valleySize,coordinates,worldPerUnit} from './valley-size.js';
 import {createCamp} from './homeland-map.js';
+import {preloadModels} from './homeland-preload.js';
+import {preloadCatalogue} from './homeland-cache.js';
 import {waitForGround} from './earth.js';
 import {generateHomeland} from './homeland-terrain.js';
 import {createChart} from './homeland-chart.js';
@@ -767,8 +769,8 @@ function play(root){
  }
  // 恢复时不前推离线时间。工地、单位和迷雾都重新关联到同一种子的新实例。
  let used=false;
- function begin(save){
-  if(used)restart(save?.seed||newSeed(),true);
+ function begin(save,retry=false){
+  if(used)restart(save?.seed||(retry?valley.seed:newSeed()),true);
   used=true;
   if(!save)return;
   chart.restore(save.chart);
@@ -785,7 +787,7 @@ function play(root){
   resetUntil=0;resetDrag();
   let next;
   try{next=generateHomeland(seed)}
-  catch(error){inform(error.message);return}
+  catch(error){if(entering)throw error;inform(error.message);return}
   if(!entering)archive?.reset();
   deposits.dispose();paving.close();homes.close();water.close();register.close();
   camp.reset(next);valley=next;
@@ -972,50 +974,91 @@ function play(root){
  }
  window.addEventListener('resize',resize);
  document.addEventListener('visibilitychange',schedule);
- // 加载页保留画布尺寸并暂停模拟。先提交地形以触发可见景物的请求，
- // 等首屏地表就绪后再绘制一次，全程不推进游戏时钟或处理地图输入。
+ // 无论是新局还是读档，都在暂停状态下准备。所有异步回调归属本轮加载。
  async function prepare({signal,progress}){
-  progress(22,'绘制伊洛河谷');
+  progress(10,'绘制伊洛河谷');
   await new Promise(requestAnimationFrame);
   if(signal.aborted)return;
-  camp.draw(game.state,selected);
-  progress(40,'铺设河岸与草木');
-  await waitForGround((done,total)=>{
-   if(!signal.aborted)progress(40+Math.round(48*done/total),'铺设河岸与草木');
-  });
+  const draw=()=>camp.draw(game.state,selected);
+  let terrain=0,models=0,catalogue=0;
+  function report(label){
+   if(!signal.aborted)progress(Math.round(10+10*terrain+24*models+50*catalogue),label);
+  }
+  await Promise.all([
+   archive?.ready,
+   waitForGround((done,n)=>{terrain=done/n;report('铺设河岸与草木')},signal,root),
+   preloadModels({signal,draw,progress:(done,n)=>{
+    models=Math.max(models,done/n);report('布置聚落与人物');
+   }}),
+   preloadCatalogue(signal,(done,n)=>{catalogue=done/n;report('载入河谷模型　'+done+' / '+n)}),
+   window.xiaSound?.prepare(signal),
+   window.prepareXiaMusic?.(signal)
+  ]);
   if(signal.aborted)return;
-  progress(92,'准备河畔聚点');
+  progress(96,'绘制河谷近景');
+  // 下载过程中窗口尺寸可能变化。按最终镜头补齐新进入视野的模型。
+  await new Promise(requestAnimationFrame);
+  await preloadModels({signal,draw,progress:()=>{}});
+  if(signal.aborted)return;
+  hud();
   await new Promise(requestAnimationFrame);
   if(signal.aborted)return;
-  camp.draw(game.state,selected);
+  draw();
+  // 让最后一帧真正完成着色和纹理上传后才放行，等候期间旁白和提示仍能操作。
+  const gl=canvas.getContext('webgl2'),fence=gl?.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
+  if(!fence)throw Error('河谷画面未就绪');
+  const deadline=performance.now()+30000;
+  try{
+   gl.flush();
+   while(!signal.aborted){
+    const state=gl.clientWaitSync(fence,0,0);
+    if(state===gl.ALREADY_SIGNALED||state===gl.CONDITION_SATISFIED)break;
+    if(state===gl.WAIT_FAILED||gl.isContextLost()||performance.now()>deadline)throw Error('河谷画面未就绪');
+    await new Promise(requestAnimationFrame);
+   }
+  }finally{gl.deleteSync(fence)}
  }
+ let staged=false,preview=false;
  return {
-  begin,snapshot,
   start(settings,loading){
-   config=settings;active=true;suspended=!!loading;resize();schedule();
-   if(loading)return prepare(loading);
-   if(!archive?.pending&&new URLSearchParams(location.search).get('view')==='atlas')atlas.open(true);
+   config=settings;active=true;suspended=staged=true;preview=loading.source==='direct'&&new URLSearchParams(location.search).get('view')==='atlas';
+   schedule();
+   try{
+    if(!used)resize();
+    begin(archive?.pending,loading.retry);
+    resize();
+   }catch(error){
+    if(archive?.pending)error.archive=true;
+    throw error;
+   }
+   return prepare(loading);
   },
-  suspend(flag){suspended=flag;if(!flag)archive?.activate();schedule()},
-  leave(){archive?.leave();active=false;resetUntil=0;schedule();camp.release()},
+  rollback(backup){
+   staged=false;suspended=true;preview=false;
+   begin(backup);resize();schedule();
+  },
+  suspend(flag){
+   if(!flag&&staged){
+    staged=false;
+    archive?.start(snapshot);
+    if(preview)atlas.open(true);
+   }
+   suspended=flag;schedule();
+  },
+  leave(){archive?.leave();active=staged=false;resetUntil=0;schedule();camp.release()},
   configure(settings){config=settings;resize()}
  };
 }
 
 let session;
 window.startHomeland=(settings,loading)=>{
- try{
-  session??=play(document.getElementById('homeland'));
-  const result=session.start(settings,loading);
-  session.begin(archive?.pending);
-  archive?.start(session.snapshot,!!loading);
-  return result;
- }catch(error){
-  session?.leave();
-  if(archive?.pending)archive.failure();
-  throw error;
- }
+ session??=play(document.getElementById('homeland'));
+ return session.start(settings,loading);
 };
+window.rollbackHomeland=()=>session.rollback(archive.cancel());
 window.suspendHomeland=flag=>session?.suspend(flag);
-window.leaveHomeland=()=>session?.leave();
+window.leaveHomeland=()=>{
+ if(session)session.leave();
+ else archive?.cancel();
+};
 window.applyHomelandSettings=settings=>session?.configure(settings);

@@ -11,7 +11,7 @@
  let ctx,active=false,scene,loop,wanted,previewTimer;
  function load(id,priority='auto'){
   if(!buffers.has(id)){
-   const pending=fetch(files[id],{priority}).then(r=>{
+   const pending=fetch(files[id],{priority,signal:AbortSignal.timeout(60000)}).then(r=>{
     if(!r.ok)throw Error(r.status);
     return r.arrayBuffer();
    }).then(bytes=>ctx.decodeAudioData(bytes)).then(buffer=>{
@@ -86,9 +86,6 @@
    loop=sound('ambience',buffer,0,true);
    loop.id=id;
    loop.gain.gain.linearRampToValueAtTime(1,ctx.currentTime+(active?1:.2));
-   // 24 秒立体声解码后约 9 MB，保留当前和最近一次环境即可。
-   const cached=[...buffers.keys()].filter(key=>scenes[key]&&key!==id);
-   for(const old of cached.slice(0,-1))buffers.delete(old);
   });
  }
  function shot(id,volume=1,preview=false){
@@ -169,6 +166,15 @@
  }
  window.xiaSound={
   sync,preview,stopPreview,click,
+  async prepare(signal){
+   unlock();
+   if(!ctx)return;
+   // 只解码，不在旁白期间开声。按玩家当前的静音设置跳过关闭的声道。
+   const ids=Object.keys(files).filter(id=>levels[scenes[id]?'ambience':id==='click'?'click':'effects']);
+   await Promise.all(ids.map(async id=>{
+    if(!await load(id,'low')&&!signal.aborted)throw Error('音效载入失败 · '+id);
+   }));
+  },
   // 观景直接切镜，上一景未播完或仍在下载的声音随镜头一起退出。
   cut(){stopShots('effects')},
   ambience(id){if(scenes[id]&&scene!==id){scene=id;updateScene()}},

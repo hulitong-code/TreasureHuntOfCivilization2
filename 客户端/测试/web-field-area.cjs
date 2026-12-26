@@ -46,7 +46,8 @@ async function run(){
   await page.goto(url.href,{waitUntil:'domcontentloaded'});
   await page.locator('#founder').waitFor({timeout:90000});await advance(1);
   await click('#founder');await click('[data-order=found]');await advance(16);
-  assert.ok(!farmerAssets.includes('farmer.glb'),'正式生产农耕者之前应延迟加载 4K 模型');
+  assert.ok(farmerAssets.includes('farmer.glb'),'开局前应备好农耕者的 4K 模型');
+  assert.equal(await page.locator('[data-locate=unit-5]').count(),0);
   await click('[data-recruit="5"]');await advance(8);
   await click('[data-locate=unit-5]');await click('#camp-home');
   await advance(.1);

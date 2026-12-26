@@ -1,21 +1,18 @@
 import {finishSurface} from './surfaces.js';
 import * as T from 'three';
-import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
-import {readModel} from './assets.js';
+import {loadModel} from './assets.js';
+import {modelResource} from './homeland-preload.js';
 
 const files=['guard','scout','settler','trader','artisan','farmer'];
 const {clamp,smoothstep}=T.MathUtils;
 const hip=.48, shin=.21, ankle=hip-2*shin;
-const loader=new GLTFLoader();
 const templates=new Map();
 
 // 同一职业可能同时在河谷和多个聚点出现，连正在下载的请求也共用。
 // 只保存姿态无关的网格和材质模板，加载失败后允许下一次进近重试。
 function template(id){
   if(!templates.has(id)){
-    const pending=readModel(files[id]+'.glb')
-      .then(bytes=>loader.parseAsync(bytes,''))
-      .then(({scene})=>normalize(scene,id));
+    const pending=loadModel(files[id]+'.glb').then(scene=>normalize(scene,id));
     templates.set(id,pending);
     pending.catch(()=>templates.delete(id));
   }
@@ -234,31 +231,24 @@ function soldier(parts,id,shadow,j){
 export function companyModels(root,id,formation,flag,bearer){
   const group=new T.Group();
   group.name=root.name+' · 近景';group.visible=false;root.add(group);
-  let members,loading=false,retry=0;
-  async function load(){
-    loading=true;
-    try{
-      const parts=await template(id),shadow=footprint();
-      members=formation.map(([x,z,size=1],j)=>{
-        const {figure,pose}=soldier(parts,id,shadow,j);
-        // 盾矛队后排稍向右错开，避免默认的近观镜头下矛杆正好穿过前排头部。
-        const stagger=id===0&&j>=2;
-        figure.position.set(x+(stagger?.042:0),0,z);
-        figure.scale.setScalar((j===0?.625:.583)*size);
-        figure.rotation.y=[-.08,.115,-.102,.07][j]+(stagger?.15:0);
-        group.add(figure);
-        return {figure,pose};
-      });
-    }catch{
-      retry=performance.now()+60000;
-      console.warn(root.name+'模型暂不可用，保留远景队伍');
-    }finally{loading=false}
-  }
+  const prepare=modelResource(files[id],async()=>{
+    const parts=await template(id),shadow=footprint();
+    return formation.map(([x,z,size=1],j)=>{
+      const {figure,pose}=soldier(parts,id,shadow,j);
+      // 盾矛队后排稍向右错开，避免默认的近观镜头下矛杆正好穿过前排头部。
+      const stagger=id===0&&j>=2;
+      figure.position.set(x+(stagger?.042:0),0,z);
+      figure.scale.setScalar((j===0?.625:.583)*size);
+      figure.rotation.y=[-.08,.115,-.102,.07][j]+(stagger?.15:0);
+      group.add(figure);
+      return {figure,pose};
+    });
+  });
   let gait=0,phase=0,lastTime=0,prevX,prevZ;
   return (time,moving,span=21,ground,selected,working=false)=>{
     const near=span<=(selected?41:group.visible?35:32);
-    if(!members&&!loading&&near&&performance.now()>=retry)load();
-    group.visible=near&&!!members;
+    const members=near&&prepare();
+    group.visible=!!members;
     if(!group.visible){prevX=undefined;return false}
     const p=root.position,angle=root.rotation.y,c=Math.cos(angle),s=Math.sin(angle);
     const dt=clamp(time-lastTime,0,.4);

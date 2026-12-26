@@ -1,8 +1,8 @@
 import {finishModel} from './surfaces.js';
 import * as T from 'three';
 import {craftMaterial} from './homeland-craft.js';
-import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
-import {readModel} from './assets.js';
+import {loadModel} from './assets.js';
+import {modelResource} from './homeland-preload.js';
 import {createBuilders} from './homeland-builders.js';
 import {buildingScale} from './homeland-dimensions.js';
 
@@ -13,9 +13,7 @@ const up=new T.Vector3(0,1,0);
 
 // 材料在本局只加载一次。晚到的下载不能把已经落成或重开的院落变回工地。
 async function timber(parent,cut,alive){
- const bytes=await readModel('hallframe.glb');
- if(!alive())return;
- const {scene}=await new GLTFLoader().parseAsync(bytes,'');
+ const scene=await loadModel('hallframe.glb');
  const box=new T.Box3().setFromObject(scene,true),size=box.getSize(new T.Vector3());
  const scale=new T.Vector3(1.76/size.x,1.11/size.y,1.24/size.z);
  const pivot=new T.Group();
@@ -203,10 +201,12 @@ export function createConstruction(region,land){
  const hall=lots[0].g,builders=createBuilders(hall),puffs=dust(hall);
  const cut=new T.Plane(new T.Vector3(0,-1,0),hall.position.y);
  let alive=true,release;
- if(typeof window!=='undefined'&&document.documentElement.dataset.models){
-  timber(hall,cut,()=>alive).then(dispose=>{if(!alive)dispose?.();else release=dispose})
-   .catch(()=>console.warn('营建木架未载入，使用逐根搭建的木构架'));
- }
+ const web=typeof window!=='undefined'&&document.documentElement.dataset.models;
+ const frame=modelResource('营建木架',async()=>{
+  const remove=await timber(hall,cut,()=>alive);
+  if(!alive)remove?.();else release=remove;
+  return true;
+ });
  function dispose(){
   alive=false;release?.();release=null;
  }
@@ -214,6 +214,7 @@ export function createConstruction(region,land){
   const n=state.foundation;
   root.visible=!!state.building&&n>0&&!state.founded;
   if(state.founded&&alive)dispose();
+  if(web&&alive)frame();
   if(!root.visible)return;
   // 裁切平面使用世界坐标，须与局部木架一起缩放。
   cut.constant=hall.position.y+buildingScale*(.046+1.18*ease(n,.125,.635));

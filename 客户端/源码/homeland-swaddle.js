@@ -1,7 +1,7 @@
 import {finishSurface} from './surfaces.js';
 import * as T from 'three';
-import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
-import {readModel} from './assets.js';
+import {loadModel} from './assets.js';
+import {modelResource} from './homeland-preload.js';
 
 // 柳条从立篾的内、外侧交替绕过，收口以两股藤条搓合。坐标以摇篮长边为 X。
 export function wicker(part){
@@ -43,9 +43,8 @@ export function wicker(part){
  }
 }
 
-let asset,loading=false,retry=0;
-async function load(){
- const {scene}=await new GLTFLoader().parseAsync(await readModel('swaddle.glb'),'');
+const swaddle=modelResource('襁褓',async()=>{
+ const scene=await loadModel('swaddle.glb');
  scene.updateMatrixWorld(true);
  const source=scene.getObjectByProperty('isMesh',true);
  const geometry=source.geometry.applyMatrix4(source.matrixWorld);
@@ -72,21 +71,14 @@ async function load(){
  }
  for(const image of resized.keys())image.close?.();
  return {geometry,material};
-}
+});
 
 export function babyBatch(group,limit){
  let batch;
  return (view,matrix)=>{
   if(typeof document==='undefined'||!document.documentElement.dataset.models||view.w>16)return false;
-  if(!asset){
-   if(!loading&&performance.now()>retry){
-    loading=true;
-    load().then(model=>{asset=model}).catch(()=>{
-     retry=performance.now()+60000;console.warn('襁褓模型暂不可用，保留远景人物');
-    }).finally(()=>{loading=false});
-   }
-   return false;
-  }
+  const asset=swaddle();
+  if(!asset)return false;
   if(!batch){
    batch=new T.InstancedMesh(asset.geometry,asset.material,limit);
    batch.instanceMatrix.setUsage(T.DynamicDrawUsage);
@@ -104,6 +96,7 @@ export function cradlePortrait(renderer,world,canvas){
  const viewport=new T.Vector4();
  let portrait,basket,previous=-1;
  return time=>{
+  const asset=swaddle.asset;
   if(!asset||!canvas||canvas.hidden||!canvas.clientWidth||Math.abs(time-previous)<.06)return;
   const source=world.getObjectByName('院前 · 摇篮');
   if(!source)return;

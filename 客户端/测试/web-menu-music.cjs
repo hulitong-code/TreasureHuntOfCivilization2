@@ -235,8 +235,8 @@ async function run(){
    url.searchParams.set('view',view);
    await page.goto(url.href,{waitUntil:'load'});
    await page.locator('#'+id).waitFor();
-   assert.ok(await leaders.isHidden(),view+' 直达应跳过领袖选择和加载画面');
-   assert.equal(await page.evaluate(()=>window.narrationAttempts),0,view+' 直达不应触发旁白');
+   assert.ok(await leaders.isHidden(),view+' 直达应在加载完毕后自动进入');
+   assert.equal(await page.evaluate(()=>window.narrationAttempts),view==='play'?1:0,view+' 仅伊洛河谷直达时播放大禹旁白');
    await page.mouse.click(3,3); // 兼容浏览器要求手势后才能播音的配置。
    await xiaPlaying(40);
    await page.keyboard.press('Escape');

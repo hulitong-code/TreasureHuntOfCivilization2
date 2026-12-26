@@ -1,12 +1,12 @@
 import {finishSurface} from './surfaces.js';
 import * as T from 'three';
-import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
-import {readModel} from './assets.js';
+import {loadModel} from './assets.js';
+import {modelResource} from './homeland-preload.js';
 
 const {smoothstep,clamp}=T.MathUtils;
 const {sin,cos,abs}=Math;
 const labels={villagerman:'男村民',villagerwoman:'女村民',villagechild:'孩童'};
-const cache=new Map(),loader=new GLTFLoader();
+const cache=new Map();
 const step=.13;
 
 // 只改变衣料的色调。脸、发髻和鞋保留贴图原色。
@@ -70,7 +70,7 @@ function poseTargets(geometry,child){
 }
 
 async function load(file){
- const {scene}=await loader.parseAsync(await readModel(file+'.glb'),'');
+ const scene=await loadModel(file+'.glb');
  scene.updateMatrixWorld(true);
  const bounds=new T.Box3().setFromObject(scene,true);
  const height=bounds.max.y-bounds.min.y;
@@ -121,15 +121,8 @@ async function load(file){
 }
 
 function template(file){
- let entry=cache.get(file);
- if(!entry||performance.now()>=entry.retry){
-  entry={retry:Infinity};cache.set(file,entry);
-  load(file).then(asset=>{entry.asset=asset}).catch(()=>{
-   entry.retry=performance.now()+60000;
-   console.warn(labels[file]+'高清模型暂不可用，继续显示简化人物');
-  });
- }
- return entry.asset;
+ if(!cache.has(file))cache.set(file,modelResource(labels[file],()=>load(file)));
+ return cache.get(file)();
 }
 
 export function civilianModels(root,land,capacity){

@@ -45,7 +45,8 @@ async function run(){
    const label=page.locator('[data-deposit='+kind+']:visible').first();
    assert.doesNotMatch(await label.innerText(),/未探明/);
    await inspect(kind+'-before',pile);
-   for(const id of parts)assert.ok(!models.has(id+'.glb'),id+' 不应在资源点上提前出现');
+   for(const id of parts)assert.ok(models.has(id+'.glb'),id+' 已预载');
+   assert.equal(await label.evaluate(el=>el.classList.contains('finished')),false,'预载模型时不能提前建成工场');
    await click('#camp-build');await tick(36);
    const finished=page.locator('[data-deposit='+kind+'].finished');
    await finished.waitFor();

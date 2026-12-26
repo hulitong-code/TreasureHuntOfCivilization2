@@ -42,8 +42,32 @@ async function slot(key,record){
 export function validSave(s){
  return s?.version===1&&typeof s.seed==='string'&&s.seed.length>0&&s.seed.length<=32&&
   s.seed===s.game?.seed&&s.seed===s.chart?.seed&&Number.isFinite(s.game?.state?.time)&&
+  Array.isArray(s.game.state.outposts)&&Array.isArray(s.game.state.units)&&
   Array.isArray(s.auto)&&typeof s.shrouded==='boolean'&&Number.isInteger(s.origin)&&
   [s.camera?.x,s.camera?.z,s.camera?.zoom,s.savedAt].every(Number.isFinite)&&s.camera.zoom>0;
+}
+
+// 手动档与最新进度分开保存，沿用原数据库，已有游客档和 CUP 档无须迁移。
+const manualKey=(owner,index)=>'manual:'+owner.key+':'+index;
+export function readSlots(owner){
+ return Promise.all([1,2,3].map(index=>slot(manualKey(owner,index))));
+}
+export async function saveSlot(owner,index,previous,save){
+ if(![1,2,3].includes(index)||!validSave(save))throw Error('进度异常，已保留原存档');
+ const key=manualKey(owner,index),database=await open();
+ return new Promise((resolve,reject)=>{
+  // 在同一写事务内比对玩家刚刚看到的档案，避免覆盖其他标签页的新进度。
+  const tx=database.transaction('saves','readwrite'),store=tx.objectStore('saves');
+  const read=store.get(key);
+  let changed=false;
+  read.onsuccess=()=>{
+   const actual=read.result;
+   changed=(actual===undefined)!==(previous===undefined)||actual?.id!==previous?.id;
+   if(!changed)store.put(save,key);
+  };
+  tx.oncomplete=()=>resolve(!changed);
+  tx.onabort=()=>reject(Error('保存失败，请检查浏览器存储空间和权限'));
+ });
 }
 const empty=()=>({revision:0,pending:false,save:null});
 const api='./api/save';
