@@ -4,6 +4,22 @@ import * as T from 'three';
 // 支干、树冠主体和细枝分三段写入索引，缩放时仅切换可见区间，不重建林带。
 const tau=2*Math.PI;
 const axis=new T.Vector3(0,1,0);
+
+// 两种树冠都以朝上的簇法线为基准。叶尖薄，透出暖光，密集处保留深绿。
+// 脱离叶簇的枝干沿纵向纹理起伏，不接受透光项。
+export function leafLight(shader,atlasWithBark=false){
+ shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_begin>',`
+  #include <normal_fragment_begin>
+  ${atlasWithBark?'if (vMapUv.y>.75 || vMapUv.x<.5) {':''}
+   normal*=faceDirection;
+   float thin=smoothstep(.067,.34,diffuseColor.g);
+   vec3 sunlight=normalize(mat3(viewMatrix)*vec3(-.68,.67,.32));
+   float wrap=1.-smoothstep(.04,.77,dot(normal,sunlight));
+   diffuseColor.rgb*=mix(vec3(.83,.9,.98),vec3(1.085,1.03,.95),thin);
+   totalEmissiveRadiance+=diffuseColor.rgb*(.054+thin*wrap*.24)*vec3(1.14,1.,.72);
+  ${atlasWithBark?'}':''}
+ `);
+}
 function treeGeometry(pine,variant,rand){
  const positions=[],normals=[],colors=[],coords=[],weight=[],indices=[[],[],[]];
  const v=(x,y,z)=>new T.Vector3(x,y,z);
@@ -27,8 +43,9 @@ function treeGeometry(pine,variant,rand){
   for(let j=0;j<=sides;j++){
    const theta=(j%sides)/sides*tau;
    const n=u.clone().multiplyScalar(Math.cos(theta)).addScaledVector(w,Math.sin(theta)).normalize();
-   add(a.clone().addScaledVector(n,r1),n,wood,.69,6,j/sides,0);
-   add(b.clone().addScaledVector(n,r2),n,wood,.86,6,j/sides,1);
+   const flute=.965+.081*Math.sin(theta*2+variant*1.62);
+   add(a.clone().addScaledVector(n,r1*flute),n,wood,(a.y<=0?.45:.69)*flute,6,j/sides,0);
+   add(b.clone().addScaledVector(n,r2*flute),n,wood,.86*flute,6,j/sides,1);
    if(j){
     const i=start+j*2;
     indices[level].push(i-2,i,i+1,i-2,i+1,i-1);
@@ -188,14 +205,7 @@ export function createForest(texture,breeze,seeded){
  };
  material.onBeforeCompile=shader=>{
   wind(shader);
-  // 背光时保留叶片的透光感，避免双面叶簇翻转后下表面发黑。
-  shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_begin>',`
-   #include <normal_fragment_begin>
-   if ((vMapUv.y>.5 && vMapUv.x<.5) || vMapUv.y>.75) {
-     normal*=faceDirection;
-     totalEmissiveRadiance+=diffuseColor.rgb*vec3(.044,.052,.037);
-   }
-  `);
+  leafLight(shader,true);
  };
  depth.onBeforeCompile=wind;
  const rot=new T.Quaternion(),scale=new T.Vector3(),base=new T.Vector3();

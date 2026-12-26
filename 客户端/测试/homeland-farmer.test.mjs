@@ -65,7 +65,7 @@ test('近景农耕者共享贴图与几何体，步态和挥锄骨架独立，�
   assert.ok(Number.isFinite(height));
   return height;
  }
- assert.equal(first.scale.y,1,'可操作的农耕者保持原尺寸');
+ assert.equal(first.scale.y,.60,'农耕者与手中的石锄同步缩小');
  assert.ok(bladeHeight()>.25*first.scale.y);
  a.moving=true;a.z=.14;render(.2);
  assert.notEqual(one.skeleton.bones[2].rotation.x,two.skeleton.bones[2].rotation.x);
@@ -77,6 +77,7 @@ test('近景农耕者共享贴图与几何体，步态和挥锄骨架独立，�
  assert.ok(bladeHeight()>.32*first.scale.y);
  render(1.8,45);
  assert.ok(fallback.visible&&!near(first).visible);
+ assert.equal(first.scale.y,.60);
  render(2);
  assert.ok(near(first).visible&&!fallback.visible);
  assert.equal(requests.length,1);

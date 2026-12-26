@@ -1,3 +1,4 @@
+import {hallWidth,hallDepth,hallDoor,villageDoor,villageRadius} from './homeland-dimensions.js';
 import {houseDoor,houseRadius,roadHalfWidth,roadSpans} from './homeland-march.js';
 
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -17,8 +18,8 @@ function snap(start,goal,state,roads,sites){
  for(const town of [state,...(state.outposts||[])]){
   const p=town.site;
   if(!p||town===state&&!state.founded)continue;
-  const gate={x:p.x,z:p.z+(town===state?1.18:1.36)};
-  if(Math.abs(goal.x-p.x)<.92&&Math.abs(goal.z-p.z)<.86)return gate;
+  const gate={x:p.x,z:p.z+(town===state?hallDoor:villageDoor)};
+  if(town===state?Math.abs(goal.x-p.x)<hallWidth&&Math.abs(goal.z-p.z)<hallDepth:distance(goal,p)<villageRadius)return gate;
   consider(gate,.45);
  }
  for(const {site} of state.houses||[]){

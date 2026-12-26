@@ -1,3 +1,4 @@
+import {buildingScale,facilityRadius} from './homeland-dimensions.js';
 import * as T from 'three';
 import {peopleScale} from './homeland-scale.js';
 import {crosses} from './homeland-lots.js';
@@ -87,8 +88,8 @@ function places({homes,shelters,hub,founder,ground,west,passable},moved){
  const options=[];
  function open(x,z){
   if(x>west(z)-.37||distance(founder,x,z)<.56||ground(x,z)<.121||!passable(x,z,true))return false;
-  if(abs(x-hub.x)<1.22&&abs(z-hub.z)<1.17)return false;
-  if(houses.some((h,i)=>distance(h,x,z)<(i===1?.91:.79)))return false;
+  if(abs(x-hub.x)<1.22*buildingScale&&abs(z-hub.z)<1.17*buildingScale)return false;
+  if(houses.some((h,i)=>distance(h,x,z)<(i===1?.91:.79)*buildingScale))return false;
   return true;
  }
  function add(x,z,yaw,walk=0){
@@ -143,7 +144,7 @@ function outpostPlaces(group,land,site){
  const angle=group.getObjectByName(site.name)?.rotation.y??0;
  const spots=[];
  function add(u,w,yaw,walk=0){
-  const x=site.x+u*cos(angle)+w*sin(angle),z=site.z+w*cos(angle)-u*sin(angle);
+  const x=site.x+(u*cos(angle)+w*sin(angle))*buildingScale,z=site.z+(w*cos(angle)-u*sin(angle))*buildingScale;
   if(!land.passable(x,z,true)||land.ground(x,z)<.09)return;
   const canWalk=walk&&land.passable(x-walk,z,true)&&land.passable(x+walk,z,true);
   spots.push({x,z,yaw:angle+yaw,r:canWalk?walk:0});
@@ -225,7 +226,7 @@ function createCrowd(group,land,name,capacity,scaleFactor){
   if(!population||!(population.men+population.women))return;
   if(options!==previous){previous=options;occupied.fill(null)}
   // 选址、撤销或截短一条沟才重新检查地块。逐帧只需避让移动中的队伍。
-  const next=[...(state.plots??[]),...(state.canals??[]),...(state.houses??[])];
+  const next=[...(state.plots??[]),...(state.canals??[]),...(state.houses??[]),...(state.facilities??[])];
   for(const town of state.outposts??[])next.push(...town.plots);
   if(next.length!==sites.length||next.some((p,i)=>p!==sites[i])){
    sites=next;reserved.clear();
@@ -235,7 +236,7 @@ function createCrowd(group,land,name,capacity,scaleFactor){
    if(!reserved.has(p))reserved.set(p,sites.some(site=>{
     if(site.path)return crosses(x,z,site.path,r+.21)||
       site.inlet&&crosses(x,z,[site.inlet,site.path[0]],r+.21);
-    if(site.site)return distance(site.site,x,z)<r+houseRadius;
+    if(site.site)return distance(site.site,x,z)<r+(site.site.kind?facilityRadius:houseRadius);
     return onPlot(x,z,r+.13,site);
    }));
    return reserved.get(p)||party&&distance(party,x,z)<r+.43||units.some(u=>distance(u,x,z)<r+.38);
@@ -264,8 +265,9 @@ function formation(group,land,state,unit,occupied){
  function tryPlace(side,back,gap=.33){
   const x=unit.x+side*dz-back*dx,z=unit.z-side*dx-back*dz;
   if(!land.passable(x,z,true)||occupied.some(o=>distance(o,x,z)<gap))return;
+  if(state.facilities?.some(f=>distance(f.site,x,z)<facilityRadius))return;
   if(nearby.some(o=>distance(o,x,z)<.55*o.r+.09))return;
-  if(state.houses?.some(h=>distance(h.site,x,z)<.75))return;
+  if(state.houses?.some(h=>distance(h.site,x,z)<houseRadius))return;
   const p={x,z,yaw,moving:!!unit.moving};
   occupied.push(p);places.push(p);
  }

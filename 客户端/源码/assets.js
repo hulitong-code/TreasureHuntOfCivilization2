@@ -6,7 +6,7 @@ export async function readModel(file) {
     if (data.byteOffset === 0 && data.byteLength === data.buffer.byteLength) return data.buffer;
     return data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength);
   }
-  const url='assets/4k/'+file;
+  const url='assets/4k/'+file+'?v=relief1';
   const response=await fetch(url);
   if (!response.ok) throw new Error('Model unavailable: ' + file);
   return response.arrayBuffer();

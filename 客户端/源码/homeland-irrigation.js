@@ -1,3 +1,4 @@
+import {homeRadius,hallWidth,hallDepth,doorstep,featureRadius} from './homeland-dimensions.js';
 import {crosses,touchesTrees,villageRadius} from './homeland-lots.js';
 import {houseDoor,houseRadius,roadHalfWidth} from './homeland-march.js';
 
@@ -93,17 +94,17 @@ export function createIrrigation(land,state,towns,explored=()=>true){
  function occupied(p,features){
   const {x,z}=p,w=p.w/2,d=p.d/2;
   const hits=(q,r)=>Math.max(0,Math.abs(q.x-x)-w)**2+Math.max(0,Math.abs(q.z-z)-d)**2<r*r;
-  if(Math.abs(x-land.hub.x)<.92+w&&Math.abs(z-land.hub.z)<.86+d)return '请避开聚点';
+  if(Math.abs(x-land.hub.x)<hallWidth+w&&Math.abs(z-land.hub.z)<hallDepth+d)return '请避开聚点';
   if(state.outposts.some(t=>t.site.custom&&hits(t.site,villageRadius)))return '请避开聚点';
-  if(land.homes.some((q,i)=>i>=state.moved&&hits(q,.71))||land.shelters.some(q=>hits(q,.71)))return '请避开屋舍';
+  if(land.homes.some((q,i)=>i>=state.moved&&hits(q,homeRadius))||land.shelters.some(q=>hits(q,homeRadius)))return '请避开屋舍';
   for(const {site} of state.houses){
-   if(hits(site,houseRadius)||hits({x:site.x,z:site.z+houseDoor},.15))return '请避开居民屋和工地';
+   if(hits(site,houseRadius)||hits({x:site.x,z:site.z+houseDoor},doorstep))return '请避开居民屋和工地';
   }
   for(const t of [state,...state.outposts])for(const q of t.plots){
    const c=Math.abs(Math.cos(q.angle||0)),s=Math.abs(Math.sin(q.angle||0));
    if(Math.abs(x-q.x)<w+(q.w*c+q.d*s)/2+.04&&Math.abs(z-q.z)<d+(q.w*s+q.d*c)/2+.04)return '请避开已有田地';
   }
-  if(features.some(q=>hits(q,q.kind==='tribe'?1.35:q.r??1.45)))return '请避开产地和村寨';
+  if(features.some(q=>hits(q,featureRadius(q,state))))return '请避开产地和村寨';
   if(nearPlot(p,land.trail,.14)||state.roads.some(r=>nearPlot(p,r.path,roadHalfWidth)))return '请避开道路和施工路线';
   if(touchesTrees(land,state,x,z,w+.09,q=>hits(q,.08)))return '此处有树，请另选空地';
   return '';

@@ -6,6 +6,7 @@ import {adultAge,ageSeconds} from '../源码/homeland-family.js';
 import {generateHomeland} from '../源码/homeland-terrain.js';
 import {createLocalMarch} from '../源码/homeland-march.js';
 import {createHomeland} from '../源码/homeland-rules.js';
+import {houseRadius} from '../源码/homeland-dimensions.js';
 
 const {Group,Matrix4,Vector3}=createRequire(new URL('../源码/package.json',import.meta.url))('three');
 const view={x:0,z:0,w:10,h:8},flat={ground:()=>.2};
@@ -98,7 +99,7 @@ test('渭水同一宅地的三名孩子避开门口工人，成年移交后不�
  game.tick(30);update(state,view);
  // 这处宅地南面的树冠遮住了院门，最先出生的婴儿应在侧院。
  const first=new Vector3().setFromMatrixPosition(matrix(part('摇篮')));
- assert.ok(Math.abs(first.x-site.x)>.75&&Math.abs(first.z-site.z)<.3);
+ assert.ok(Math.abs(first.x-site.x)>houseRadius&&Math.abs(first.z-site.z)<.3);
  for(let i=0;i<2;i++){game.tick(30);update(state,view)}
  assert.equal(state.children.length,3);
  const positions=[];

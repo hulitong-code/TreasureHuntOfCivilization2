@@ -85,7 +85,7 @@ async function load(file){
   for(const material of [].concat(node.material)){
    material.metalness=0;
    material.onBeforeCompile=dye;
-   finishSurface(material,file);
+   finishSurface(material,file,geometry);
    for(const texture of Object.values(material))if(texture?.isTexture)maps.add(texture);
   }
   const pos=geometry.attributes.position;

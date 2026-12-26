@@ -1,3 +1,4 @@
+import {villageRadius} from '../源码/homeland-dimensions.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {generateHomeland} from '../源码/homeland-terrain.js';
@@ -235,7 +236,7 @@ test('推荐只返回已探明且可达的平地，正式落户才清理新址�
 
 test('自建聚点避开村寨、产地、坡地、河岸、屋舍、田地和在建沟路，反向选址同样避开新聚点',()=>{
  const land={...flat,features:[{...at(22,0),kind:'tribe'},{...at(10,-10),kind:'wood',r:1.45}],
-  ground:(x,z)=>x< -10?.2+.19*Math.abs(x+18):flat.ground(x,z)};
+  ground:(x,z)=>x< -10?.2+.23*Math.abs(x+18):flat.ground(x,z)};
  const {game,s,march,u,send}=begin(land);
  assert.equal(game.loadSettlers(u,group),'');
  const rejects=(p,reason)=>assert.match(game.settleReason(u,p),reason);
@@ -245,7 +246,7 @@ test('自建聚点避开村寨、产地、坡地、河岸、屋舍、田地和�
  const site=at(9,3.3);
  for(const [items,item,reason] of [
   [s.houses,{site},/居民屋/],[s.plots,{...site,w:1.1,d:.8},/田地/],
-  [s.canals,{path:[at(6,3),at(14,3)]},/沟渠/],[s.roads,{path:[at(6,2),at(14,2)]},/道路/]
+  [s.canals,{path:[at(6,3),at(14,3)]},/沟渠/],[s.roads,{path:[at(6,2.2),at(14,2.2)]},/道路/]
  ]){
   items.push(item);rejects(site,reason);items.pop();
  }
@@ -256,5 +257,7 @@ test('自建聚点避开村寨、产地、坡地、河岸、屋舍、田地和�
  assert.match(game.reason('house',site,worker),/聚点/);
  assert.match(game.fieldReason(at(9,3.9),1),/聚点/);
  assert.match(game.canalReason(at(9,4.6),at(9,1.5),1),/聚点/);
- assert.match(game.roadPlan({...worker,...at(5,3.3)},at(13,3.3),march).error,/聚点/);
+ const detour=game.roadPlan({...worker,...at(5,3.3)},at(13,3.3),march);
+ assert.ok(detour.length>8);
+ assert.ok(detour.path.every(p=>Math.hypot(p.x-site.x,p.z-site.z)>=villageRadius));
 });

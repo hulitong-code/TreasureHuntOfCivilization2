@@ -32,22 +32,30 @@ test('开局和奠基全程不生成三栋茅屋、主政厅或其阴影，落�
  let work=false;
  for(let n=0;n<200&&!game.state.founded;n++){
   empty();
-  if(pad.visible)work=true;
+  if(pad.visible){
+   work=true;
+   for(const lot of pad.children)assert.deepEqual(lot.scale.toArray(),[.75,.75,.75]);
+  }
   game.tick(.1);
  }
  assert.ok(work&&game.state.founded);
  assert.equal(sync(),true);
  assert.equal(pad.visible,false);
  assert.deepEqual(objects.filter(o=>!o.webOnly).map(o=>o.id),['cottage','cottage','cottage','council']);
- assert.deepEqual(objects.filter(o=>o.webOnly&&!o.cleared).map(o=>o.id),['xiawell','weaverack','dryingrack','kilnjars']);
+ assert.deepEqual(objects.filter(o=>o.webOnly&&!o.cleared).map(o=>o.id),['xiawell','weaverack','dryingrack','kilnjars','fishcreel']);
  assert.equal(sync(),false);
- assert.equal(objects.length,10);
+ assert.equal(objects.length,13);
+ assert.deepEqual(objects.slice(-2).map(p=>p.id),['griststone','millettray']);
+ assert.ok(objects.slice(-2).every(p=>p.cleared));
 });
 test('高清模型逐栋接替远景，迁居后同步刷新坐标，重开时不复用旧批次',()=>{
  const {game,region,objects,sync}=start();
  assert.equal(game.issue('found'),'');game.tick(16);sync();
  const meshes=region.getObjectByName('村落 · 远景院舍').children;
  assert.equal(meshes.length,4);
+ const widths=[1.25,1.54,1.25,1.94].map(width=>width*.75);
+ assert.deepEqual(objects.filter(o=>!o.webOnly).map(o=>o.r),widths);
+ assert.deepEqual(meshes.map(m=>m.scale.x),widths);
  for(const ready of [[1,3],[0,1,2,3],[],[0,2]]){
   objects.forEach((o,i)=>o.modelReady=ready.includes(i));
   assert.equal(sync(),false);
@@ -90,5 +98,7 @@ test('院外器物避让在建地块，布棚只在居民屋完工后开启，�
  assert.equal(sync(),true);assert.ok(rack.cleared&&weave.cleared&&!well.cleared);
  game.state.plots.pop();game.state.roads.pop();
  assert.equal(sync(),true);assert.ok(!rack.cleared&&!weave.cleared);
- assert.equal(objects.length,10);
+ assert.equal(objects.length,13);
+ assert.deepEqual(objects.slice(-2).map(p=>p.id),['griststone','millettray']);
+ assert.ok(objects.slice(-2).every(p=>p.cleared));
 });

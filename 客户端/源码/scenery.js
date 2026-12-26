@@ -1,11 +1,13 @@
 import {finishSurface} from './surfaces.js';
+import {thatchRoof} from './homeland-thatch.js';
 import {readModel} from './assets.js';
 import {canopyDetail} from './canopy.js';
 import * as T from 'three';
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 // 网页近景使用 Tripo 和 Meshy 模型，远处共用程序林带和院舍。
-const sizes={cliff:8,outcrop:8,bank:9,reed:9,oak:6,pine:8,willow:4,millet:7,canoe:2,landing:1,cottage:8,tower:2,kiln:2,granary:2,council:1,
+const sizes={clanwatch:3,loamhome:8,clayforge:4,cordwood:8,griststone:6,millettray:6,
+ fishcreel:3,hempstack:5,plankbench:5,driftroot:5,stoneledge:7,cliff:8,outcrop:8,bank:9,reed:9,oak:6,pine:8,willow:4,millet:7,canoe:2,landing:1,cottage:8,tower:2,kiln:2,granary:2,council:1,
  farmstead:4,weavery:3,watchhut:1,waterwillow:4,elm:5,ridgepine:6,vitex:7,wildaster:10,foxtail:12,
  songwall:18,wananridge:18,mangbluff:16,logboat:2,limestone:5,sandbank:5,rivershingle:12,reedbed:9,riversedge:10,hackberry:5,wildpear:4,mountainpine:5,
  reedhouse:8,logcamp:3,rockcamp:3,granaryhut:4,lodge:6,milletsheaf:8,sluice:6,jarstack:6,fieldgrain:10,
@@ -14,11 +16,11 @@ const sizes={cliff:8,outcrop:8,bank:9,reed:9,oak:6,pine:8,willow:4,millet:7,cano
  logpile:5,quarrystone:5,ochrebank:4,jadeboulder:4,malachite:4,
  riveriris:6,goldrush:7,shadefern:8,sunrock:9,willowbank:4};
 const fittings=['milletbin','kilnjars','ashlar','stonehoist','splitstump'];
-const buildings=new Set([...fittings,'awning','logpile','quarrystone','ochrebank','jadeboulder','malachite','council','tower','cottage','kiln','granary','farmstead','weavery','watchhut','reedhouse','logcamp','rockcamp','granaryhut','lodge']);
+const buildings=new Set([...fittings,'clanwatch','loamhome','clayforge','awning','logpile','quarrystone','ochrebank','jadeboulder','malachite','council','tower','cottage','kiln','granary','farmstead','weavery','watchhut','reedhouse','logcamp','rockcamp','granaryhut','lodge']);
 const woodland=new Set(['willowbank','waterwillow','elm','ridgepine','hackberry','wildpear','mountainpine']);
 const meadow=new Set(['riveriris','goldrush','shadefern','vitex','wildaster','foxtail','reedbed','riversedge','fieldgrain']);
 const crags=new Set(['sunrock','songwall','wananridge','mangbluff']);
-const small=new Set([...fittings,'xiawell','weaverack','dryingrack','hearth','harvestpair','milletsheaf','sluice','jarstack','rivershingle','fieldgrain']);
+const small=new Set([...fittings,'hempstack','plankbench','driftroot','stoneledge','cordwood','fishcreel','griststone','millettray','xiawell','weaverack','dryingrack','hearth','harvestpair','milletsheaf','sluice','jarstack','rivershingle','fieldgrain']);
 const trees=new Set(['riveriris','goldrush','shadefern','oak','pine','willow','reed','millet','reedbed','riversedge','fieldgrain',...woodland]);
 const variants={willow:'waterwillow',oak:'elm',pine:'ridgepine'};
 const wind={value:0};
@@ -41,6 +43,15 @@ const dock=new Set(['canoe','landing','logboat']);
 const cache=new Map();
 const loader=new GLTFLoader();
 // 每次移动视角都按当前画面重排。已经开始的下载保留，尚未开始的旧视野草木让位给山体与建筑。
+// 屋檐与工场在极致档保留更高的纹理层级，细草和小陶罐按投影大小限幅。
+const focusModels=new Set(['council','reedhouse','loamhome','lodge','farmstead','clanwatch','logcamp','rockcamp']);
+const workshop=new Set(['stonehoist','ashlar','splitstump','logpile','quarrystone','plankbench','clayforge','hempstack','sluice','milletbin','logboat','cordwood','griststone','fishcreel','millettray','driftroot','stoneledge']);
+export function textureLimit(id,res){
+ if(res>=4096&&focusModels.has(id))return 4096;
+ if(res>=4096&&workshop.has(id))return 2048;
+ return Math.min(res,meadow.has(id)||small.has(id)?1024:2048);
+}
+
 const queue=[];
 let active=0;
 function pump(){
@@ -70,7 +81,7 @@ async function load(id,res){
  if(pivot){center.x+=pivot[0]*size.y;center.z+=pivot[1]*size.y}
  const origin=new T.Matrix4().makeTranslation(-center.x,-bounds.min.y,-center.z);
  // 各模型的正面与原点不同，统一将门、台阶和塔梯转向院门。
- const front={mangbluff:-Math.PI/2,reedhouse:-Math.PI/2,lodge:-Math.PI/2,granaryhut:-Math.PI/2,logcamp:-Math.PI/2,rockcamp:-Math.PI/2,sluice:-Math.PI/2,
+ const front={clanwatch:-Math.PI/2,clayforge:-Math.PI/2,loamhome:-Math.PI/2,plankbench:-Math.PI/2,cordwood:-Math.PI/2,stoneledge:-Math.PI/2,mangbluff:-Math.PI/2,reedhouse:-Math.PI/2,lodge:-Math.PI/2,granaryhut:-Math.PI/2,logcamp:-Math.PI/2,rockcamp:-Math.PI/2,sluice:-Math.PI/2,
   farmstead:Math.PI,weavery:Math.PI,watchhut:-Math.PI/2};
  const frame=new T.Matrix4().makeRotationY(front[id]??((dock.has(id)||id==='rivershingle')&&size.z>size.x?Math.PI/2:0));
  frame.scale(new T.Vector3(scale,scale*(id==='cliff'?1.15:1),scale));frame.multiply(origin);
@@ -150,7 +161,7 @@ async function load(id,res){
   if(buildings.has(id)||woodland.has(id)||meadow.has(id)){
    material.metalness=0;
   }
-  if(id==='farmstead'||id==='watchhut'||id==='weavery'){
+  if(id==='loamhome'||id==='clanwatch'||id==='farmstead'||id==='watchhut'||id==='weavery'){
    material.onBeforeCompile=shader=>{
     shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
      #include <map_fragment>
@@ -160,7 +171,11 @@ async function load(id,res){
     `);
    };
   }
-  finishSurface(material,id);
+  if(id==='council'&&res>=2048){
+   const mat=thatchRoof(geometry,local);
+   if(mat)parts.push(mat);
+  }
+  finishSurface(material,id,geometry);
   parts.push({geometry,material,frame:local});
  });
  // “极致”保留4K。普通视距限制小物件显存用量，场景切换时复用纹理。
@@ -173,7 +188,7 @@ async function load(id,res){
    }));
    map.image=images.get(image);
   }
-  map.anisotropy=res>=2048?12:8;map.needsUpdate=true;
+  map.anisotropy=res>=4096?16:res>=2048?12:8;map.needsUpdate=true;
  }
  for(const img of images.keys())img.close?.();
  return {parts,maps};
@@ -258,9 +273,7 @@ export function createScenery(scene){
     missing=false;loading=0;queue.length=0;
     for(const [id,points] of ordered){
      const current=batches.get(id);
-     // 主厅保留 4K，枝叶和配景使用适合屏幕尺寸的贴图，拉近拉远不会重复解码。
-     const cap=meadow.has(id)||small.has(id)?1024:id==='council'?4096:2048;
-     const entry=request(id,Math.min(cap,res));
+     const entry=request(id,textureLimit(id,res));
      if(current&&entry!==current.entry){clear(current);batches.delete(id)}
      if(entry.load)queue.push(entry);
      const asset=entry.asset;

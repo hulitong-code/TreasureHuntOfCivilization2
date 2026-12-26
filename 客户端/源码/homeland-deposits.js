@@ -1,9 +1,10 @@
+import {buildingScale,facilityDoor,facilityRadius} from './homeland-dimensions.js';
 // 产地保留地图生成时的对象身份。营地入口与工人、路网使用同一落点。
 export const facilities={
  wood:{name:'伐木场',material:'木材',seconds:5,rate:18},
  stone:{name:'采石厂',material:'石料',seconds:6,rate:12}
 };
-export const entrance=site=>({x:site.x,z:site.z+.85});
+export const entrance=site=>({x:site.x,z:site.z+facilityDoor});
 
 export const facilityPanel=`
  <div id="camp-industry" hidden>
@@ -83,7 +84,7 @@ export function bindDeposits(root,camp,land,game,chart,march,inform){
    const f=facility(site),r=facilities[site.kind],busy=f&&f.progress<1;
    const known=!!f||chart.known(site),outside=known&&!f&&!game.inBuildRange(site,origin);
    const label=!known?r.material+' · 未探明':outside?r.material+' · 圈外':f?busy?r.name+' '+Math.floor(f.progress*100)+'%':r.name+' +'+r.rate:r.material;
-   const p=camp.screen(site,f?1.36:.83);
+   const p=camp.screen(site,f?1.36*buildingScale:.83);
    el.hidden=false;
    el.style.left=p.x+'px';el.style.top=p.y+'px';
    el.style.setProperty('--progress',(busy?f.progress*100:0)+'%');
@@ -98,7 +99,7 @@ export function bindDeposits(root,camp,land,game,chart,march,inform){
   if(key)return deposits[+key.slice(8)];
   if(!point)return;
   const site=nearest(deposits.filter(discovered),point);
-  if(site&&distance(site,point)<(facility(site)?1.24:.86))return site;
+  if(site&&distance(site,point)<(facility(site)?facilityRadius:.86))return site;
  }
  function describe(){
   if(!selected)return '先派队伍探索，再选择已探明的木材或石料产地';

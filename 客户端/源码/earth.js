@@ -91,6 +91,39 @@ function coverMap(){
  return noise;
 }
 
+// 岸上与水下用同一片冲积砾石。RG 是石面的切线斜率，B 记录石色与缝隙，A 为覆盖。
+// 按大小分层铺石，越过贴图边缘的石子绕回另一侧。只生成一次，远处由 mipmap 过滤。
+export function shingleMap(){
+ if(library.has('shingle'))return library.get('shingle');
+ const size=512,mask=size-1,bytes=new Uint8Array(size*size*4);
+ let seed=938072;
+ const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+ for(let k=0;k<bytes.length;k+=4)bytes[k]=bytes[k+1]=128;
+ for(let i=0;i<3300;i++){
+  const x=rand()*size,y=rand()*size,angle=rand()*Math.PI;
+  const c=Math.cos(angle),s=Math.sin(angle);
+  const a=1.7+8.5*(i/3300)**4,b=a*(.46+.5*rand()),r=Math.ceil(a*1.22);
+  const tint=.28+rand()*.68,skew=.32*rand()-.16;
+  for(let j=Math.floor(y)-r;j<=y+r;j++)for(let h=Math.floor(x)-r;h<=x+r;h++){
+   const u=((h-x)*c+(j-y)*s)/a,v=((j-y)*c-(h-x)*s)/b;
+   const d=u*u+v*v*(1+skew*u)-.32*u*u*v*v+.13*v*Math.abs(u)+.16*skew*Math.sin(u*7+v*3);
+   if(d>1.31)continue;
+   const k=((j&mask)*size+(h&mask))*4;
+   const tilt=.51+.31*d;
+   bytes[k]=Math.round(128+102*tilt*(c*u-s*v));
+   bytes[k+1]=Math.round(128+102*tilt*(s*u+c*v));
+   bytes[k+2]=Math.round(255*tint*Math.min(1,Math.max(.045,(1.09-d)*2.15)));
+   bytes[k+3]=Math.round(255*Math.min(1,(1.31-d)*3.7));
+  }
+ }
+ const tex=new T.DataTexture(bytes,size,size);
+ tex.wrapS=tex.wrapT=T.RepeatWrapping;
+ tex.minFilter=T.LinearMipmapLinearFilter;tex.magFilter=T.LinearFilter;
+ tex.generateMipmaps=true;tex.needsUpdate=true;
+ library.set('shingle',tex);
+ return tex;
+}
+
 export function terrainSurface(valley=false){
  const [grass,sand,rock]=layers.map(id=>field(id,false));
  const [grassN,sandN,rockN]=layers.map(id=>field(id,true));
@@ -99,11 +132,11 @@ export function terrainSurface(valley=false){
  mat.onBeforeCompile=sh=>{
   Object.assign(sh.uniforms,{
    grit:{value:sand},scree:{value:rock},gritN:{value:sandN},screeN:{value:rockN},
-   fieldCover:{value:coverMap()}
+   fieldCover:{value:coverMap()},shingle:{value:shingleMap()}
   });
   sh.vertexShader='varying vec4 terrain;\n'+sh.vertexShader.replace('#include <begin_vertex>',
    '#include <begin_vertex>\nterrain=vec4(position,normal.y);');
-  sh.fragmentShader='varying vec4 terrain;\nuniform sampler2D grit, scree, gritN, screeN, fieldCover;\n'+sh.fragmentShader
+  sh.fragmentShader='varying vec4 terrain;\nuniform sampler2D grit, scree, gritN, screeN, fieldCover, shingle;\n'+sh.fragmentShader
    .replace('#include <map_fragment>',`
     // 地形块的纹理坐标与切线基一致，正 v 指向世界 -z。
     vec2 groundPos=vec2(terrain.x,-terrain.z);
@@ -114,11 +147,14 @@ export function terrainSurface(valley=false){
     vec4 regions=texture2D(fieldCover,meadowRot*groundPos*.053)-.5;
     vec4 local=texture2D(fieldCover,stoneRot*groundPos*.135+.41)-.5;
     vec2 groundWarp=groundPos+regions.rg*.38+local.rg*.082;
+    // 两层不同方向的草皮按地貌错开拼接，底色与法线使用相同权重。
     vec2 grassUV=meadowRot*groundWarp*.151;
+    vec2 growthUV=stoneRot*groundWarp*.202+vec2(.238,.617);
+    float regrowth=smoothstep(-.12,.14,local.r+.37*regions.g+.17*local.b);
     // 岩面加入垂直投影分量，让陡坡表面的石层随高差展开。
     vec2 rockUV=stoneRot*(groundWarp+vec2(.32,.48)*terrain.y)*.191;
     vec2 sandUV=groundWarp*.362;
-    vec3 herb=texture2D(map,grassUV).rgb;
+    vec3 herb=mix(texture2D(map,grassUV).rgb,texture2D(map,growthUV).rgb,regrowth);
     vec3 stones=texture2D(scree,rockUV).rgb;
     vec3 dust=texture2D(grit,sandUV).rgb;
     vec2 fleckUV=stoneRot*groundPos*.66;
@@ -166,6 +202,11 @@ export function terrainSurface(valley=false){
     vec3 loam=dust*mix(vec3(.73,.91,.79),vec3(1.21,1.58,1.74),shore);
     loam*=1.+.28*scuff+.15*fine+closeUp*(.23*tufts.b+.22*tufts.a);
     vec3 pigment=mix(mix(meadow,exposed,rocks),loam,sediment);
+    vec4 cobble=texture2D(shingle,groundPos*.485);
+    float gravelBand=shore*smoothstep(-.42,.15,local.g+regions.b*.45+scuff*.36);
+    float gravelWeight=cobble.a*closeUp*max(.18*sediment,gravelBand);
+    vec3 cobbleTone=mix(vec3(.034,.027,.021),vec3(.32,.29,.22),cobble.b);
+    pigment=mix(pigment,cobbleTone*(.71+2.*dust.g+.19*fine),gravelWeight);
 
     #ifdef YILUO_MEADOW
       // 岩层只出现在山上。黄土陡坎偏暖，石英岩冷灰，山脚保留草甸与林地。
@@ -193,7 +234,7 @@ export function terrainSurface(valley=false){
    `)
    .replace('#include <color_fragment>','')
    .replace('#include <roughnessmap_fragment>',`
-    float roughnessFactor=mix(roughness-.13*rocks-.11*sediment,.29+.32*dust.g,wet);
+    float roughnessFactor=mix(roughness-.13*rocks-.11*sediment-.14*gravelWeight,.29+.32*dust.g,wet);
     roughnessFactor=clamp(roughnessFactor+closeUp*(.12*tufts.g+.1*fine),.28,1.);
    `)
    .replace('#include <normal_fragment_maps>',`
@@ -202,10 +243,12 @@ export function terrainSurface(valley=false){
     vec3 shaleN=texture2D(screeN,rockUV).xyz*2.-1.;
     vec3 sandN=texture2D(gritN,sandUV).xyz*2.-1.;
     vec2 blades=(texture2D(normalMap,fleckUV).xy*2.-1.)*stoneRot;
-    turfN.xy=(turfN.xy*meadowRot)*1.39;
+    vec3 sproutN=texture2D(normalMap,growthUV).xyz*2.-1.;
+    turfN.xy=mix(turfN.xy*meadowRot,sproutN.xy*stoneRot,regrowth)*1.39;
     shaleN.xy=(shaleN.xy*stoneRot)*1.48;
     sandN.xy*=mix(1.06,.62,wet);
     vec3 tangentN=mix(mix(turfN,shaleN,rocks),sandN,sediment);
+    tangentN.xy=mix(tangentN.xy,(cobble.rg-.5)*2.1+.19*sandN.xy,gravelWeight);
     tangentN.xy+=blades*closeUp*(.97-.55*rocks-.47*sediment);
     tangentN.xy*=.74+.26*closeUp;
     normal=normalize(tbn*tangentN);
@@ -225,17 +268,27 @@ export function packedEarth(options={}){
   transparent:true,depthWrite:false,...options
  });
  if(m.map)m.onBeforeCompile=shader=>{
-  shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+  shader.uniforms.shingle={value:shingleMap()};
+  shader.fragmentShader='uniform sampler2D shingle;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
    vec2 roadUV=vMapUv;
    vec2 lowUV=mat2(.84,.54,-.54,.84)*roadUV*.32+vec2(.03,.27);
-   vec3 roadGrain=texture2D(map,roadUV).rgb;
+   vec4 shale=texture2D(shingle,roadUV*.92);
    vec3 stones=texture2D(map,lowUV).rgb;
+   vec2 tracks=roadUV+vec2(.047,-.021)*sin(lowUV.y*10.+lowUV.x*15.);
+   vec3 roadGrain=texture2D(map,tracks).rgb;
    float nearby=1.-smoothstep(.008,.043,length(fwidth(roadUV)));
    float specks=smoothstep(.19,.42,stones.g)*nearby;
    vec3 compacted=roadGrain*clamp(.68+1.96*stones.g,.71,1.31);
-   diffuseColor.rgb*=mix(compacted,stones.ggg*vec3(1.09,1.01,.94),specks*.66);
+   float flecks=shale.a*nearby*smoothstep(.055,.27,stones.g)*.62;
+   vec3 loam=mix(compacted,stones.ggg*vec3(1.09,1.01,.94),specks*.66);
+   vec3 fragments=mix(vec3(.04,.032,.024),vec3(.29,.29,.26),shale.b)*(.66+roadGrain.g*2.);
+   diffuseColor.rgb*=mix(loam*vec3(.82,.92,1.1),fragments,flecks);
    float fringe=1.-smoothstep(.26,.88,vColor.a);
-   diffuseColor.a*=mix(1.,smoothstep(.038,.225,roadGrain.g+.28*stones.g),fringe*nearby);
+   diffuseColor.a*=mix(1.,smoothstep(.065,.247,roadGrain.g+.28*stones.g),fringe*nearby);
+  `).replace('#include <normal_fragment_maps>',`
+   vec3 ruts=texture2D(normalMap,tracks).xyz*2.-1.;
+   ruts.xy=mix(ruts.xy*normalScale,(shale.rg-.5)*2.16,flecks);
+   normal=normalize(tbn*ruts);
   `).replace('#include <roughnessmap_fragment>',`
    float roughnessFactor=clamp(roughness-.18*specks+.29*(roadGrain.g-.14),.59,1.);
   `);

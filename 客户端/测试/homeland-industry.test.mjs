@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {buildSites} from '../源码/homeland-sites.js';
+import {buildingScale,facilityDoor} from '../源码/homeland-dimensions.js';
 
 const {Group}=createRequire(new URL('../源码/package.json',import.meta.url))('three');
 const features=[
@@ -27,6 +28,7 @@ test('五种资源各有近景模型，远景和未加载时回退，开工及�
  }
  update.sync([],view);update();
  assert.ok(original.every(m=>m.visible));
+ assert.ok(original.every(m=>m.scale.x===1));
  // 只成功载入其中四项，玉石的程序化网格仍需显示。
  for(const p of objects.slice(0,4))p.modelReady=true;
  update();
@@ -69,8 +71,8 @@ test('原料、成品、吊架、工棚独立切换，动画连续，远景回�
   let reduced=total;
   for(const p of i?pieces.slice(2):pieces.slice(0,2)){
    const offset=Math.hypot(site.x-p.x,site.z-p.z);
-   assert.ok(!p.cleared&&p.webOnly&&offset>.45&&offset<.8&&p.r>0&&p.r<1);
-   assert.ok(Math.hypot(site.x-p.x,site.z+.85-p.z)>p.r/2+.36);
+   assert.ok(!p.cleared&&p.webOnly&&offset>.45*buildingScale&&offset<.8*buildingScale&&p.r>0&&p.r<buildingScale);
+   assert.ok(Math.hypot(site.x-p.x,site.z+facilityDoor-p.z)>p.r/2+.36*buildingScale);
    p.modelReady=true;update(4,jobs);
    assert.ok(size()<reduced,p.id+' 就绪时只移除对应替身');
    reduced=size();
@@ -88,7 +90,7 @@ test('原料、成品、吊架、工棚独立切换，动画连续，远景回�
    const mount=[x*c-z*s+.006*crane.r,crane.y+.555*crane.r*crane.stretch,x*s+z*c+.235*crane.r];
    const nearMount=()=>{
     for(let j=0;j<moving.length;j+=3){
-     if(Math.hypot(moving[j]-mount[0],moving[j+1]-mount[1],moving[j+2]-mount[2])<.014)return true;
+     if(Math.hypot(moving[j]*mesh.scale.x-mount[0],moving[j+1]*mesh.scale.y-mount[1],moving[j+2]*mesh.scale.z-mount[2])<.014*buildingScale)return true;
     }
     return false;
    };
@@ -126,18 +128,20 @@ for(const [index,name] of ['伐木场','采石厂'].entries()){
   }
   assert.ok(ranges.size>25);
   const mesh=group.getObjectByName(name),p=mesh.geometry.attributes.position;
+  assert.deepEqual(mesh.scale.toArray(),[.75,.75,.75]);
   assert.equal(previous,p.count);
   const before=p.array.slice();
   update(3,[job]);
   assert.notDeepEqual(p.array,before);
   const angle=mesh.rotation.y;
   for(let j=0;j<p.count;j++){
-   const x=p.getX(j),z=p.getZ(j),y=p.getY(j);
-   assert.ok(Number.isFinite(y)&&Math.hypot(x,z)<=1.3);
-   if(y>.33){
-    const u=x*Math.cos(angle)+z*Math.sin(angle);
-    const w=z*Math.cos(angle)-x*Math.sin(angle);
-    assert.ok(Math.hypot(u,w-.85)>.36);
+   const x=p.getX(j)*mesh.scale.x,z=p.getZ(j)*mesh.scale.z,y=p.getY(j)*mesh.scale.y;
+   assert.ok(Number.isFinite(y)&&Math.hypot(x,z)<=1.3*buildingScale);
+   const u=x*Math.cos(angle)+z*Math.sin(angle);
+   const w=z*Math.cos(angle)-x*Math.sin(angle);
+   const ground=land.ground(mesh.position.x+u,mesh.position.z+w);
+   if(y-ground>.02*buildingScale){
+    assert.ok(Math.hypot(u,w-facilityDoor)>.36*buildingScale);
    }
   }
   update(4,[]);

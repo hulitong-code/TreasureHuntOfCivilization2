@@ -54,17 +54,17 @@ test('开场、营建、返程和招募途中读档，仓库与仓内不足一�
 });
 
 test('伐木途中读取只结算剩余的树，产地、工地和当前任务绑定到新生成的同种子地图',()=>{
- const g=start(forest),u=g.s.units[0],wood=g.game.buildSites('wood')[0];
+ const grove=generateHomeland('渭水'),g=start(grove),u=g.s.units[0],wood=g.game.buildSites('wood')[0];
  assert.equal(g.game.issue('build',wood,g.march,u),'');
  g.step(u.job.remaining-4.93);
  assert.equal(g.s.felled.size,1);
- const b=reload(g,generateHomeland('15WW9EP'));
+ const b=reload(g,generateHomeland('渭水'));
  assert.notEqual(b.s.facilities[0].site,wood);
  assert.equal(b.s.units[0].job.index,b.s.facilities[0].site);
- assert.equal(b.s.facilities[0].site,b.land.features[forest.features.indexOf(wood)]);
+ assert.equal(b.s.facilities[0].site,b.land.features[grove.features.indexOf(wood)]);
  assert.equal(b.game.buildSites('wood').includes(b.s.facilities[0].site),false);
  compare(g,b,.21,.78,5,8);
- assert.equal(g.s.felled.size,4);assert.equal(g.s.stores.rates.wood,27);
+ assert.equal(g.s.felled.size,2);assert.equal(g.s.stores.rates.wood,27);
 });
 
 test('居民屋半途、家庭生育计时、儿童所属房屋及成年后出生序号与性别不随读档改变',()=>{

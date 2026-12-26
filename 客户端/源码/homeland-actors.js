@@ -4,7 +4,7 @@ import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {readModel} from './assets.js';
 import {buildCompany} from './companies.js';
-import {fitCompany} from './homeland-scale.js';
+import {fitCompany,unitScale} from './homeland-scale.js';
 
 // 部件烘到同一份顶点色网格，模型下载期间也能立即选中河畔的人物。
 function sculpture(draw){
@@ -76,7 +76,7 @@ function pack(){
 
 // 给足底一层顺着河岸坡度渐隐的接触阴影。
 function contactShadow(ground,{x,z}){
-  const geometry=new T.CircleGeometry(1,24).rotateX(-Math.PI/2).scale(.29,1,.175);
+  const geometry=new T.CircleGeometry(1,24).rotateX(-Math.PI/2).scale(.29*unitScale,1,.175*unitScale);
   const p=geometry.attributes.position,y=ground(x,z);
   const color=new T.BufferAttribute(new Float32Array(p.count*4),4);
   for(let i=0;i<p.count;i++){
@@ -112,6 +112,7 @@ export function createActors(scene,ground,founder){
   const chief=new T.Group(),body=new T.Group(),fallback=riverChief();
   chief.name='奠基者';
   chief.position.set(founder.x,ground(founder.x,founder.z),founder.z);
+  body.scale.setScalar(unitScale);
   body.add(fallback);
   let shadow=contactShadow(ground,founder);
   chief.add(body,shadow);

@@ -2,7 +2,13 @@ import * as T from 'three';
 import {craftMaterial,soil,wood as grain,cloth as flax,pottery} from './homeland-craft.js';
 
 // 村庄只生成一次，木料、台基与器物、窑烟各用一次绘制。
-export function courtyards(lots,sample,scene,centers=[]){
+export function courtyards(lots,sample,scene,centers=[],scale=1){
+ // 多处院舍共用一批几何。只换算锚点与地形采样，砖木、台基和动画在原比例下制作。
+ if(scale!==1){
+  const ground=sample;
+  sample=(x,z)=>ground(x*scale,z*scale)/scale;
+  lots=lots.map(p=>({...p,x:p.x/scale,y:p.y/scale,z:p.z/scale}));
+ }
  const shapes=[],colors=[],positions=[],tints=[],layers=[],palette=new Map(),banners=[];
  const m=new T.Matrix4(),q=new T.Quaternion(),a=new T.Vector3(),b=new T.Vector3(),dir=new T.Vector3();
  const up=new T.Vector3(0,1,0),size=new T.Vector3(),mid=new T.Vector3();
@@ -192,7 +198,7 @@ export function courtyards(lots,sample,scene,centers=[]){
   for(let j=0;j<17;j++){
    const t=.7+j*(tau-1.4)/16,R=.697+.008*Math.sin(j*4);
    const u=R*Math.sin(t),v=R*Math.cos(t),h=ground(u,v);
-   if(h+y<.092||Math.abs(h)>.21){prev=null;continue}
+   if((h+y)*scale<.092||Math.abs(h)>.21){prev=null;continue}
    const length=.15+.027*Math.sin(17*u+z)+Number(hall)*.07;
    const lean=.012*Math.cos(j);
    rail(u,h-.038,v,u+lean,h+length,v,.013,wood);
@@ -319,7 +325,10 @@ export function courtyards(lots,sample,scene,centers=[]){
  const baseMat=craftMaterial({marked:true});
  const props=new T.Mesh(geom,baseMat);
  frame.name='村落 · 围栏与晒谷架';props.name='村落 · 台基与陶器';
- for(const obj of [frame,props]){obj.castShadow=obj.receiveShadow=true;scene.add(obj)}
+ for(const obj of [frame,props]){
+  obj.scale.setScalar(scale);
+  obj.castShadow=obj.receiveShadow=true;scene.add(obj);
+ }
  // 陶窑余烟。每个粒子都面向当前相机，镜像相机也使用自己的视线方向。
  let smoke;
  if(smokeOrigin){

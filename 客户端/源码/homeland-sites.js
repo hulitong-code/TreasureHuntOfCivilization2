@@ -3,6 +3,7 @@ import {buildHamlets} from './hamlets.js';
 import {buildWorkshop} from './homeland-industry.js';
 import {buildCottage} from './homeland-cottage.js';
 import {craftMaterial} from './homeland-craft.js';
+import {buildingScale} from './homeland-dimensions.js';
 
 const tau=Math.PI*2,wood=0x724022,bark=0x482c20,cut=0xcd9656,rope=0xe4be7b;
 
@@ -46,9 +47,15 @@ export function buildSites(group,land,placed){
   const random=building?sequence(land.seed+'/'+x+'/'+z):baseRandom;
   const angle=kind==='ford'?-feature.angle:cottage?0:(random()-.5)*(building?.19:.78);
   const c=Math.cos(angle),s=Math.sin(angle),positions=[],colors=[];
-  const px=(u,w)=>x+u*c+w*s,pz=(u,w)=>z+w*c-u*s;
-  const floor=(u,w)=>ground(px(u,w),pz(u,w));
+  // 工地、院墙和吊索在同一局部坐标系下制作。原始产地、浅滩和野粟仍按地图比例显示。
+  const scale=building||kind==='tribe'||kind==='village'?buildingScale:1;
+  const px=(u,w)=>x+(u*c+w*s)*scale,pz=(u,w)=>z+(w*c-u*s)*scale;
+  const floor=(u,w)=>ground(px(u,w),pz(u,w))/scale;
   const at=(u,w,h=0)=>[u,floor(u,w)+h,w];
+  function anchor(u,w,r,sink){
+   const X=px(u,w),Z=pz(u,w);
+   return {x:X,z:Z,y:ground(X,Z)-sink*scale,r:r*scale};
+  }
 
   function shape(points,center,w,h,d,tone){
    color.set(tone);
@@ -218,12 +225,16 @@ export function buildSites(group,land,placed){
    const tribe=kind==='tribe';
    court(1.21,0xb99363);
    function house(id,u,w,r,turn,variant){
-    const lot={id,variant,x:px(u,w),z:pz(u,w),y:floor(u,w)-.016,angle:angle+turn,r,value:1};
+    const lot={id,variant,...anchor(u,w,r,.016),angle:angle+turn,value:1};
     lots.push(lot);objects.push(lot);
    }
    house('cottage',-.29,-.355,1.035,.04,tribe?'farmstead':'lodge');
-   objects.push({id:'jarstack',webOnly:true,x:px(-.756,.136),z:pz(-.756,.136),y:floor(-.756,.136)-.003,r:.269,angle,value:.86});
-   house(tribe?'tower':'cottage',.573,.298,.762,-.32,tribe?undefined:'granaryhut');
+   objects.push({id:'jarstack',webOnly:true,...anchor(-.756,.136,.269,.003),angle,value:.86});
+   house(tribe?'tower':'cottage',.573,.298,.762,-.32,tribe?'clanwatch':'granaryhut');
+   // 旧村的陶窑靠后墙，不遮挡门口幡杆。新开聚点不预生成陶窑。
+   if(!tribe&&!feature.custom){
+    objects.push({id:'clayforge',webOnly:true,...anchor(.56,-.494,.482,.013),angle:angle-.315,value:.84});
+   }
    // 门边陶罐和柴垛，给围栏中的院舍留下空地。
    for(const [u,w] of [[-.667,.298],[-.482,.334],[-.594,.462]]){
     boulder(at(u,w,.069),.088,.106,0xa85a2f);
@@ -271,6 +282,7 @@ export function buildSites(group,land,placed){
    geometry.setAttribute('yardEdge',new T.BufferAttribute(edge,1,true));
   }
   const mesh=new T.Mesh(geometry,crafted?village:minerals.get(kind)||mat);
+  mesh.scale.setScalar(scale);
   mesh.name=kind==='ford'?'浅滩':name;mesh.position.set(x,0,z);mesh.rotation.y=angle;
   mesh.castShadow=mesh.receiveShadow=true;group.add(mesh);
   // 单材质绘制完整施工网格。近景模型就绪后只绘制台基、院墙和仍会动的器具。
@@ -284,7 +296,7 @@ export function buildSites(group,land,placed){
    // 按施工几何体的顶点顺序登记。每件器物独立加载、降级，共用原有的实例批次。
    const timber=kind==='wood',pieces=[];
    function piece(id,u,w,r,turn,stretch=1,breadth=1,sink=.008){
-    const p={id,x:px(u,w),z:pz(u,w),y:floor(u,w)-sink,r,stretch,breadth,angle:angle+turn,
+    const p={id,...anchor(u,w,r,sink),stretch,breadth,angle:angle+turn,
      value:1,webOnly:true,cleared:true};
     pieces.push(p);objects.push(p);
     return p;
@@ -295,7 +307,7 @@ export function buildSites(group,land,placed){
     piece('ashlar',-.57,.24,.64,.11,.79);
    const hoist=timber?null:piece('stonehoist',.593,.135,.82,-Math.PI/2,1.34);
    // GLB 正面沿 +X，转向院门后两条前腿跨过吊石。悬点取原件麻绳下端的归一化坐标。
-   const hook=hoist&&[.593+.006*hoist.r,hoist.y+.555*hoist.r*hoist.stretch,.135+.235*hoist.r];
+   const hook=hoist&&[.593+.006*hoist.r/scale,(hoist.y+.555*hoist.r*hoist.stretch)/scale,.135+.235*hoist.r/scale];
    const animate=finish(geometry);
    // 只在状态变化时改绘制区间，幡和吊索继续动画。
    let previous;

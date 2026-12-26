@@ -55,7 +55,7 @@ function normalize(scene,id){
     geometry.translate(-midX,-bounds.min.y,-midZ).scale(scale,scale,scale);
     skin(geometry,id);
     for(const m of [].concat(material)){
-      finishSurface(m,files[id]);
+      finishSurface(m,files[id],geometry);
     }
   }
   return parts;

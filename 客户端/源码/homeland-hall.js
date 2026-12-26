@@ -1,6 +1,7 @@
 import {courtyards} from './homesteads.js';
 import {buildHamlets} from './hamlets.js';
 import {createHamlet} from './homeland-hamlet.js';
+import {buildingScale} from './homeland-dimensions.js';
 
 import {createConstruction} from './homeland-construction.js';
 
@@ -11,13 +12,13 @@ export function createFoundingVillage(region,land){
  let lots,buildings,annexes,details,hamlet,moved=-1;
  function complete(state){
   lots=homes.map(({x,z},i)=>({id:'cottage',variant:['reedhouse','farmstead','lodge'][i],x,z,
-   y:ground(x,z)-.03,r:i===1?1.54:1.25,angle:[-.29,.16,.31][i],value:1}));
-  const hall={...hub,id:'council',angle:.045,y:ground(hub.x,hub.z)+.049,r:1.94,value:1.09};
+   y:ground(x,z)-.03*buildingScale,r:(i===1?1.54:1.25)*buildingScale,angle:[-.29,.16,.31][i],value:1}));
+  const hall={...hub,id:'council',angle:.045,y:ground(hub.x,hub.z)+.049*buildingScale,r:1.94*buildingScale,value:1.09};
   buildings=[...lots,hall];
   region.userData.objects.push(...buildings);
   annexes=buildHamlets({seed:land.seed,sites:{},cells:[],neighbors:[]},buildings,true).annexes;
   region.add(annexes);
-  details=courtyards([{...hall,r:1.55}],ground,region);
+  details=courtyards([{...hall,r:1.55}],ground,region,[],buildingScale);
   hamlet=createHamlet(region,land,state,lots);
  }
  return {
@@ -31,7 +32,7 @@ export function createFoundingVillage(region,land){
     moved=state.moved;
     lots.forEach((lot,i)=>{
      const {x,z}=i<moved?shelters[i]:homes[i];
-     Object.assign(lot,{x,z,y:ground(x,z)-.03});
+     Object.assign(lot,{x,z,y:ground(x,z)-.03*buildingScale});
      annexes.children[i].position.set(x,lot.y,z);
     });
    }

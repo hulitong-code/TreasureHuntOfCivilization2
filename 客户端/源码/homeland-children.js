@@ -4,6 +4,7 @@ import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {ageSeconds,adultAge} from './homeland-family.js';
 import {civilianModels} from './homeland-civilian-models.js';
 import {peopleScale} from './homeland-scale.js';
+import {buildingScale,houseRadius} from './homeland-dimensions.js';
 
 const {sin,cos,abs}=Math,limit=96;
 const skin=0xd18d5d,hair=0x2b211d,flax=0xf6d89a,bark=0x603821,reed=0xbc803c;
@@ -112,7 +113,8 @@ export function createChildren(group,land){
   const {house}=child,{site}=house;
   let spots=yards.get(house);
   if(!spots){
-   spots=offsets.map(([dx,dz,r])=>({x:site.x+dx,z:site.z+dz,dx,r}))
+   // 侧院随墙面内收，沿墙保留摇篮与孩童之间的纵向间距。
+   spots=offsets.map(([dx,dz,r])=>({x:site.x+dx*buildingScale,z:site.z+dz*(abs(dx)>.8?1:buildingScale),dx,r}))
     .filter(({x,z})=>land.ground(x,z)>.1&&(!land.passable||land.passable(x,z,true)));
    yards.set(house,spots);
   }
@@ -123,7 +125,7 @@ export function createChildren(group,land){
     // 门口的劳作队有三个人，正后方也容易被队旗和人物遮住。
     if(x*x+z*z<(u.id===6?.5:.33+(u.r||0))**2||abs(x)<.26&&z>0&&z<.84)return false;
    }
-   for(const h of state.houses)if(h!==house&&(h.site.x-p.x)**2+(h.site.z-p.z)**2<.85**2)return false;
+   for(const h of state.houses)if(h!==house&&(h.site.x-p.x)**2+(h.site.z-p.z)**2<(houseRadius+.1)**2)return false;
    return true;
   }
   const last=places.get(child);

@@ -51,7 +51,9 @@ function relief(tile,land,plants,soil,wet,yellow){
   if(north===undefined||z>=north||type!=='hill'&&type!=='plain')return c;
   return c.clone().lerp(colors.loess,.87*smooth(north-z,1.6,8.2));
  });
- const water=[],bed=[],flow=[],current={};
+ const water=[],bed=[],flow=[],indices=[],current={};
+ // 水面只保留河道经过的顶点。同一坐标的各三角面共用流向，避免过弯时水纹逐格错开。
+ const waterIndex=new Uint16Array(p.count);
  let alpine=false;
  for(let j=0;j<=steps;j++){
   const z=z0+j/10;
@@ -67,13 +69,16 @@ function relief(tile,land,plants,soil,wet,yellow){
    tint.multiplyScalar(.94+.085*sin(.74*x+1.6*z)+.055*cos(4*z)*sin(4*x));
    shade.setXYZ(i,tint.r,tint.g,tint.b);
    if(!k||!j||Math.min(y,p.getY(i-stride),p.getY(i-1),p.getY(i-stride-1))>.023)continue;
-   // 水流沿最近河段的切线向下游。一个水面小格的两个三角形共用一次查询。
-   if(shore(x,z,current)>.42){current.x=.09*sin(.4*z);current.z=.085*cos(x*.5)}
-   const speed=1.1+.16*sin(.85*z-x);
    for(const vertex of [i-stride-1,i-1,i-stride,i-1,i,i-stride]){
-    const X=p.getX(vertex),Z=p.getZ(vertex);
-    water.push(X,.016,Z);bed.push(p.getY(vertex));
-    flow.push(current.x*speed,current.z*speed);
+    if(!waterIndex[vertex]){
+     const X=p.getX(vertex),Z=p.getZ(vertex);
+     if(shore(X,Z,current)>.42){current.x=.09*sin(.4*Z);current.z=.085*cos(X*.5)}
+     const speed=1.1+.16*sin(.85*Z-X);
+     water.push(X,.016,Z);
+     waterIndex[vertex]=bed.push(p.getY(vertex));
+     flow.push(current.x*speed,current.z*speed);
+    }
+    indices.push(waterIndex[vertex]-1);
    }
   }
  }
@@ -88,12 +93,10 @@ function relief(tile,land,plants,soil,wet,yellow){
   const len=Math.hypot(dx,.2,dz);
   n.setXYZ(j*stride+k,dx/len,.2/len,dz/len);
  }
- if(alpine){
-  for(let i=0;i<=steps;i++){
-   edgeNormal(i,0);edgeNormal(i,steps);edgeNormal(0,i);edgeNormal(steps,i);
-  }
-  tile.userData.objects.push(...crestRocks(land,x0,z0));
+ for(let i=0;i<=steps;i++){
+  edgeNormal(i,0);edgeNormal(i,steps);edgeNormal(0,i);edgeNormal(steps,i);
  }
+ if(alpine)tile.userData.objects.push(...crestRocks(land,x0,z0));
  const surface=new T.Mesh(plane,soil);
  surface.castShadow=alpine;
  surface.receiveShadow=true;tile.add(surface);
@@ -102,6 +105,7 @@ function relief(tile,land,plants,soil,wet,yellow){
  geometry.setAttribute('position',new T.Float32BufferAttribute(water,3));
  geometry.setAttribute('bed',new T.Float32BufferAttribute(bed,1));
  geometry.setAttribute('flow',new T.Float32BufferAttribute(flow,2));
+ geometry.setIndex(indices);
  const river=new T.Mesh(geometry,wet);
  river.layers.set(1);river.receiveShadow=true;
  tile.add(river);tile.userData.water=river;

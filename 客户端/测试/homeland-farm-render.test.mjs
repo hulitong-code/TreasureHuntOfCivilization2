@@ -233,6 +233,10 @@ test('田地和沟渠同时清除草丛模型及叶片，取消可恢复，重�
  check(tile,[1,2,3,4]);check(grassTile(),[1,2,3,4]);
  village.fields[0]=0;state.canals=[];
  check(tile,[]);assert.deepEqual(geometry.index.array,original);
+ // 缩小后院墙外的草保留，院里与已铺路面的叶片和草丛同步清除。
+ state.houses=[{site:{x:1,z:1}},{site:{x:3.75,z:1}}];
+ state.roads=[{path:[{x:2,z:3,length:0},{x:6,z:3,length:4}],length:4,progress:.5}];
+ check(tile,[0,3,4]);check(grassTile(),[0,3,4]);
 });
 
 test('小地图标出建成的田和沟，绘制在迷雾下，近景与全图不改变探索记录',()=>{

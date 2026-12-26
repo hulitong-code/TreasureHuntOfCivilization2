@@ -155,7 +155,8 @@ export function createCamp(canvas,land){
  }
  function scaleTo(factor,px=width/2,py=height/2){
   const prev=view.scale;
-  view.scale=clamp(baseScale*factor,Math.max(width/45,height/39),width/4.5);
+  // 最远视野在两个方向各放宽 1/3；最近可再放大 80%，便于精调屋址。
+  view.scale=clamp(baseScale*factor,Math.max(width/60,height/52),width/2.5);
   view.zoom=view.scale/baseScale;
   const offset=1/prev-1/view.scale;
   place(view.x+(px-width/2)*offset,view.z+(py-height/2)*offset/depth);

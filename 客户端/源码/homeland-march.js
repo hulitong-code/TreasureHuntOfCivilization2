@@ -1,9 +1,9 @@
+import {buildingScale,hallWidth,hallDepth,villageRadius,roadHalfWidth,houseRadius,houseDoor} from './homeland-dimensions.js';
 // 河畔的队伍按连续坐标行走。仅在直路被挡时，临时采样附近的可行路径。
 const speed=[1.53,1.95,1.18,1.68,1.36];
 const cost=.65,epsilon=1e-9;
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
-export const roadHalfWidth=.19;
-export const houseRadius=.75,houseDoor=.95;
+export {roadHalfWidth,houseRadius,houseDoor};
 
 // 对整段做线段与圆的相交检查，避免两次地形采样之间擦过屋角。
 // 若工地恰好出现在脚下，只允许向外走，不允许从另一侧穿出。
@@ -180,7 +180,6 @@ export function createLocalMarch({hub,homes,shelters,founder,trail,bounds,passab
  const limits=bounds??{minX:-7.85,maxX:.46,minZ:-2.9,maxZ:2.48};
  const route=createRoute(limits,bounds ? .5 : .25);
  const inside=(x,z)=>x>=limits.minX&&x<=limits.maxX&&z>=limits.minZ&&z<=limits.maxZ;
- const yard=(x,z)=>Math.abs(x-hub.x)<.92&&Math.abs(z-hub.z)<.86;
  // 固定河畔关卡沿用原山路；随机大地图提供自己的水岸、浅滩与山口判定。
  const terrain=passable??((x,z,surveyed,scout)=>{
   if(!(ground(x,z)>.06))return false;
@@ -197,7 +196,7 @@ export function createLocalMarch({hub,homes,shelters,founder,trail,bounds,passab
   plans.delete(unit);journeys.delete(unit);
  }
  function resume(unit,state,{moved,houseCount}){
-  const plan={state,moved,houseCount};
+  const plan={state,moved,houseCount,facilityCount:state.facilities?.length,outpostCount:state.outposts?.length};
   plans.set(unit,plan);journeys.set(unit,plan);
  }
  // 预览与下令共用同一套阻挡检查。查询不改变原有行军计划和人物状态。
@@ -209,11 +208,15 @@ export function createLocalMarch({hub,homes,shelters,founder,trail,bounds,passab
    if(!(ground(x,z)>.06))return {error:'此处水深，请从浅滩渡河'};
    return {error:scout?'高峰无法攀登，请绕行':'山坡陡峭，请沿山口或小路行军'};
   }
-  const obstacles=homes.map((p,i)=>[i<state.moved?shelters[i]:p,.56]);
+  const yard=(x,z)=>Math.abs(x-hub.x)<hallWidth+margin&&Math.abs(z-hub.z)<hallDepth+margin;
+  const obstacles=homes.map((p,i)=>[i<state.moved?shelters[i]:p,.56*buildingScale+margin]);
+  // 旧村仍可供开拓者抵达，设邑后从门外通行。工场前院留给工人作业、接路。
+  for(const {site} of state.outposts||[])obstacles.push([site,villageRadius]);
+  for(const {site} of state.facilities||[])obstacles.push([site,.56*buildingScale+margin]);
   // 行军可穿过空地。铺路时给尚未迁入的三户留出屋基，防止迁居后道路穿屋。
   if(margin>0){
    for(const p of shelters.slice(state.moved)){
-    const r=.56+margin;
+    const r=.56*buildingScale+margin;
     if(distance(goal,p)<r)return {error:'请避开迁居预留的屋基'};
     obstacles.push([p,r]);
    }
@@ -253,7 +256,8 @@ export function createLocalMarch({hub,homes,shelters,founder,trail,bounds,passab
   if(!Number.isFinite(dt)||dt<=0)return;
   unit.ap??=5;unit.resting??=false;
   let plan=plans.get(unit);
-  if(plan&&(plan.state.moved!==plan.moved||plan.state.houses?.length!==plan.houseCount)){
+  if(plan&&(plan.state.moved!==plan.moved||plan.state.houses?.length!==plan.houseCount||
+            plan.state.facilities?.length!==plan.facilityCount||plan.state.outposts?.length!==plan.outpostCount)){
    const {x,z}=unit.target;
    if(send(unit,x,z,plan.state))stop(unit);
    plan=plans.get(unit);

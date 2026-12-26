@@ -3,6 +3,7 @@ import {packedEarth} from './earth.js';
 import {craftMaterial,cloth,wood,pottery} from './homeland-craft.js';
 import {courtyards} from './homesteads.js';
 import {crosses} from './homeland-lots.js';
+import {buildingScale,houseRadius,roadHalfWidth} from './homeland-dimensions.js';
 
 const {sin,cos,abs,PI}=Math;
 const timber=0x754126,dark=0x482814,reed=0xe2b16b,red=0xac391e;
@@ -22,6 +23,7 @@ function lanes({ground,homes,shelters,trail},town,moved,angle){
  const pos=[],uv=[],colors=[];
  const {x,z}=town.site,origin=town.index;
  function path(points,width){
+  width*=buildingScale;
   const curve=new T.CatmullRomCurve3(points.map(([x,z])=>new T.Vector3(x,0,z)));
   const steps=Math.ceil(curve.getLength()*14);
   let last;
@@ -59,7 +61,7 @@ function lanes({ground,homes,shelters,trail},town,moved,angle){
    path([[p.x,p.z+.25],[p.x+.39,p.z+.75],[end.x,end.z]],.139);
   }
  }else{
-  const at=(u,v)=>[x+u*cos(angle)+v*sin(angle),z+v*cos(angle)-u*sin(angle)];
+  const at=(u,v)=>[x+(u*cos(angle)+v*sin(angle))*buildingScale,z+(v*cos(angle)-u*sin(angle))*buildingScale];
   path([at(-.25,-.23),at(-.06,.26),at(0,1.19),at(.1,1.73)],.212);
   path([at(.59,.61),at(.32,.86),at(0,1.05)],.134);
  }
@@ -71,9 +73,11 @@ function lanes({ground,homes,shelters,trail},town,moved,angle){
 function corner(side){
  return side?{urn:[-.969,.338],store:[-.89,-.367]}:{urn:[-.662,.704],store:[-.994,.876]};
 }
-function furnishings({ground},town,angle,harvest,crew,houses,showJars,showBin){
+function furnishings(land,town,angle,harvest,crew,houses,showJars,showBin){
  const pos=[],colors=[],layers=[],shade=new T.Color();
- const {x,z}=town.site,side=town.index!==0;
+ // 门楼与粮囷共享聚点锚点。先在门柱缩放后的位置取高程，再换回网格局部高度。
+ const x=town.site.x/buildingScale,z=town.site.z/buildingScale,side=town.index!==0;
+ const ground=(u,v)=>land.ground(u*buildingScale,v*buildingScale)/buildingScale;
  const at=(u,v,h=0)=>{
   const a=x+u*cos(angle)+v*sin(angle),b=z+v*cos(angle)-u*sin(angle);
   return new T.Vector3(a,ground(a,b)+h,b);
@@ -100,15 +104,17 @@ function furnishings({ground},town,angle,harvest,crew,houses,showJars,showBin){
    last=row;
   }
  }
- function pole(a,b,r,tone){
+ function pole(a,b,r,tone,sides=8){
   const axis=b.clone().sub(a),d=axis.length();
-  turned(a,[[0,r],[d,r*.92,tone],[d+.002,.001,reed]],6,new T.Quaternion().setFromUnitVectors(up,axis.normalize()));
+  turned(a,[[0,r],[d,r*.92,tone],[d+.002,.001,0xbd8a51]],sides,new T.Quaternion().setFromUnitVectors(up,axis.normalize()));
  }
  function jar(u,v,r,onBase=false){
   const base=at(u,v,-.009);
   if(onBase&&!side)base.y=Math.max(base.y,ground(x,z)+.05);
-  turned(base,[[0,r*.57],[r*1.21,r,0xa95730],[r*1.32,r,0x77341d],[r*1.69,.58*r,0xd17d45],
-   [r*1.81,.62*r,dark],[r*1.86,.46*r,reed],[r*1.57,.01,dark]],10,null,pottery);
+  turned(base,[[0,r*.55],[r*.19,r*.63,0x62321e],[r*.84,r*.964,0x96482a],
+   [r*1.05,r,0xa95730],[r*1.15,r,0x632f21],[r*1.36,r*.933,0x9f4e31],
+   [r*1.67,.55*r,0xbe6539],[r*1.78,.543*r,0x782e1a],[r*1.82,.61*r,0xbd6e46],
+   [r*1.89,.61*r,0x81422b],[r*1.93,.43*r,0xca784a],[r*1.72,.42*r,0x49261b],[r*1.46,.001,dark]],16,null,pottery);
  }
  function bin(u,v){
   for(const i of [-1,1])for(const j of [-1,1]){
@@ -126,14 +132,27 @@ function furnishings({ground},town,angle,harvest,crew,houses,showJars,showBin){
   }
  }
  // 门楣侧立，中央留足台阶与通道，分邑挂上苇湾的朱色旌旗。
- const width=side?.47:.498,v=side?.941:.868,h=side?.84:.807;
+ const width=side?.47:.498,v=side?.941:.868;
+ // 横木用统一标高。沿坡而建时，柱脚随院道变化，布幔与绑绳依然紧贴门楣。
+ const left=at(-width,v),right=at(width,v);
+ const lintel=Math.max(left.y,right.y)+(side?.84:.807);
+ const gate=(u,y,d=0)=>new T.Vector3(x+u*cos(angle)+(v+d)*sin(angle),lintel+y,z+(v+d)*cos(angle)-u*sin(angle));
  for(const j of [-1,1]){
   const u=j*width;
-  const base=at(u,v);
+  const base=j<0?left:right,h=lintel-base.y;
   const pt=(x,y,z=0)=>base.clone().add(new T.Vector3(x*cos(angle)+z*sin(angle),y,z*cos(angle)-x*sin(angle)));
-  pole(pt(0,-.04),pt(0,h+.063),.024,timber);
-  for(const y of [.088,h-.046,h+.032])pole(pt(0,y),pt(0,y+.023),.029,reed);
-  pole(pt(0,h-.138),pt(.18*j,h),.014,dark);
+  turned(base,[[-.043,.047],[.038,.044,0x452917],[.064,.036,0x69412a],[.082,.036,dark],
+   [.099,.031,0xb27a42],[h-.074,.026,timber],[h+.065,.026,0x634127],[h+.073,.021,0xad6d3a],
+   [h+.074,.001,0xc58b47]],12);
+  pole(pt(0,h-.146),pt(.18*j,h),.015,dark);
+  // 双股麻绳绕柱，在榫口斜交。绳圈两端的木销露在横梁端面前。
+  for(const y of [.105,h-.057,h+.047]){
+   for(let i=0;i<2;i++)pole(pt(0,y+i*.011),pt(0,y+.009+i*.011),y<.2?.035:.031,i?0xb5854d:0xd8b275);
+  }
+  for(const s of [-1,1]){
+   pole(pt(-.044*s,h-.04,.021),pt(.044*s,h+.047,.028),.005,0xddbb81,5);
+   pole(pt(s*.066,h,-.029),pt(s*.066,h,.04),.008,0x874824,7);
+  }
   if(side){
    for(const [a,b,col] of [[.386,.416,reed],[.416,.717,red],[.717,.748,reed]]){
     panel(pt(-.095,a,.041),pt(.095,a,.041),pt(.095,b,.041),pt(-.095,b,.041),col);
@@ -141,12 +160,24 @@ function furnishings({ground},town,angle,harvest,crew,houses,showJars,showBin){
    for(const s of [-1,1])panel(pt(0,.486,.043),pt(.08*s,.555,.043),pt(.08*s,.589,.043),pt(0,.52,.043),reed);
   }
  }
- pole(at(-width-.225,v,h),at(width+.225,v,h),.03,dark);
- pole(at(-width-.159,v,h+.038),at(width+.159,v,h+.038),.017,reed);
+ pole(gate(-width-.225,0),gate(width+.225,0),.032,dark,12);
+ pole(gate(-width-.159,.038),gate(width+.159,.038),.016,0xc18e56);
+ for(const s of [-1,1])for(const offset of [.098,.14]){
+  const start=s*(width+offset);
+  pole(gate(start,0),gate(start+.016*s,0),.035,0xc7a16a);
+ }
+ // 门幔两侧卷边，七片朱布叠出褶皱，每片独立收尖。菱纹随布面起伏。
  for(let i=-3;i<=3;i++){
-  const u=i*.052;
-  panel(at(u-.026,v+.031,h),at(u+.026,v+.031,h),at(u+.026,v+.031,h-.115),at(u-.026,v+.031,h-.115),i%2?red:0x8f281a);
-  panel(at(u-.026,v+.036,h-.04),at(u,v+.036,h-.078),at(u+.026,v+.036,h-.04),at(u,v+.036,h-.021),reed);
+  const u=i*.056;
+  const hem=(t,y,depth=0)=>gate(u+.028*t,-y,.034+depth+.007*cos(PI*t)+.036*y*sin(2*i));
+  const length=.117-.011*abs(i);
+  for(const s of [-1,1]){
+   panel(hem(0,.002),hem(s,.002),hem(s,length),hem(0,length+.024),i%2?red:0x922c1c,s<0?.79:1);
+   panel(hem(0,.009,.002),hem(s,.009,.002),hem(s,.016,.002),hem(0,.016,.002),0xd59b5b);
+   panel(hem(0,.028,.002),hem(s*.81,.051,.002),hem(s*.46,.051,.002),hem(0,.04,.002),reed);
+   panel(hem(0,.079,.002),hem(s*.81,.051,.002),hem(s*.46,.051,.002),hem(0,.066,.002),reed);
+   panel(hem(0,length+.009,.002),hem(s,length-.015,.002),hem(s,length-.009,.002),hem(0,length+.015,.002),0xe0b978);
+  }
  }
  const edge=side?1.044:.864;
  const {urn:[a,b],store}=corner(side);
@@ -168,9 +199,14 @@ function furnishings({ground},town,angle,harvest,crew,houses,showJars,showBin){
    const a=u+i*.208,c=b+j*.118;
    pole(at(a,c,-.048),at(a,c,.31),.015,dark);
   }
+  const canopy=(k,t,drop=0)=>at(u+.064*k,b+.165*t,.44-.142*abs(t)-.033*cos(k*.37)-.009*sin(PI*abs(t))+.004*cos(k*PI*2)-drop);
   for(let i=-4;i<4;i++){
-   const cloth=(k,t)=>at(u+.064*k,b+.165*t,.44-.142*Math.abs(t)-.033*cos(k*.37));
-   for(const j of [-1,1])panel(cloth(i,0),cloth(i+1,0),cloth(i+1,j),cloth(i,j),i%2?0xb94626:0xebc67e);
+   const shade=i%2?0xae4029:0xe6bf78;
+   for(const s of [-1,1])for(const k of [i,i+.5]){
+    for(const t of [0,.5])panel(canopy(k,t*s),canopy(k+.5,t*s),canopy(k+.5,(t+.5)*s),canopy(k,(t+.5)*s),shade);
+    const edge=a=>canopy(a,s,.035-.006*cos(a*PI*2));
+    panel(canopy(k,s),canopy(k+.5,s),edge(k+.5),edge(k),shade,.85);
+   }
   }
   jar(u,b,.086);
  }
@@ -182,9 +218,10 @@ function furnishings({ground},town,angle,harvest,crew,houses,showJars,showBin){
 function appointments(region,land,town,angle){
  const objects=region.userData.objects??=[],props=[];
  function add(id,base,u,v,r,yaw){
-  const x=base.x+u,z=base.z+v;
+  const x=base.x+u*buildingScale,z=base.z+v*buildingScale;
+  r*=buildingScale;
   const y=Math.min(...[-1,1].flatMap(i=>[-1,1].map(j=>land.ground(x+i*r*.24,z+j*r*.24))));
-  const item={id,x,z,y:y-.007,r,angle:yaw,value:1,webOnly:true};
+  const item={id,x,z,y:y-.007*buildingScale,r,angle:yaw,value:1,webOnly:true};
   objects.push(item);
   return item;
  }
@@ -199,7 +236,7 @@ function appointments(region,land,town,angle){
   // 小院右侧沿岸留有三处村民站位，织架避开取水和通行的位置。
   const east=land.homes[0],u=.786;
   const v=[.34,.055,-.252].find(d=>[-2.23,-1.37,-.734].every(z=>
-   Math.hypot(Math.min(.49,land.west(z)-.445)-east.x-u,z-east.z-d)>.303));
+   Math.hypot(Math.min(.49,land.west(z)-.445)-east.x-u*buildingScale,z-east.z-d*buildingScale)>.303));
   props.push(add('weaverack',east,u,v??.34,.391,-1.284));
   const bank=-2.775;
   props.push(add('dryingrack',{x:land.west(bank)-.632,z:bank},0,0,.626,-1.178));
@@ -212,16 +249,26 @@ function appointments(region,land,town,angle){
  // 主厅左侧三只陶罐坐在夯土台上。粮囷木梯朝向村道，待第一块田开垦完毕再立仓。
  const jars=inside('kilnjars',...urn,.247,-1.88);
  jars.stretch=.81;
- if(!side)jars.y=Math.max(jars.y,land.ground(town.site.x,town.site.z)+.05);
+ if(!side)jars.y=Math.max(jars.y,land.ground(town.site.x,town.site.z)+.05*buildingScale);
  const silo=inside('milletbin',...store,side?.366:.423,-.747);
  silo.stretch=1.16;silo.value=.89;
  silo.cleared=true;
+ if(!side){
+  const bank=-2.775;
+  props.push(add('fishcreel',{x:land.west(bank)-.43,z:bank},0,.312,.268,-1.04));
+ }
+ // 舂磨和簸箕随首块田投产。分邑的院落较紧凑，器具放在独立的一侧。
+ const quern=side?inside('griststone',.555,.778,.218,.36):inside('griststone',.633,.85,.292,-.51);
+ const tray=side?inside('millettray',.259,.693,.227,-.32):inside('millettray',.673,1.085,.293,-.29);
+ // 簸箕底薄，落在四角较高的土面，不能和厚底陶罐一样向地下沉。
+ tray.y=.002+Math.max(...[-1,1].flatMap(i=>[-1,1].map(j=>land.ground(tray.x+i*.11*buildingScale,tray.z+j*.057*buildingScale))));
+ quern.cleared=tray.cleared=true;
  let signature='';
  function update(state,houses,harvest){
   const noMarket=!houses,noGrain=!harvest;
   let changed=stall.cleared!==noMarket||silo.cleared!==noGrain;
   stall.cleared=noMarket;
-  silo.cleared=noGrain;
+  silo.cleared=quern.cleared=tray.cleared=noGrain;
   if(side)return changed;
   const {roads=[],canals=[],plots=[]}=state;
   const stamp=[state.houses.length,roads.length,canals.length,plots.length].join('/');
@@ -229,9 +276,9 @@ function appointments(region,land,town,angle){
   signature=stamp;
   for(const item of props){
    const {x,z,r}=item,w=.44*r;
-   const hidden=state.houses.some(h=>h.site&&Math.hypot(h.site.x-x,h.site.z-z)<.75+w)||
+   const hidden=state.houses.some(h=>h.site&&Math.hypot(h.site.x-x,h.site.z-z)<houseRadius+w)||
     plots.some(p=>abs(p.x-x)<p.w/2+w&&abs(p.z-z)<p.d/2+w)||
-    roads.some(p=>crosses(x,z,p.path,w+.19))||canals.some(p=>crosses(x,z,p.path,w+.12));
+    roads.some(p=>crosses(x,z,p.path,w+roadHalfWidth))||canals.some(p=>crosses(x,z,p.path,w+.12));
    if(!!item.cleared!==hidden){item.cleared=hidden;changed=true}
   }
   return changed;
@@ -249,6 +296,7 @@ export function createHamlet(region,land,town,lots){
  const furnishings3D=appointments(region,land,town,angle);
  const track=new T.Mesh(new T.BufferGeometry(),packedEarth({side:T.DoubleSide}));
  const objects=new T.Mesh(new T.BufferGeometry(),craftMaterial({marked:true}));
+ objects.scale.setScalar(buildingScale);
  track.name='村巷 · 夯土';objects.name='村巷 · 门楼与粮囷';
  track.receiveShadow=objects.castShadow=objects.receiveShadow=true;
  group.add(track,objects);
@@ -273,7 +321,7 @@ export function createHamlet(region,land,town,lots){
   if(!town.index&&moved!==state.moved){
    yards?.dispose();
    yards=courtyards(lots.map(p=>({...p,r:p.variant==='farmstead'?1.095:.925,
-    y:land.ground(p.x,p.z)-.009})),land.ground,group);
+    y:land.ground(p.x,p.z)-.009*buildingScale})),land.ground,group,[],buildingScale);
   }
   const count=town.index?0:state.moved;
   if(moved!==count){

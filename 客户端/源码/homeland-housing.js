@@ -1,6 +1,8 @@
 import {planHouse,suggestHouse,readyCrew} from './homeland-dispatch.js';
 import {housing} from './homeland-towns.js';
 import {houseDoor,houseRadius} from './homeland-march.js';
+import {buildingScale} from './homeland-dimensions.js';
+import {worldPerUnit} from './valley-size.js';
 
 export const housingPanel=`
  <div id="camp-housing" hidden>
@@ -24,7 +26,7 @@ function outline(ctx,camp,site,blocked,fixed){
  const path=(...points)=>{
   ctx.beginPath();
   for(const [x,z,h] of points){
-   const at=camp.screen({x:site.x+x,z:site.z+z},h);
+   const at=camp.screen({x:site.x+x*buildingScale,z:site.z+z*buildingScale},h*buildingScale);
    ctx.lineTo(at.x,at.y);
   }
   ctx.stroke();
@@ -89,9 +91,9 @@ export function bindHousing(root,camp,game,chart,march,inform){
  }
  function update(ctx,pointer){
   for(const house of state.houses){
-   const {site,progress}=house,p=camp.screen(site,1.15);
+   const {site,progress}=house,p=camp.screen(site,1.15*buildingScale);
    if(progress===0)outline(ctx,camp,site,false,true);
-   const hovered=pointer&&Math.hypot(pointer.x-p.x,pointer.y-p.y-.49*p.scale)<.56*p.scale;
+   const hovered=pointer&&Math.hypot(pointer.x-p.x,pointer.y-p.y-.49*buildingScale*p.scale)<Math.max(16,.56*buildingScale*p.scale);
    if(progress===1&&(!hovered||origin!==null))continue;
    const msg=progress===1?game.town(house.origin).name+' · 居民屋 +'+housing.capacity:
     progress?'居民屋 '+Math.floor(progress*100)+'%':'居民屋 · 待建';
@@ -113,13 +115,16 @@ export function bindHousing(root,camp,game,chart,march,inform){
   tip.hidden=!el?.closest('#camp-map,[data-map]')||root.classList.contains('camp-drag');
   if(tip.hidden)return;
   const site=camp.unproject(pointer.x,pointer.y);
-  const same=selected&&Math.hypot(site.x-selected.x,site.z-selected.z)<.12;
+  // 两个像素范围内合并预览。放大后仍可微调地基，不吸附到旧位置。
+  const same=selected&&Math.hypot(site.x-selected.x,site.z-selected.z)*camp.view.scale<2;
   const error=same?reason:check(site);
   if(!same)outline(ctx,camp,site,!!error,false);
   tip.classList.toggle('invalid',!!error);
   const trees=error?0:game.houseTrees(same?selected:site);
   const prompt=same?'已选地块 · 确认后动工':window.campBindings.text('select')+(selected?'改选此处':'选定此处');
-  label(tip,error||prompt+(trees?' · 将伐 '+trees+' 棵':''));
+  const center=game.town(origin).site,lot=same?selected:site;
+  const distance=Math.hypot(lot.x-center.x,lot.z-center.z)/worldPerUnit;
+  label(tip,error||prompt+' · 距聚点 '+distance.toFixed(1)+' 格'+(trees?' · 将伐 '+trees+' 棵':''));
   const gap=camp.view.scale*houseRadius+18;
   const left=pointer.x+gap+tip.offsetWidth>root.clientWidth-12?pointer.x-gap-tip.offsetWidth:pointer.x+gap;
   tip.style.left=Math.max(10,left)+'px';
@@ -129,7 +134,7 @@ export function bindHousing(root,camp,game,chart,march,inform){
   const error=selected&&check(selected);
   const key=window.campBindings.text('select');
   const trees=selected&&!error?game.houseTrees(selected):0;
-  return error||key+(selected?'改选位置，确认建造后派工':'选择已探明的平地')+
+  return error||key+(selected?'改选位置，确认建造后派工':'在已探明的平地自由选址')+
    (trees?' · 将伐 '+trees+' 棵':'')+' · '+window.campBindings.text('march')+'取消';
  }
  return {close,update,hint,pick,suggest,build,

@@ -22,7 +22,8 @@ import {createChart} from './homeland-chart.js';
 import {atlasPanel,bindAtlas} from './homeland-atlas.js';
 import {bindPan} from './homeland-input.js';
 import {createLocalMarch} from './homeland-march.js';
-import {nearestUnit} from './homeland-scale.js';
+import {nearestUnit,unitScale} from './homeland-scale.js';
+import {buildingScale} from './homeland-dimensions.js';
 import {tones} from './homeland-residents.js';
 import {createExploration} from './exploration.js';
 
@@ -100,6 +101,7 @@ function play(root){
      <button id="camp-home" title="回到出生地" aria-label="回到出生地">归营</button>
      <button id="camp-focus" title="定位选中人物" aria-label="定位选中人物" hidden>寻人</button>
      <button id="camp-out" title="缩小" aria-label="缩小">−</button>
+     <button id="camp-zoom" title="恢复默认倍率，保持当前位置" aria-label="恢复默认倍率">100%</button>
      <button id="camp-in" title="放大" aria-label="放大">＋</button>
     </div>
     <small id="camp-size">${valleySize.width} × ${valleySize.height}　<span></span></small>
@@ -261,10 +263,14 @@ function play(root){
   if(revision===view.revision)return;
   revision=view.revision;
   root.dataset.camera=[view.x,view.z,view.zoom].map(v=>v.toFixed(3)).join(',');
+  text($('camp-zoom'),Math.round(view.zoom*100)+'%');
   const spot=camp.screen(valley.founder);
   position(chief,spot);
   root.style.setProperty('--scale',spot.scale+'px');
-  position(hub,camp.screen(valley.hub,1.27));
+  root.style.setProperty('--unit-size',spot.scale*unitScale+'px');
+  root.style.setProperty('--building-size',spot.scale*buildingScale+'px');
+  root.classList.toggle('camp-distant',spot.scale<58);
+  position(hub,camp.screen(valley.hub,1.27*buildingScale));
 
  }
  function removeUnitTag(key){
@@ -279,7 +285,7 @@ function play(root){
   directory.update(selected,origin,discovered);
   if(selected==='hub'&&!homes.active){
    const {x,y,scale}=camp.screen(localTown().site,.06);
-   const r=scale*(origin?1.56:1.34);
+   const r=scale*buildingScale*(origin?1.56:1.34);
    routes.save();
    routes.translate(x,y);routes.scale(1,camp.view.depth);
    routes.lineWidth=1.6;routes.shadowBlur=6;routes.shadowColor='#ffba4b';
@@ -309,7 +315,7 @@ function play(root){
     text(tag.querySelector('b'),t.name);
     labels.set(t.index,tag);root.append(tag);
    }
-   position(tag,camp.screen(t.site,1.23));
+   position(tag,camp.screen(t.site,1.23*buildingScale));
    updateTag(tag,t);
   }
   for(const u of s.units){
@@ -326,7 +332,7 @@ function play(root){
     button.setAttribute('aria-label','选中'+game.town(u.origin).name+title);
     buttons.set(key,button);root.append(button);
    }
-   const p=camp.screen(u),r=Math.max(15,p.scale*.327),color=tones[id];
+   const p=camp.screen(u),r=Math.max(15,p.scale*.327*unitScale),color=tones[id];
    position(button,p);button.setAttribute('aria-pressed',String(key===selected));
    if(u.target){
     routes.beginPath();routes.moveTo(p.x,p.y);
@@ -541,7 +547,7 @@ function play(root){
   text(reset,resetUntil>s.time?'确认重开':'重开');
   crew.hidden=!job||s.founded;
   if(!crew.hidden){
-   position(crew,camp.screen(s.party,.83));
+   position(crew,camp.screen(s.party,.83*unitScale));
    text(crew,job.kind==='move'&&job.phase==='work'?'护送第'+pieces[job.index]+'户':'劳作队');
   }
   fog.update(s,shrouded);
@@ -752,6 +758,7 @@ function play(root){
  $('camp-focus').onclick=focusUnit;
  $('camp-in').onclick=()=>camp.zoom(1.25);
  $('camp-out').onclick=()=>camp.zoom(.8);
+ $('camp-zoom').onclick=()=>camp.zoom(1/camp.view.zoom);
  mist.onclick=()=>{shrouded=!shrouded;hud()};
  function snapshot(){
   const {x,z,zoom}=camp.view;

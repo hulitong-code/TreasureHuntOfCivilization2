@@ -1,3 +1,4 @@
+import {hallWidth,hallDepth,houseDoor,houseRadius} from '../源码/homeland-dimensions.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createLocalMarch,roadHalfWidth} from '../源码/homeland-march.js';
@@ -35,7 +36,7 @@ test('河畔行军绕开深水和屋舍，拒绝非法目的地时保留原路�
  assert.equal(send(u,-2.76,-2.81,state),'');
  for(let i=0;i<500&&u.target;i++){
   tick(u,.01);
-  assert.ok(Math.abs(u.x-valley.hub.x)>=.91||Math.abs(u.z-valley.hub.z)>=.85);
+  assert.ok(Math.abs(u.x-valley.hub.x)>=hallWidth-1e-8||Math.abs(u.z-valley.hub.z)>=hallDepth-1e-8);
  }
  assert.equal(u.x,-2.76);assert.equal(u.z,-2.81);
  assert.equal(send(u,-3.2,1.8,state),'');
@@ -259,11 +260,11 @@ test('多座居民屋从开工即占地，劳作队与勘河人都要绕行且�
    assert.match(send(u,site.x,site.z,state),/居民屋/);
    assert.deepEqual(u,saved);
   }
-  for(const end of [point(10,5),point(2,5.95),point(6,5.95)]){
+  for(const end of [point(10,5),point(2,5+houseDoor),point(6,5+houseDoor)]){
    assert.equal(send(u,end.x,end.z,state),'');
    for(let i=0;i<3000&&u.target;i++){
     tick(u,.01);
-    for(const {site} of houses)assert.ok(Math.hypot(u.x-site.x,u.z-site.z)>=.75-1e-8);
+    for(const {site} of houses)assert.ok(Math.hypot(u.x-site.x,u.z-site.z)>=houseRadius-1e-8);
    }
    assert.deepEqual(point(u.x,u.z),end);
   }

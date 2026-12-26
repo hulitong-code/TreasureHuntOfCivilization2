@@ -1,3 +1,4 @@
+import {buildingScale,hallWidth,hallDepth,villageRadius} from './homeland-dimensions.js';
 import {houseRadius} from './homeland-march.js';
 
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -28,9 +29,10 @@ export function createAutoExplore(land,state,chart,march,inform=()=>{}){
    return (a.x+t*dx-p.x)**2+(a.z+t*dz-p.z)**2<r*r;
   };
   if(state.houses.some(h=>hits(h.site,houseRadius)))return false;
-  if(land.homes.some((h,j)=>hits(j<state.moved?land.shelters[j]:h,.6)))return false;
+  if(land.homes.some((h,j)=>hits(j<state.moved?land.shelters[j]:h,.6*buildingScale)))return false;
+  if(state.outposts?.some(t=>hits(t.site,villageRadius))||state.facilities?.some(f=>hits(f.site,.6*buildingScale)))return false;
   const free=(x,z)=>land.passable(x,z,state.trail===1,true)&&
-   !(Math.abs(x-land.hub.x)<.92&&Math.abs(z-land.hub.z)<.86);
+   !(Math.abs(x-land.hub.x)<hallWidth&&Math.abs(z-land.hub.z)<hallDepth);
   const steps=Math.ceil(Math.max(Math.abs(dx),Math.abs(dz))*32),px=.032*dz/len,pz=-.032*dx/len;
   for(let i=1;i<=steps;i++){
    const x=a.x+dx*i/steps,z=a.z+dz*i/steps;

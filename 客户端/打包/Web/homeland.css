@@ -53,11 +53,11 @@
  padding:.25em .58em;background:#68321ded;border:1px solid #e6bf86;
 }
 #founder{
- position:absolute;transform:translate(-50%,-100%);width:max(68px,var(--scale));
- height:calc(var(--scale) * .87 + 2.1em);text-align:center;touch-action:manipulation;
+ position:absolute;transform:translate(-50%,-100%);width:max(68px,var(--hit-size));
+ height:calc(var(--hit-size) * .87 + 2.1em);text-align:center;touch-action:manipulation;
 }
 #founder span{
- display:block;position:absolute;top:0;left:50%;transform:translateX(-50%);
+ display:block;position:absolute;bottom:calc(var(--unit-size) * .87 + .18em);left:50%;transform:translateX(-50%);
  padding:.31em .72em;font:600 clamp(15px,1.16vw,21px) var(--serif);letter-spacing:.12em;
  background:var(--camp-panel);color:#ffe4a9;border:1px solid #eec87e;
  outline:2px solid #182923b8;box-shadow:0 4px 12px #0c191b77;white-space:nowrap;
@@ -67,7 +67,7 @@
  border-top:.38em solid #ffdd8a;border-inline:.36em solid transparent;transform:translateX(-50%);
 }
 #founder i{
- position:absolute;left:50%;top:100%;transform:translate(-50%,-50%);width:max(36px,calc(var(--scale)*.94));
+ position:absolute;left:50%;top:100%;transform:translate(-50%,-50%);width:max(36px,calc(var(--unit-size)*.94));
  aspect-ratio:1.47;border:2px solid #ffe3a2;border-radius:50%;box-shadow:0 0 6px #513712b3,inset 0 0 7px #ffd07d;
  animation:camp-pulse 1.9s infinite alternate;
 }
@@ -172,7 +172,7 @@
 #founder,#camp-crew{z-index:2}
 .camp-town{
  position:absolute;transform:translate(-50%,-1.28em);z-index:2;
- width:calc(var(--scale)*1.78);height:calc(var(--scale)*1.26 + 1.5em);
+ width:calc(var(--building-size)*1.78);height:calc(var(--building-size)*1.26 + 1.5em);
  min-width:62px;white-space:nowrap;
 }
 .camp-town span{
@@ -191,12 +191,14 @@
 .camp-town i{position:absolute;height:3px;bottom:0;left:0;background:#ffcb73}
 .camp-town:is(:hover,[aria-pressed=true]) span{background:linear-gradient(135deg,#62321f,#8c4529);border-color:#ffe1a6}
 .camp-town:disabled{cursor:progress;pointer-events:none}
+/* 延用原镜头下的点选面积。贴近地面后限制透明热区，避免挡住邻近角色。 */
+#homeland{--hit-size:max(var(--unit-size),min(var(--scale),22.222vw))}
 .camp-resident{
- position:absolute;width:max(40px,calc(var(--scale)*.72));height:max(46px,calc(var(--scale)*.99));
+ position:absolute;width:max(40px,calc(var(--hit-size)*.72));height:max(46px,calc(var(--hit-size)*.99));
  transform:translate(-50%,-75%);z-index:3;cursor:pointer;
 }
 .camp-resident span{
- color:#ffecc2;position:absolute;bottom:102%;left:50%;transform:translateX(-50%);
+ color:#ffecc2;position:absolute;bottom:calc(25% + max(30px,var(--unit-size)*.77));left:50%;transform:translateX(-50%);
  padding:.22em .6em;background:#152923f2;border:1px solid var(--tone);white-space:nowrap;
  font-size:.9em;letter-spacing:.06em;pointer-events:none;visibility:hidden;
 }
@@ -327,6 +329,7 @@
 .camp-tools button{flex:auto;min-height:30px}
 .camp-tools button+button{border-left:1px solid var(--camp-line)}
 #camp-in,#camp-out{font-size:1.3em}
+#camp-zoom{font-size:.87em;min-width:3.65em;color:#f6d698;font-variant-numeric:tabular-nums}
 #camp-compass button:hover,#camp-seed-panel button:hover{background:#ad87402e;color:#fff2ce}
 #camp-compass small{font-size:.9em;letter-spacing:.09em;text-shadow:0 1px 4px #111,0 2px 6px #111;pointer-events:none}
 #camp-seed-panel{width:min(416px,92vw);padding:clamp(18px,4vw,30px);font-size:15px}
@@ -428,6 +431,8 @@
 /* 聚点切换与人物分工 */
 .camp-resident.worker span{pointer-events:auto;border-color:var(--tone)}
 .camp-resident.worker.initial span{visibility:visible}
+/* 拉远后把队名放到足圈下方，让出聚点入口。 */
+#homeland.camp-distant .camp-resident span{bottom:auto;top:calc(75% + 16px)}
 .camp-resident.worker[aria-pressed=true] span,#camp-special:enabled,#camp-task:enabled{
  background:linear-gradient(#99502c,#71331c);color:#fff0c3;border-color:#ffd592
 }

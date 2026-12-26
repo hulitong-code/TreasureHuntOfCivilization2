@@ -1,3 +1,4 @@
+import {buildingScale,hallDoor} from './homeland-dimensions.js';
 import {timberAlong,treeKey,fellTree} from './homeland-trees.js';
 import {planRoad} from './homeland-road-plan.js';
 import {facilities,entrance} from './homeland-deposits.js';
@@ -194,7 +195,7 @@ export function createHomeland(land,known=()=>false,explored=()=>true) {
     if (kind === 'move') index = state.moved;
 
     const origin=worker?.origin??0;
-    const base=worker?{x:worker.x,z:worker.z}:state.founded?{x:hub.x,z:hub.z+1.18}:founder;
+    const base=worker?{x:worker.x,z:worker.z}:state.founded?{x:hub.x,z:hub.z+hallDoor}:founder;
     let work, back, labor, approach=[],road,facility,trees,canal;
     if(kind==='road'){
       const plan=roadPlan(worker,index,march,sites);
@@ -220,7 +221,7 @@ export function createHomeland(land,known=()=>false,explored=()=>true) {
       facility={site:index,progress:0,origin};
     }else if (kind === 'found') {
       state.building=true;
-      const gate={x:hub.x,z:hub.z+1.05};
+      const gate={x:hub.x,z:hub.z+1.05*buildingScale};
       work=route([gate]);
       back=route([gate,founder]);
       labor=3;
@@ -244,7 +245,7 @@ export function createHomeland(land,known=()=>false,explored=()=>true) {
 
     if(worker&&march&&kind!=='road'){
       const helper={...base,id:worker.id,ap:5},first=work.path[0];
-      const goal=kind==='move'?{x:first.x,z:first.z+.7}:first;
+      const goal=kind==='move'?{x:first.x,z:first.z+.7*buildingScale}:first;
       const world=kind==='house'?{...state,houses:[...state.houses,facility]}:state;
       const blocked=march.send(helper,goal.x,goal.z,world);
       if(blocked)return blocked;

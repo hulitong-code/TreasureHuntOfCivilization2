@@ -1,4 +1,5 @@
 import {worldPerUnit} from './valley-size.js';
+import {buildingScale,initialBuildRadius,houseRadius,hallDoor,villageDoor} from './homeland-dimensions.js';
 import {treeKey,fellTree} from './homeland-trees.js';
 import {harvest} from './homeland-irrigation.js';
 import {settlementLotReason,suggestLot,villageRadius} from './homeland-lots.js';
@@ -28,7 +29,7 @@ export function createTowns(state,land){
  function buildRadius(origin=0){
   if(!state.founded||!town(origin))return 0;
   const count=(n,b)=>n+Number(b.origin===origin&&b.progress===1);
-  return (6+state.houses.reduce(count,0)+state.facilities.reduce(count,0))*worldPerUnit;
+  return (initialBuildRadius+state.houses.reduce(count,0)+state.facilities.reduce(count,0))*worldPerUnit;
  }
  function inBuildRange(site,origin=0){
   const radius=buildRadius(origin);
@@ -94,13 +95,13 @@ export function createTowns(state,land){
   const spaced=p=>units.every(u=>Math.abs(u.x-p.x)>.77||Math.abs(project(u)-project(p))>.87);
   function clear(p){
    if(land.passable&&!land.passable(p.x,p.z,false))return false;
-   if(!t.index&&Math.abs(p.x-x)<1.1&&Math.abs(p.z-z)<1.1)return false;
-   if(homes.some(h=>distance(h,p)<.79))return false;
-   if(state.houses.some(h=>distance(h.site,p)<.91))return false;
+   if(!t.index&&Math.abs(p.x-x)<1.1*buildingScale&&Math.abs(p.z-z)<1.1*buildingScale)return false;
+   if(homes.some(h=>distance(h,p)<.79*buildingScale))return false;
+   if(state.houses.some(h=>distance(h.site,p)<houseRadius+.16))return false;
    return t.plots.every(f=>Math.abs(p.x-f.x)>f.w/2+.2||Math.abs(p.z-f.z)>f.d/2+.2);
   }
   // 先在门前列队，再沿院外依次寻找空地。按镜头俯角留出点选空间。
-  for(let r=t.index?1.45:1.8;r<8;r+=.65){
+  for(let r=(t.index?1.45:1.8)*buildingScale;r<8;r+=.65){
    const steps=Math.ceil(r*8);
    for(let i=0;i<steps;i++){
     const a=2*i*Math.PI/steps;
@@ -146,7 +147,7 @@ export function createTowns(state,land){
   if(!isSettler(unit))return;
   const {x,z}=town(unit.origin).site;
   // 苇湾中心禁止通行，门前如有民屋，再找附近能抵达的落脚点。
-  for(let r=unit.origin?1.36:1.18;r<=homeRadius;r+=.7){
+  for(let r=unit.origin?villageDoor:hallDoor;r<=homeRadius;r+=.7){
    for(let i=0;i<12;i++){
     const a=i*Math.PI/6,p={x:x+r*Math.sin(a),z:z+r*Math.cos(a)};
     if(!march?.query(unit,p.x,p.z,state).error)return p;

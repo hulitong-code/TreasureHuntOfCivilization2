@@ -1,3 +1,4 @@
+import {buildingScale,facilityRadius} from './homeland-dimensions.js';
 import {crosses} from './homeland-lots.js';
 import {houseRadius,roadHalfWidth} from './homeland-march.js';
 import {edge} from './homeland-trees.js';
@@ -26,6 +27,12 @@ export function riverbank(land,key,grass,stones){
    // 卵石原模高宽比 .62，压低至扁平浅滩，将靠近水面的碎石底缘浸入水下。
    p.stretch=.41;
    p.y=Math.min(.002,foot-.06*r);
+   // 石滩远离泊位时，局部换成搁浅树根或层岩。仍占用原来同一处落点并随施工清场。
+   if(Math.hypot(x,z)>2.8&&r>.384){
+    const band=Math.sin(3.47*x+1.11*z)+Math.cos(4.72*z-.64*x);
+    if(band>1.17){p.variant='driftroot';p.stretch=.69}
+    else if(band<-.31){p.variant='stoneledge';p.stretch=.63}
+   }
   }else{
    p.angle=rng()*2*Math.PI;
    // 苔草有一根叶尖低于根丛，根丛主体约在模型底部以上 18% 处。
@@ -68,7 +75,7 @@ export function meadow(land,key,grass,trees){
   if(p.reed||rng()>.19)continue;
   const {x,z}=p,y=land.ground(x,z);
   if(y<.14||y>1.52||land.shore(x,z)<.5||land.crossing(x,z)<1)continue;
-  if(near(p,land.hub,1.54)||near(p,land.founder,.72)||land.homes.some(q=>near(p,q,1.08))||
+  if(near(p,land.hub,1.54*buildingScale)||near(p,land.founder,.72)||land.homes.some(q=>near(p,q,1.08*buildingScale))||
      crosses(x,z,land.trail,.35))continue;
   const zone=land.biome(x,z);
   if(trees.some(t=>near(p,t,.4))||props.some(q=>near(p,q,.48)))continue;
@@ -140,7 +147,7 @@ export function clearMeadow(patches,state){
  for(const t of [state,...state.outposts]){
   t.plots?.forEach((p,i)=>{if(t.fields?.[i]>0)fields.push(p)});
  }
- const stamp=[state.houses.length,state.outposts.length,...roads,'田',...fields.map(p=>p.x+','+p.z),
+ const stamp=[state.houses.length,state.outposts.length,state.facilities?.length,...roads,'田',...fields.map(p=>p.x+','+p.z),
   '沟',...canals.map(c=>c.progress===1?'通':Math.ceil(c.progress*c.path.at(-1).length*12))].join('/');
  let changed=false,paths,channels;
  for(const tile of patches.values()){
@@ -152,17 +159,19 @@ export function clearMeadow(patches,state){
   const nearby=p=>data.x0===undefined||p.x>=data.x0-1.6&&p.x<=data.x0+edge+1.6&&
     p.z>=data.z0-1.6&&p.z<=data.z0+edge+1.6;
   const local=fields.filter(nearby);
-  const cuts=channels.filter(path=>data.x0===undefined||crosses(data.x0+edge/2,data.z0+edge/2,path,edge*.85));
+  const nearbyPath=path=>data.x0===undefined||crosses(data.x0+edge/2,data.z0+edge/2,path,edge*.85);
+  const cuts=channels.filter(nearbyPath),routes=paths.filter(nearbyPath);
+  const homes=state.houses.filter(h=>nearby(h.site));
   const villages=state.outposts.filter(t=>t.site?.custom&&nearby(t.site));
-  const occupied=local.length||cuts.length||villages.length?(x,z,size)=>
-    villages.some(t=>near(t.site,{x,z},1.21+size))||local.some(q=>onPlot(x,z,size,q))||
+  const yards=(state.facilities||[]).filter(f=>nearby(f.site));
+  const occupied=local.length||cuts.length||villages.length||yards.length||homes.length||routes.length?(x,z,size)=>
+    homes.some(h=>near(h.site,{x,z},houseRadius+size))||routes.some(path=>crosses(x,z,path,roadHalfWidth+size))||
+    yards.some(f=>near(f.site,{x,z},facilityRadius+size))||villages.some(t=>near(t.site,{x,z},1.21*buildingScale+size))||local.some(q=>onPlot(x,z,size,q))||
     cuts.some(path=>crosses(x,z,path,.14+size)):null;
   clearBlades(tile,occupied);
   for(const p of data.herbs){
    const size=p.r*.38;
-   const hidden=state.houses.some(h=>near(h.site,p,houseRadius+size))||
-      paths.some(path=>crosses(p.x,p.z,path,roadHalfWidth+size))||
-      !!occupied?.(p.x,p.z,size);
+   const hidden=!!occupied?.(p.x,p.z,size);
    if(!!p.cleared!==hidden){p.cleared=hidden;changed=true}
   }
  }

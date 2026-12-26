@@ -59,37 +59,53 @@ export function harvestCorner(plot){
  return corners.get(plot);
 }
 
-export function cropMaterials(grit,clock){
+export function cropMaterials(grit,clock,normalMap){
  const soil=new T.MeshStandardMaterial({
-  map:grit,bumpMap:grit,bumpScale:.005,vertexColors:true,roughness:.9
+  map:grit,normalMap,normalScale:new T.Vector2(.64,.64),vertexColors:true,roughness:.9
  });
  if(grit)soil.onBeforeCompile=shader=>{
   shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
    vec3 grit=texture2D(map,vMapUv).rgb;
-   vec3 clump=texture2D(map,vMapUv*.43).rgb;
+   vec3 clump=texture2D(map,mat2(.31,.33,-.33,.31)*vMapUv).rgb;
    float grain=clamp(.25+2.2*grit.g+1.37*grit.r,.4,1.63);
    float broken=clamp(.40+2.9*clump.g,.46,1.72);
-   diffuseColor.rgb*=grain*broken;
-   diffuseColor.rgb+=vec3(.19,.16,.11)*smoothstep(.26,.5,clump.g);
+   float wet=1.-smoothstep(.041,.17,vColor.r+.056*(clump.g-.16));
+   diffuseColor.rgb*=grain*broken*mix(vec3(1.09,1.03,.94),vec3(.61,.72,.81),wet);
+   diffuseColor.rgb+=vec3(.17,.148,.106)*smoothstep(.26,.5,clump.g)*(1.-wet);
   `).replace('#include <roughnessmap_fragment>',`
-   float roughnessFactor=mix(.43,.95,smoothstep(.042,.23,vColor.r));
+   float roughnessFactor=mix(.92,.41+.29*grit.g,wet);
   `);
  };
  const leaf=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.77});
- leaf.onBeforeCompile=shader=>{
+ const depth=new T.MeshDepthMaterial({side:T.DoubleSide,depthPacking:T.RGBADepthPacking});
+ // 用同一阵风驱动叶片与阴影。嫩苗较矮，随风幅度随拔节增大。
+ const wind=shader=>{
   shader.uniforms.season=clock;
   shader.vertexShader='uniform float season;\n'+shader.vertexShader.replace('#include <morphtarget_vertex>',`
    #include <morphtarget_vertex>
    float gust=sin(2.33*season+uv.x)+.38*sin(4.14*season+3.71*uv.x);
-   transformed.xz+=vec2(.005,.002)*uv.y*gust;
-  `);
-  // 叶背透光，避免田垄背阴一侧的细叶变成黑线。
-  shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',`
-   #include <emissivemap_fragment>
-   totalEmissiveRadiance+=diffuseColor.rgb*.22;
+   transformed.xz+=vec2(.009,.003)*uv.y*gust*(.18+.82*morphTargetBaseInfluence);
   `);
  };
- return {soil,leaf};
+ depth.onBeforeCompile=wind;
+ leaf.onBeforeCompile=shader=>{
+  wind(shader);
+  shader.vertexShader='attribute float vein; varying float midrib;\n'+shader.vertexShader.replace(
+   '#include <begin_vertex>','#include <begin_vertex>\n midrib=vein*(127./96.);');
+  // 有符号的横向坐标从叶缘穿过叶脉，茎和穗单独标记。亚像素时淡出细纹。
+  shader.fragmentShader='varying float midrib;\n'+shader.fragmentShader.replace('#include <emissivemap_fragment>',`
+   #include <emissivemap_fragment>
+   float widthPx=fwidth(midrib);
+   if(abs(midrib)<1.01){
+    float rib=1.-smoothstep(.02,.145+widthPx*.35,abs(midrib));
+    float veins=cos(28.*midrib)*(1.-smoothstep(.03,.16,widthPx));
+    diffuseColor.rgb*=1.+(.31*rib+.13*veins)*(1.-smoothstep(.26,.84,widthPx));
+   }
+   float wrap=max(0.,-dot(normal,normalize(mat3(viewMatrix)*vec3(-.68,.67,.32))));
+   totalEmissiveRadiance+=diffuseColor.rgb*(.13+.31*wrap)*vec3(1.12,1.,.74);
+  `);
+ };
+ return {soil,leaf,depth};
 }
 
 // 近处叶片沿中脉折成两个曲面，穗轴弯垂，叶丛生于土垄而不是沟底。
@@ -147,19 +163,22 @@ export function makePlot(root,ground,plot,materials,lod,surface){
   }
   cuts.push(count);
  }
- const young=[],spring=[];
+ const young=[],spring=[],veins=[];
  const rootColor=new T.Color(0x344121),green=new T.Color(0x738d33),fresh=new T.Color(0x96b747);
- const straw=new T.Color(0xb89f42),grain=new T.Color(0xd5a74c);
+ const straw=new T.Color(0xd0a442),kernel=new T.Color(0xe7b048),husk=new T.Color(0xffda7b);
  function clump(p,rng,weed=false,tiller=false,edge=false){
-  const spin=rng()*PI*2,h=(.112+rng()*.058)*(weed?.27:tiller?.72:1);
+  const spin=rng()*PI*2,h=(.153+rng()*.061)*(weed?.22:tiller?.78:1);
   const lean=.028*(rng()-.41),wave=p.x*3.6+p.z*1.7+spin*.27;
   const side=.023*(rng()-.5);
-  function vertex(u,v,t,tint,shade=1,ear=false){
+  const ripe=.63+.17*sin(p.x*6.2+p.z*5+phase)+.19*rng();
+  const grain=kernel.clone().lerp(husk,rng()*.55).multiplyScalar(.72+.34*ripe);
+  function vertex(u,v,t,tint,shade=1,ear=false,vein=127){
    color.copy(tint).multiplyScalar(shade);
+   veins.push(vein);
    const height=max(0,v/h);
    const index=plants.point(p.x+u,p.y+v,p.z+t,color,wave,height*height*(weed?.15:1));
-   const stretch=weed?1:ear?.085:.71;
-   young.push(p.x+u*stretch,p.y+(weed?v:ear?.32*h:.38*v),p.z+t*stretch);
+   const stretch=weed?1:.58;
+   young.push(p.x+stretch*(ear?lean:u),p.y+(ear?.78*h:v)*(weed?1:.31),p.z+stretch*(ear?side:t));
    if(!weed)color.copy(rootColor).lerp(fresh,min(1,height*1.34)).multiplyScalar(shade);
    spring.push(color.r,color.g,color.b);
    return index;
@@ -168,22 +187,22 @@ export function makePlot(root,ground,plot,materials,lod,surface){
   const folded=lod===2&&!weed&&!tiller;
   for(let b=0;b<blades;b++){
    const a=spin+b*2.4+.2*rng(),dx=cos(a),dz=sin(a);
-   const base=weed?0:h*(b%3)*.143;
-   const reach=h*(.26+rng()*.19)*(edge?.78:1);
-   const width=(.0038+rng()*.0027)*(weed?.47:lod?1:1.54);
+   const base=weed?0:h*(b%3)*.163;
+   const reach=min(.072,h*(.26+rng()*.18))*(edge?.65:1);
+   const width=(.0048+rng()*.0037)*(weed?.39:lod?1:1.47);
    const arch=h*(.31+rng()*.23);
-   const tone=green.clone().lerp(straw,weed?.23:rng()*.61);
+   const tone=green.clone().lerp(straw,weed?.23:ripe*(.57+rng()*.41));
    let prev;
    for(let j=0;j<=steps;j++){
     const f=j/steps;
     const spread=reach*f*(.21+.79*f),curl=.14*reach*sin(PI*f);
-    const u=dx*spread-dz*curl+lean*base/h,t=dz*spread+dx*curl+side*base/h;
+    const u=dx*spread-dz*curl+lean*(base/(.78*h))**2,t=dz*spread+dx*curl+side*base/(.78*h);
     const v=base+arch*sin(f*(2.27+.26*(b%3)))+.017*f*(weed?.26:1);
     const w=width*(.12+.88*sin(PI*f)**.67)*(j===steps?.09:1);
     const hue=rootColor.clone().lerp(tone,.19+.81*f);
-    const line=vertex(u-dz*w,v,t+dx*w,hue,.8);
-    if(folded)vertex(u,v+.39*w,t,hue,1.23);
-    vertex(u+dz*w,v,t-dx*w,hue,.98);
+    const line=vertex(u-dz*w,v,t+dx*w,hue,.85,false,-96);
+    if(folded)vertex(u,v+.39*w,t,hue,1.16,false,0);
+    vertex(u+dz*w,v,t-dx*w,hue,.98,false,96);
     if(j){
      plants.quad(prev,line,prev+1,line+1);
      if(folded)plants.quad(prev+1,line+1,prev+2,line+2);
@@ -195,11 +214,16 @@ export function makePlot(root,ground,plot,materials,lod,surface){
   // 细茎从根部向上逐段弯曲，穗轴沿同一切线继续伸出。
   const sides=tiller?3:[2,3,5][lod],stepsUp=tiller?2:[1,2,4][lod];
   let last;
-  function ring(u,v,t,r,tint,ear=false){
-   const start=vertex(u+r,v,t,tint,1,ear);
-   for(let i=1;i<sides;i++){
+  // 穗轴弯垂后截面始终垂直于切线，避免垂下的穗尖像纸片。
+  const cosA=cos(spin),sinA=sin(spin);
+  function ring(u,v,t,r,tint,ear=false,tilt=0){
+   const ct=cos(tilt),st=sin(tilt);
+   const start=veins.length;
+   for(let i=0;i<sides;i++){
     const a=i*PI*2/sides;
-    vertex(u+cos(a)*r,v,t+sin(a)*r,tint,.8+.27*rng(),ear);
+    const x=cos(a)*r,z=sin(a)*r;
+    if(ear)vertex(u+cosA*x*ct-sinA*z,v-st*x,t+sinA*x*ct+cosA*z,tint,.62+.32*rng(),true);
+    else vertex(u+cosA*x-sinA*z,v,t+sinA*x+cosA*z,tint,.8+.27*rng());
    }
    if(last!==undefined)for(let i=0;i<(sides===2?1:sides);i++){
     const next=(i+1)%sides;
@@ -211,18 +235,32 @@ export function makePlot(root,ground,plot,materials,lod,surface){
    const f=i/stepsUp;
    ring(lean*f*f,h*f*.78,side*f,lod?.00165:.0035,rootColor.clone().lerp(straw,f));
   }
-  const turn=spin,grainSize=.0035+.002*rng();
-  const sections=tiller?3:[2,3,6][lod];
+  // 穗长、垂度和朝向在缩放时不变化，近景再展现穗粒与谷芒。
+  const grainSize=(.006+.0024*ripe)*(lod===0?1.37:tiller?.81:1);
+  const sections=tiller?4:[3,4,8][lod];
+  const bow=1.87+.58*ripe;
   for(let i=1;i<=sections;i++){
    const f=i/sections;
-   const u=lean+cos(turn)*h*.245*f*f,t=side+sin(turn)*h*.245*f*f;
-   const v=h*(.78+.275*sin(f*1.95));
+   const tilt=f*bow;
+   const bend=.161*h*(1-cos(tilt));
+   const u=lean+cosA*bend,t=side+sinA*bend;
+   const v=h*(.78+.174*sin(tilt));
    const r=grainSize*(.1+.9*sin(f*PI)**.54);
-   ring(u,v,t,r,grain,true);
+   ring(u,v,t,r,grain,true,tilt);
    if(lod===2&&i<sections){
-    const a=i*2.4+spin;
-    const tip=vertex(u+cos(a)*r*1.62,v+.008,t+sin(a)*r*1.62,grain,1.18,true);
-    plants.triangle(last+i%sides,last+(i+1)%sides,tip);
+    // 沿圆周交错排列的小穗与谷芒共享穗轴上的顶点。
+    for(let k=0;k<(tiller?1:3);k++){
+     const j=(i+2*k)%sides,a=(j+.5)*PI*2/sides;
+     const x=cos(a)*r*1.38,z=sin(a)*r*1.38;
+     const xx=cos(tilt)*x,yy=-sin(tilt)*x;
+     const floret=vertex(u+cosA*xx-sinA*z,v+yy,t+sinA*xx+cosA*z,grain,.87+.23*rng(),true);
+     const left=last+j,right=last+(j+1)%sides;
+     plants.triangle(left,right,floret);
+     const awn=.004+.006*rng();
+     const tip=vertex(u+cosA*(xx+sin(tilt)*awn)-sinA*z,
+      v+yy+cos(tilt)*awn,t+sinA*(xx+sin(tilt)*awn)+cosA*z,husk,.89,true);
+     plants.triangle(floret,right,tip);
+    }
    }
   }
  }
@@ -234,7 +272,8 @@ export function makePlot(root,ground,plot,materials,lod,surface){
   if(abs(corner.x-u)<.086&&abs(corner.z-v)<.07)continue;
   if(rng()>.047){
    clump(bed(u,v),rng,false,false,edge);
-   if(lod&&rng()<.66)clump(bed(u+(i===10?-.023:.023),v+.016*(j%2?-1:1)),rng,false,true);
+   const tiller=noise(seed^Math.imul(5381+j*11+i,2246822519));
+   if(lod&&tiller()<.79)clump(bed(u+(i===10?-.023:.023),v+.016*(j%2?-1:1)),tiller,false,true,edge);
   }
  }
  if(lod===2)for(let i=0;i<14;i++){
@@ -243,6 +282,8 @@ export function makePlot(root,ground,plot,materials,lod,surface){
  }
  const soil=earth.build(root,materials.soil,false),crop=plants.build(root,materials.leaf,lod>0);
  soil.name='田垄';crop.name='禾苗';
+ crop.geometry.setAttribute('vein',new T.Int8BufferAttribute(veins,1,true));
+ crop.customDepthMaterial=materials.depth;
  crop.geometry.morphAttributes.position=[new T.Float32BufferAttribute(young,3)];
  crop.geometry.morphAttributes.color=[new T.Float32BufferAttribute(spring,3)];
  crop.updateMorphTargets();

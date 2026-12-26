@@ -3,10 +3,11 @@ import * as T from 'three';
 // 模型仍使用各自的底色、法线和金属粗糙度图。小尺度起伏按材质共用，
 // 跟随模型 UV 变形，蒙皮行走、树梢摆动和河面倒影不会出现纹理滑动。
 const tiles=new Map(),finished=new WeakSet();
-const minerals=new Set('cliff outcrop bank limestone sandbank rivershingle songwall wananridge mangbluff sunrock quarrystone ashlar ochrebank malachite jadeboulder'.split(' '));
+const minerals=new Set('cliff outcrop bank limestone sandbank rivershingle songwall wananridge mangbluff sunrock quarrystone ashlar ochrebank malachite jadeboulder stoneledge griststone'.split(' '));
 const foliage=new Set('oak pine willow reed millet waterwillow elm ridgepine vitex wildaster foxtail reedbed hackberry mountainpine riversedge wildpear fieldgrain riveriris goldrush shadefern willowbank'.split(' '));
 const textiles=new Set('Dayu ai houyi mi tushan yi zhu guard scout settler trader artisan farmer villagerman villagerwoman villagechild swaddle awning'.split(' '));
-const ceramics=new Set(['kilnjars','jarstack','hearth','kiln']);
+const ceramics=new Set(['kilnjars','jarstack','hearth','kiln','clayforge']);
+const woodwork=new Set('canoe landing logboat watchhut clanwatch sluice weaverack dryingrack hallframe Dayu_Leisi logpile plankbench cordwood driftroot'.split(' '));
 export const surfaceType=id=>ceramics.has(id)?'clay':minerals.has(id)?'rock':foliage.has(id)?'leaf':textiles.has(id)?'linen':'reed';
 
 const {sin,cos,PI,floor,imul}=Math;
@@ -72,10 +73,15 @@ const recipes={
  linen:{repeat:15,relief:.18,tint:.12,floor:.52,edge:.038}
 };
 
-export function finishSurface(material,id){
+export function finishSurface(material,id,geometry){
  if(!material?.isMeshStandardMaterial||finished.has(material))return;
  finished.add(material);
  const type=surfaceType(id),recipe=recipes[type];
+ const baked=!!geometry?.attributes._wmdetail;
+ const skin=type==='linen',timber=woodwork.has(id);
+ // 原有手绘暗部保留，新增遮蔽只抑制散射光。植物的透光和皮肤软散射减弱暗缝。
+ const strength=type==='leaf'?.28:skin?.45:.64;
+ const wear=type==='rock'?.18:type==='clay'?.115:skin?.025:timber?.14:type==='leaf'?.026:.081;
  const old=material.onBeforeCompile,key=material.customProgramCacheKey();
  const textured=!!material.map;
  // 无贴图的耒耜等小物件用模型自身坐标取样。
@@ -86,10 +92,22 @@ export function finishSurface(material,id){
  for(const map of new Set([material.map,material.normalMap,material.roughnessMap,material.metalnessMap])){
   if(map)map.anisotropy=Math.max(8,map.anisotropy);
  }
- material.customProgramCacheKey=()=>key+'|yiluo:'+type+':'+Number(textured);
+ material.customProgramCacheKey=()=>key+'|yiluo:'+type+':'+Number(textured)+':'+Number(baked)+':'+Number(timber);
  material.onBeforeCompile=function(shader,renderer){
   old.call(this,shader,renderer);
   shader.uniforms.wmSurface={value:relief(type)};
+  if(baked){
+   // _WMDETAIL 是构建期写入的归一化无符号字节。随蒙皮、形变和实例变换插值。
+   shader.vertexShader='attribute vec4 _wmdetail; varying vec4 wmCavity;\n'+shader.vertexShader
+    .replace('#include <begin_vertex>','#include <begin_vertex>\n wmCavity=_wmdetail;');
+   shader.fragmentShader='varying vec4 wmCavity;\n'+shader.fragmentShader
+    .replace('#include <aomap_fragment>',`
+     #include <aomap_fragment>
+     float wmShelter=clamp(wmCavity.x*.82+wmCavity.y*.34+wmCavity.w*.13,0.,1.);
+     reflectedLight.indirectDiffuse*=1.-wmShelter*${strength};
+     reflectedLight.indirectSpecular*=1.-wmShelter*.5;
+    `);
+  }
   if(!textured){
    shader.vertexShader='varying vec2 wmLocal;\n'+shader.vertexShader.replace('#include <begin_vertex>',
     '#include <begin_vertex>\n wmLocal=vec2(position.x+.73*position.z,position.y+.21*position.z);');
@@ -114,6 +132,14 @@ export function finishSurface(material,id){
      diffuseColor.rgb*=1.+wmWeight*clamp((wmBright-wmBlur)/(.08+wmBlur),-.35,.32)*.33;
     `:''}
     diffuseColor.rgb*=1.+wmWeight*(wmRelief.a+min(wmRelief.b,0.))*${recipe.tint};
+    ${baked?`
+     float wmRim=wmCavity.z*(1.-wmCavity.x);
+     float wmSeam=max(wmCavity.y,wmCavity.w*.54);
+     float wmScuff=wmRim*${wear}*(1.+wmRelief.a*wmWeight);
+     diffuseColor.rgb*=1.+wmScuff-wmSeam*${skin?.056:.114};
+     diffuseColor.rgb+=vec3(.052,.042,.027)*wmScuff;
+     roughnessFactor+=wmSeam*.085-wmScuff*.74;
+    `:''}
     float wmMatte=mix(${recipe.floor},.23,metalnessFactor);
     roughnessFactor=clamp(max(wmMatte,roughnessFactor)+wmRelief.a*.15*wmWeight,.22,1.);
    `)
@@ -132,6 +158,6 @@ export function finishSurface(material,id){
 }
 export function finishModel(root,id){
  root.traverse(node=>{
-  if(node.isMesh)for(const material of [].concat(node.material))finishSurface(material,id);
+  if(node.isMesh)for(const material of [].concat(node.material))finishSurface(material,id,node.geometry);
  });
 }

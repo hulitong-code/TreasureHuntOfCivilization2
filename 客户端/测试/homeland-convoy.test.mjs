@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
+import {houseRadius} from '../源码/homeland-dimensions.js';
 import {createConvoys,createOutpostVillagers} from '../源码/homeland-villagers.js';
 import {createHomeland} from '../源码/homeland-rules.js';
 import {generateHomeland} from '../源码/homeland-terrain.js';
@@ -69,7 +70,7 @@ test('随行平民遵循朝向与步态，避开河岸、民居，多支满员�
  state.time=.1;update(state,view);
  assert.notDeepEqual(legs(),moving);
  state.houses=[{site:{x:2,z:.2}}];update(state,view);
- for(const {x,z} of check(group,6,5))assert.ok(Math.hypot(x-2,z-.2)>.74);
+ for(const {x,z} of check(group,6,5))assert.ok(Math.hypot(x-2,z-.2)>houseRadius-.01);
  unit.moving=false;unit.x=.1;
  update(state,view);const resting=legs();
  state.time=.5;update(state,view);

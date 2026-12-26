@@ -1,0 +1,68 @@
+{
+  "provider": "Tripo",
+  "options": {
+    "type": "text_to_model",
+    "texture": true,
+    "pbr": true,
+    "geometry_quality": "detailed",
+    "texture_quality": "detailed",
+    "delight": true
+  },
+  "models": {
+    "clanwatch": {
+      "face_limit": 48000,
+      "negative_prompt": "text, logo, letters, signs, modern, metal tools, plastic, pedestal, display base, square ground, background scene, cartoon, humans, people, low poly",
+      "prompt": "A single early Bronze Age Chinese wooden watchtower on four vertical aged log posts with simple cross braces, narrow wooden ladder up the front to a low open lookout balcony with a woven wattle railing, low roof of densely thatched ochre straw held by hemp ties with exposed rafters, square floor plan, slightly taller than wide. No masonry, no flag, no wall around. Photorealistic 3D historical strategy game model, authentic hand crafted materials, full object isolated, no background or ground plane, natural neutral lighting."
+    },
+    "clayforge": {
+      "face_limit": 24500,
+      "negative_prompt": "text, logo, letters, signs, modern, metal tools, plastic, pedestal, display base, square ground, background scene, cartoon, humans, people, low poly",
+      "prompt": "One tiny ancient Chinese updraft pottery kiln, rounded domed kiln of cracked burnt earth, red clay blackened by wood soot around a small dark arched stoking hole at the front, round top vent. Orange clay pots placed to one side, charred sticks by the entrance. Neolithic. No modern brickwork, no smoke. Photorealistic 3D historical strategy game model, authentic hand crafted materials, full object isolated, no background or ground plane, natural neutral lighting."
+    },
+    "cordwood": {
+      "face_limit": 24500,
+      "negative_prompt": "text, logo, letters, signs, modern, metal tools, plastic, pedestal, display base, square ground, background scene, cartoon, humans, people, low poly",
+      "prompt": "A neatly stacked short wide pile of split firewood wedged between two pairs of wooden stakes, rough dark brown textured bark, light tan oak tree rings and stringy axe chops, some pieces lying crooked at base. Split logs, rough triangular cut ends, mossy bark. No structure or roof. Photorealistic 3D historical strategy game model, authentic hand crafted materials, full object isolated, no background or ground plane, natural neutral lighting."
+    },
+    "driftroot": {
+      "face_limit": 24500,
+      "negative_prompt": "text, logo, letters, signs, modern, metal tools, plastic, pedestal, display base, square ground, background scene, cartoon, humans, people, low poly",
+      "prompt": "One sculptural fallen weathered willow log washed ashore, dark mass of twisting exposed roots at one end, gnarled bleached bark peeling from cracked wood, green moss at the base, lying horizontal, asymmetric graceful low silhouette. Three tiny river stones caught between roots. No leaves, no branch standing tall. Photorealistic 3D historical strategy game model, authentic hand crafted materials, full object isolated, no background or ground plane, natural neutral lighting."
+    },
+    "fishcreel": {
+      "face_limit": 24500,
+      "negative_prompt": "text, logo, letters, signs, modern, metal tools, plastic, pedestal, display base, square ground, background scene, cartoon, humans, people, low poly",
+      "prompt": "Group of two hand woven golden willow fish traps lying on their sides, one long narrow bottle-shaped wicker basket and one squat large tightly woven creel, with a small warm neutral hemp fishing net and floats draped over one end. Intricate ancient wicker latticework, detailed golden brown fibres and tightly tied cord loops, wet dark bases. Photorealistic 3D historical strategy game model, authentic hand crafted materials, full object isolated, no background or ground plane, natural neutral lighting."
+    },
+    "griststone": {
+      "face_limit": 24500,
+      "negative_prompt": "text, logo, letters, signs, modern, metal tools, plastic, pedestal, display base, square ground, background scene, cartoon, humans, people, low poly",
+      "prompt": "An ancient Chinese Neolithic saddle quern: a heavy flat oval irregular grey granite slab with a shallow depression in the middle, one pale elongated round ended granite handstone resting across it on a diagonal, some scattered golden millet seeds and a small worn brown woven basket full of grain beside it. Distinct gritty stone texture and worn pale edges. Photorealistic 3D historical strategy game model, authentic hand crafted materials, full object isolated, no background or ground plane, natural neutral lighting."
+    },
+    "hempstack": {
+      "face_limit": 24500,
+      "negative_prompt": "text, logo, letters, signs, modern, metal tools, plastic, pedestal, display base, square ground, background scene, cartoon, humans, people, low poly",
+      "prompt": "Chinese Bronze Age workshop material, low heap of thick loose coils of buff hemp rope with visible fibers, one small woven reed basket full of stone chisels beside it. Weathered surfaces and two wood handles protruding. One compact group. Photorealistic 3D historical strategy game model, authentic hand crafted materials, full object isolated, no background or ground plane, natural neutral lighting."
+    },
+    "loamhome": {
+      "face_limit": 48000,
+      "negative_prompt": "text, logo, letters, signs, modern, metal tools, plastic, pedestal, display base, square ground, background scene, cartoon, humans, people, low poly",
+      "prompt": "One detached Neolithic Chinese farmhouse with a steep pitched roof, hand tied pale honey thatch in uneven tiers, exposed blackened log rafters, low cracked ochre clay walls with weathered corners and timber framing. Small off-centre open dark front door and a tiny square side window with wicker shutter, two pottery jars at the far corner. Dark wood strip above door. No chimney. Flat foundation. No stairs. Photorealistic 3D historical strategy game model, authentic hand crafted materials, full object isolated, no background or ground plane, natural neutral lighting."
+    },
+    "millettray": {
+      "face_limit": 24500,
+      "negative_prompt": "text, logo, letters, signs, modern, metal tools, plastic, pedestal, display base, square ground, background scene, cartoon, humans, people, low poly",
+      "prompt": "Two wide low circular ancient Chinese woven wicker winnowing trays with golden yellow grain in one and long panicles of ripe dried foxtail millet in the other, with a hand carved reddish wooden grain scoop. Braided basket rims, warm natural fibers. Tight arrangement on same horizontal plane. Photorealistic 3D historical strategy game model, authentic hand crafted materials, full object isolated, no background or ground plane, natural neutral lighting."
+    },
+    "plankbench": {
+      "face_limit": 24500,
+      "negative_prompt": "text, logo, letters, signs, modern, metal tools, plastic, pedestal, display base, square ground, background scene, cartoon, humans, people, low poly",
+      "prompt": "Ancient woodworking station: a low long split oak log bench on four very short thick legs with a pale chipped stone adze with a worn wooden handle resting across it, wood shavings, brown wood wedges and splinters near its feet. Bark on edges, dense silky split wood fibers. No metal. Photorealistic 3D historical strategy game model, authentic hand crafted materials, full object isolated, no background or ground plane, natural neutral lighting."
+    },
+    "stoneledge": {
+      "face_limit": 24500,
+      "negative_prompt": "text, logo, letters, signs, modern, metal tools, plastic, pedestal, display base, square ground, background scene, cartoon, humans, people, low poly",
+      "prompt": "Natural low bank of grey and warm tan weathered sedimentary sandstone, many overlapping flat slabs with dark thin open fissures and eroded stepped edges. About three times wider than high. Damp ochre streaks, sparse lichen, real worn fine grained surfaces, asymmetrical organic silhouette with a few detached rounded stones along the foot. No carved shapes or straight borders. Photorealistic 3D historical strategy game model, authentic hand crafted materials, full object isolated, no background or ground plane, natural neutral lighting."
+    }
+  }
+}

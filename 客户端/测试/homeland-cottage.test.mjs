@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {buildSites} from '../源码/homeland-sites.js';
+import {buildingScale,houseDoor,houseRadius} from '../源码/homeland-dimensions.js';
 
 const {Group}=createRequire(new URL('../源码/package.json',import.meta.url))('three');
 const wood={kind:'wood',name:'木材',x:4,z:6};
@@ -27,6 +28,7 @@ test('居民屋抵达后才动工，地基、墙架、屋面与院落沿同一�
  }
  assert.ok(steps.size>40);
  assert.deepEqual(mesh.position.toArray(),[a.x,0,a.z]);
+ assert.deepEqual(mesh.scale.toArray(),[.75,.75,.75]);
  assert.equal(mesh.rotation.y,0);
  const p=mesh.geometry.attributes.position;
  assert.equal(previous,p.count);
@@ -34,12 +36,12 @@ test('居民屋抵达后才动工，地基、墙架、屋面与院落沿同一�
  update(15,[],[house]);
  assert.equal(p.version,version);
  for(let i=0;i<p.count;i++){
-  const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+  const x=p.getX(i)*mesh.scale.x,y=p.getY(i)*mesh.scale.y,z=p.getZ(i)*mesh.scale.z;
   const height=y-land.ground(a.x+x,a.z+z);
-  assert.ok(Number.isFinite(height)&&Math.hypot(x,z)<=.75);
-  if(height>.07){
-   assert.ok(Math.hypot(x,z-.95)>.34);
-   assert.ok(Math.abs(x)>.15||z<.3);
+  assert.ok(Number.isFinite(height)&&Math.hypot(x,z)<=houseRadius);
+  if(height>.07*buildingScale){
+   assert.ok(Math.hypot(x,z-houseDoor)>.34*buildingScale);
+   assert.ok(Math.abs(x)>.15*buildingScale||z<.3*buildingScale);
   }
  }
 });

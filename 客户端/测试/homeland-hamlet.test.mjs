@@ -4,6 +4,7 @@ import {createRequire} from 'node:module';
 import {generateHomeland} from '../源码/homeland-terrain.js';
 import {createHamlet} from '../源码/homeland-hamlet.js';
 import {buildSites} from '../源码/homeland-sites.js';
+import {buildingScale} from '../源码/homeland-dimensions.js';
 
 const T=createRequire(new URL('../源码/package.json',import.meta.url))('three');
 const land=generateHomeland('0DTX3DR');
@@ -51,6 +52,9 @@ test('分聚点仅响应本邑开田、人物到任或居民屋竣工，村路�
  update(state);
  const [road,objects]=g.children;
  check(road);check(objects);
+ assert.equal(region.getObjectByName(site.name).scale.x,buildingScale);
+ assert.equal(objects.scale.y,buildingScale);
+ assert.equal(hearth.r,.236*buildingScale);
  const {position}=road.geometry.attributes;
  for(let i=0;i<position.count;i++){
   const y=land.ground(position.getX(i),position.getZ(i));
@@ -97,7 +101,7 @@ test('陶罐随建村，粮囷随首块田落成。两个模型独立交替，�
  const jars=at('kilnjars'),silo=at('milletbin');
  assert.ok(jars.webOnly&&!jars.cleared&&silo.webOnly&&silo.cleared);
  assert.ok(Math.abs(silo.y-land.ground(silo.x,silo.z))<.05);
- assert.equal(jars.y,land.ground(state.site.x,state.site.z)+.05);
+ assert.equal(jars.y,land.ground(state.site.x,state.site.z)+.05*buildingScale);
  assert.ok(Math.hypot(jars.x-silo.x,jars.z-silo.z)>(silo.r+jars.r)/2);
  const count=()=>gate.geometry.attributes.position.count;
  const original=count();

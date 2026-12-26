@@ -4,6 +4,7 @@ import {craftMaterial} from './homeland-craft.js';
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {readModel} from './assets.js';
 import {createBuilders} from './homeland-builders.js';
+import {buildingScale} from './homeland-dimensions.js';
 
 const {sin,cos,PI}=Math;
 const ease=(n,a,b)=>T.MathUtils.smoothstep(n,a,b);
@@ -43,6 +44,43 @@ async function timber(parent,cut,alive){
  return dispose;
 }
 
+// 沿台基周缘分层放脚，夯层压痕保持在同一位置。顶面的土色由梁脚向庭心过渡。
+function foundation(width,depth){
+ const positions=[],colors=[],x=width*.47,z=depth*.465;
+ const corners=[[-x+.055,-z],[x-.055,-z],[x,-z+.055],[x,z-.055],
+  [x-.055,z],[-x+.055,z],[-x,z-.055],[-x,-z+.055]];
+ const edge=[];
+ for(let j=0;j<corners.length;j++){
+  const [a,b]=corners[j],[u,v]=corners[(j+1)%corners.length];
+  const n=Math.ceil(Math.hypot(u-a,v-b)/.109);
+  for(let i=0;i<n;i++)edge.push([a+(u-a)*i/n,b+(v-b)*i/n]);
+ }
+ function triangle(a,b,c){
+  for(const [x,y,z,k] of [a,b,c]){
+   positions.push(x,y,z);colors.push(k,k,k);
+  }
+ }
+ let last;
+ for(const [factor,y,light] of [[1.064,-.096,.44],[1.023,.008,.68],[1.019,.04,.73],
+  [.992,.059,.93],[.851,.06,.71],[.42,.06,.95]]){
+  const ring=edge.map(([u,v],i)=>{
+   const warp=factor*(1+.009*sin(i*37)+.005*cos(i*18+y*71));
+   return [u*warp,y+.0029*cos(i*1.9+35*y),v*warp,light+.095*sin(17*i+y*78)];
+  });
+  if(last)for(let i=0;i<edge.length;i++){
+   const j=(i+1)%ring.length;
+   triangle(last[i],ring[i],last[j]);triangle(last[j],ring[i],ring[j]);
+  }
+  last=ring;
+ }
+ for(let i=0;i<edge.length;i++)triangle(last[i],[0,.061,0,1],last[(i+1)%edge.length]);
+ const geo=new T.BufferGeometry();
+ geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+ geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+ geo.computeVertexNormals();
+ return geo;
+}
+
 // 同批次实例共用几何和材质，柱从脚部立起，梁从上方放下，苫草沿屋面逐束铺开。
 function siteParts(group,width,depth,height,hall){
  const parts=[],pose=new T.Object3D(),axis=new T.Vector3(),q=new T.Quaternion();
@@ -60,6 +98,9 @@ function siteParts(group,width,depth,height,hall){
   for(let i=0;i<4;i++){
    const px=(i/1.5-1)*x;
    add([px,base,sign*z],[px,top,sign*z],.033,wood,.15+i*.035+.025*sign,.18,true);
+   for(const h of [base+.009,top-.096]){
+    add([px,h,sign*z],[px,h+.024,sign*z],.038,0xc39256,.35+i*.025,.047,true);
+   }
   }
   beam([-x-.07,top,sign*z],[x+.07,top,sign*z],.038,.36+sign*.035);
  }
@@ -95,14 +136,7 @@ function siteParts(group,width,depth,height,hall){
  const mesh=new T.InstancedMesh(new T.CylinderGeometry(.91,1,1,7),material,parts.length);
  mesh.frustumCulled=false;mesh.castShadow=mesh.receiveShadow=true;
  mesh.name='营建 · 束柱上梁与苫草';group.add(mesh);
- const baseMesh=new T.Mesh(new T.BoxGeometry(width*.94,.12,depth*.93,14,1,12),
-  craftMaterial({color:earth}));
- const pos=baseMesh.geometry.attributes.position,tints=new Float32Array(3*pos.count);
- for(let i=0;i<pos.count;i++){
-  const v=.86+.12*sin(pos.getX(i)*47+pos.getZ(i)*27)+.09*cos(pos.getX(i)*31-pos.getZ(i)*91);
-  tints.set([v,v,v],3*i);
- }
- baseMesh.geometry.setAttribute('color',new T.BufferAttribute(tints,3));
+ const baseMesh=new T.Mesh(foundation(width,depth),craftMaterial({color:earth}));
  baseMesh.receiveShadow=true;
  group.add(baseMesh);
  return (n,ready)=>{
@@ -125,8 +159,20 @@ function siteParts(group,width,depth,height,hall){
 }
 
 function dust(group){
- const mesh=new T.InstancedMesh(new T.IcosahedronGeometry(1,0),
-  new T.MeshBasicMaterial({color:0xe5be86,transparent:true,opacity:.23,depthWrite:false}),32);
+ const mat=new T.MeshBasicMaterial({color:0xe5be86,transparent:true,opacity:.34,depthWrite:false});
+ // 每团扬尘沿镜头视平面扩散，淡出时不留下硬边或相交的多面体。
+ mat.onBeforeCompile=shader=>{
+  shader.vertexShader='varying vec2 puff;\n'+shader.vertexShader.replace('#include <project_vertex>',`
+   vec4 mvPosition=modelViewMatrix*instanceMatrix[3];
+   mvPosition.xy+=position.xy*instanceMatrix[0].x;
+   puff=position.xy;
+   gl_Position=projectionMatrix*mvPosition;
+  `);
+  shader.fragmentShader='varying vec2 puff;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+   diffuseColor.a*=1.-smoothstep(.0,1.,dot(puff,puff));
+  `);
+ };
+ const mesh=new T.InstancedMesh(new T.PlaneGeometry(2,2),mat,32);
  const pose=new T.Object3D();
  mesh.name='营建 · 夯击浮尘';mesh.frustumCulled=false;
  group.add(mesh);
@@ -150,6 +196,7 @@ export function createConstruction(region,land){
  const lots=[land.hub,...land.homes].map(({x,z},i)=>{
   const g=new T.Group(),w=[1.8,1.03,1.31,1.03][i];
   g.position.set(x,land.ground(x,z),z);
+  g.scale.setScalar(buildingScale);
   g.rotation.y=[.045,-.29,.16,.31][i];root.add(g);
   return {g,update:siteParts(g,w,i?w*.73:1.33,i?w*.62:1.18,!i)};
  });
@@ -168,7 +215,8 @@ export function createConstruction(region,land){
   root.visible=!!state.building&&n>0&&!state.founded;
   if(state.founded&&alive)dispose();
   if(!root.visible)return;
-  cut.constant=hall.position.y+.046+1.18*ease(n,.125,.635);
+  // 裁切平面使用世界坐标，须与局部木架一起缩放。
+  cut.constant=hall.position.y+buildingScale*(.046+1.18*ease(n,.125,.635));
   for(const [i,lot] of lots.entries()){
    const delay=[0,.095,.035,.16][i];
    lot.g.visible=n>delay;

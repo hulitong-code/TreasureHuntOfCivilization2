@@ -56,7 +56,7 @@ async function load(){
  const k=.194/(max.x-min.x);
  geometry.scale(k,k,k).translate(.002,.05-k*min.y,0);
  const material=source.material;material.metalness=0;
- finishSurface(material,'swaddle');
+ finishSurface(material,'swaddle',geometry);
  const resized=new Map();
  for(const map of Object.values(material)){
   if(!map?.isTexture)continue;

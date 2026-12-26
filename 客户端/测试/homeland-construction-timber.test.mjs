@@ -66,9 +66,10 @@ test('居民屋可直接选在树位上，预览及前往工地不伐树，抵�
 });
 
 test('伐木场和采石厂抵达后只处理遮挡各自院场的树，完工后持续产量照旧',()=>{
- for(const [kind,n] of [['wood',4],['stone',2]]){
-  const {game,s,march,worker}=start(),[deposit]=game.buildSites(kind);
-  const targets=constructionTrees(valley,s,'build',deposit);
+ const forest=generateHomeland('渭水');
+ for(const [kind,n] of [['wood',2],['stone',2]]){
+  const {game,s,march,worker}=start(forest),[deposit]=game.buildSites(kind);
+  const targets=constructionTrees(forest,s,'build',deposit);
   assert.equal(targets.length,n);
   const before=s.stores.rates[kind];
   assert.equal(game.issue('build',deposit,march,worker),'');
@@ -88,7 +89,7 @@ test('伐木场和采石厂抵达后只处理遮挡各自院场的树，完工�
 test('两队并行施工共享遮挡树只砍一次，满仓不溢出',()=>{
  const {game,s,march,worker}=start();
  assert.equal(game.produce(6),'');game.tick(10);
- const other={x:-7.56,z:3.61},crew=s.units[1];
+ const other={x:-7.6,z:3.3},crew=s.units[1];
  const hits=[site,other].flatMap(p=>constructionTrees(valley,s,'house',p).map(treeKey));
  assert.equal(hits.length,5);
  assert.equal(new Set(hits).size,4);

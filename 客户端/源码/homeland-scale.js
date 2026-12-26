@@ -1,11 +1,14 @@
-// 院内居民按门框折算，受玩家指挥的单位沿用原来的战术视图尺寸。
+// 普通居民按门框折算，可操作角色按原战术模型缩放，两者独立。
 export const peopleScale=.60;
+export const unitScale=.60;
 
 export function fitCompany(root,near=1.28,far=1.78){
+ near*=unitScale;
+ far*=unitScale;
  const detail=root.getObjectByName(root.name+' · 近景');
  const walk=root.userData.walk;
  root.userData.walk=(time,moving,span,ground,selected)=>{
-  // 让队员在放大的队形中按真实脚下位置采样坡地。
+  // 先以缩放后的站位采样坡地，再把高差还原到队伍局部坐标。
   const p=root.position;
   const floor=(x,z)=>p.y+(ground(p.x+(x-p.x)*near,p.z+(z-p.z)*near)-p.y)/near;
   walk(time,moving,span,ground&&floor,selected);

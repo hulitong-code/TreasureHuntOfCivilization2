@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {drawPlants} from './botany.js';
+import {leafLight} from './foliage.js';
 
 // 与树干共用模型的几何叶团容易出现硬轮廓。在纹理确认是枝叶的表面加一层细叶。
 let atlas,willow;
@@ -56,7 +57,8 @@ export function canopyDetail(id,geometry,material,frame,wind){
   const strength=.69+.48*rnd();
   for(const [t,v] of [[-1,0],[1,0],[1,1],[-1,1]]){
    const d=(v-.22)*push,x=p.x+co*d-si*t*size,y=p.y-droop*v+.022,z=p.z+si*d+co*t*size;
-   coords.push(x,y,z);normals.push(n.x*.57,.86,n.z*.57);
+   // 叶束两侧法线绕枝放射，顶面逐渐转向天光，消除整束叶片一起变亮的平板感。
+   coords.push(x,y,z);normals.push(n.x*.57-si*t*.28,.78+.18*n.y,n.z*.57+co*t*.28);
    const c=strength*(.57+.53*p.y)*(v?.97:.78);
    colors.push(c*(pine?.74:.88),c,c*.95);
    weights.push(x+z,y,Math.max(.03,y*y+.31*v));
@@ -75,8 +77,7 @@ export function canopyDetail(id,geometry,material,frame,wind){
  const leaves=new T.MeshLambertMaterial({vertexColors:true,map,alphaTest:.35,side:T.DoubleSide});
  leaves.onBeforeCompile=shader=>{
   wind(shader);
-  shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_begin>',
-   '#include <normal_fragment_begin>\nnormal*=faceDirection;totalEmissiveRadiance+=.075*diffuseColor.rgb;');
+  leafLight(shader);
  };
  return {geometry:mesh,material:leaves,frame:new T.Matrix4(),detail:true};
 }

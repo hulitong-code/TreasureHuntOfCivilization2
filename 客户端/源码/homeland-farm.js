@@ -121,7 +121,7 @@ export function createFarm(scene,sample){
   `);
  };
  const water=new T.MeshStandardMaterial({vertexColors:true,roughness:.28});
- const clock={value:0},crops=cropMaterials(mud.map,clock);
+ const clock={value:0},crops=cropMaterials(mud.map,clock,mud.normalMap);
  water.onBeforeCompile=shader=>{
   shader.uniforms.flowTime=clock;
   shader.uniforms.channelBed={value:mud.map};
@@ -196,7 +196,7 @@ export function createFarm(scene,sample){
   dispose(){
    root.removeFromParent();
    for(const [item,entry] of live)remove(item,entry);
-   mud.dispose();crops.soil.dispose();crops.leaf.dispose();water.dispose();
+   mud.dispose();crops.soil.dispose();crops.leaf.dispose();crops.depth.dispose();water.dispose();
   }
  };
 }

@@ -1,11 +1,11 @@
 import * as T from 'three';
 
-// 渭水秋午。太阳斜照屋坡，天空和黄土二次反射保留背阴面的结构。
+// 伊洛秋午。太阳斜照屋坡，天空和黄土二次反射保留背阴面的结构。
 const sun=new T.Vector3(-36,35,17);
 export function valleyLight(renderer,scene){
- const key=new T.DirectionalLight(0xffe5c2,3.73);
- const sky=new T.HemisphereLight(0xb5d7ff,0xe6be8b,1.39);
- const fill=new T.DirectionalLight(0xbcd9ff,.43);
+ const key=new T.DirectionalLight(0xffe7c9,3.85);
+ const sky=new T.HemisphereLight(0xbad8ff,0xe5b87d,1.43);
+ const fill=new T.DirectionalLight(0xbcd9ff,.52);
  fill.position.set(12,9,-24);
  scene.add(key,key.target,sky,fill);
  renderer.shadowMap.type=T.PCFSoftShadowMap;
@@ -87,7 +87,10 @@ export function valleyLight(renderer,scene){
     vec2 line=vec2((a+b)-(c+d),(b+c)-(a+d));
     vec2 s=texel*.77*line/max(.001,length(line));
     vec3 aa=.5*(texture2D(image,st-s).rgb+texture2D(image,st+s).rgb);
-    return mix(mid,aa,.66*smoothstep(.065,.21,contrast));
+    // 仅提高面内的局部对比，强轮廓沿切线抗锯齿。亮度增益有界，水面不会产生黑边。
+    float lum=dot(mid,luma),delta=lum-.25*(a+b+c+d);
+    float detail=clamp(delta/(.035+lum),-.16,.16)*(1.-smoothstep(.066,.21,contrast));
+    return mix(mid*(1.+detail*.66),aa,.63*smoothstep(.065,.21,contrast));
    }
    void main(){
     vec3 p=eye(st);
@@ -110,11 +113,13 @@ export function valleyLight(renderer,scene){
     }
     // 保留苇穗和水面高光的色相，微提深阴影里的蓝光。
     float y=dot(rgb,vec3(.2126,.7152,.0722));
-    rgb=mix(vec3(y),rgb,.955);
+    rgb=mix(vec3(y),rgb,1.025);
     rgb*=mix(vec3(.96,1.035,1.12),vec3(1.04,1.012,.99),smoothstep(.026,.23,y));
-    rgb*=1.-.06*(1.-smoothstep(.014,.145,y));
-    vec3 hot=max(rgb-.64,0.);
-    rgb=min(rgb,vec3(.64))+hot/(1.+hot*2.75);
+    rgb*=mix(.941,1.072,smoothstep(.048,.394,y));
+    // 用同一个曝光系数压缩高光，保留暖色稻穗和迎光岩面的色相差异。
+    float peak=max(rgb.r,max(rgb.g,rgb.b));
+    float hot=max(peak-.67,0.);
+    rgb*=(min(peak,.67)+hot/(1.+hot*3.04))/max(peak,.00001);
     gl_FragColor=vec4(rgb,1.);
     #include <colorspace_fragment>
    }

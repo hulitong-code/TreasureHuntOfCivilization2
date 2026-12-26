@@ -1,3 +1,4 @@
+import {hallWidth,hallDepth,hallDoor} from '../源码/homeland-dimensions.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHomeland, orders, residents} from '../源码/homeland-rules.js';
@@ -439,7 +440,7 @@ test('勘河人与开拓者各自往返，劳作队留在沟尾，农耕者抵�
     const {game:g,march,terrain,crew,scout,settler,farmer}=specialists(seed),{state}=g;
     function checkPath(unit,last){
       assert.ok(terrain.passable(unit.x,unit.z,true));
-      assert.ok(Math.abs(unit.x-terrain.hub.x)>=.92||Math.abs(unit.z-terrain.hub.z)>=.86);
+      assert.ok(Math.abs(unit.x-terrain.hub.x)>=hallWidth||Math.abs(unit.z-terrain.hub.z)>=hallDepth);
       assert.ok(distance(last,unit)<.03);
     }
     assert.match(g.issue('move',undefined,march,settler),/勘察/);
@@ -569,5 +570,5 @@ test('铺路从队伍脚下延伸到选定地点，跨河经浅滩，竣工后�
   g.tick(a.job.remaining-5e-10);
   assert.equal(a.job,null);
   assert.equal(state.roads[2].progress,1);
-  assert.ok(distance(a,{x:terrain.hub.x,z:terrain.hub.z+1.18})<1e-8);
+  assert.ok(distance(a,{x:terrain.hub.x,z:terrain.hub.z+hallDoor})<1e-8);
 });

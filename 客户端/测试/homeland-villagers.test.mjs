@@ -1,3 +1,4 @@
+import {buildingScale} from '../源码/homeland-dimensions.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
@@ -5,6 +6,7 @@ import {createVillagers,createOutpostVillagers} from '../源码/homeland-village
 import {generateHomeland} from '../源码/homeland-terrain.js';
 import {buildSites} from '../源码/homeland-sites.js';
 import {createFarmer} from '../源码/homeland-farmer.js';
+import {unitScale} from '../源码/homeland-scale.js';
 import {createResidents} from '../源码/homeland-residents.js';
 import {createHomeland} from '../源码/homeland-rules.js';
 
@@ -63,7 +65,7 @@ test('外地聚点分别显示本地男女居民，避开屋舍和军队',()=>{
    assert.ok(Math.hypot(site.x-x,site.z-z)<2);
    assert.ok(land.passable(x,z,true));
    assert.ok(units.every(u=>Math.hypot(u.x-x,u.z-z)>.37));
-   assert.ok(group.userData.objects.every(p=>Math.hypot(p.x-x,p.z-z)>.48));
+   assert.ok(group.userData.objects.every(p=>Math.hypot(p.x-x,p.z-z)>.48*buildingScale));
   }
  }
 });
@@ -110,7 +112,7 @@ test('农耕者站立时脚底着地，行军时提锄，开田时锄刃入土',
  const farmer=createFarmer();
  const bounds=new T.Box3().setFromObject(farmer,true);
  assert.ok(Math.abs(bounds.min.y)<1e-5);
- assert.ok(bounds.max.y>.83&&bounds.max.y<.95);
+ assert.ok(bounds.max.y>.83*unitScale&&bounds.max.y<.95*unitScale);
  const hoe=farmer.getObjectByName('农耕者 · 木柄石锄');
  function blade(time,moving){
   farmer.userData.walk(time,moving,!moving);
@@ -118,6 +120,6 @@ test('农耕者站立时脚底着地，行军时提锄，开田时锄刃入土',
   return new T.Box3().setFromObject(hoe,true).min.y;
  }
  for(let i=0;i<25;i++)assert.ok(blade(i/25,true)>0);
- assert.ok(blade(0,false)>.25);
+ assert.ok(blade(0,false)>.25*unitScale);
  assert.ok(blade(.75,false)<0);
 });

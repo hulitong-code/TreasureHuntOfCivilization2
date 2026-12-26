@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {companyModels} from './company-models.js';
+import {unitScale} from './homeland-scale.js';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const {sin,cos,sqrt,PI}=Math;
@@ -216,6 +217,7 @@ let template;
 export function createFarmer(){
  template??=buildTemplate();
  const model=template.clone(true);
+ model.scale.setScalar(unitScale);
  // 网页近景按需加载带贴图的整身人物。加载中、远景和离线客户端沿用原有动作。
  const fallback=model.children.slice();
  const web=typeof document!=='undefined'&&!!document.documentElement.dataset.models;

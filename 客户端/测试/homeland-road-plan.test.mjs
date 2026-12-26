@@ -1,3 +1,4 @@
+import {hallDoor,villageDoor,houseDoor,houseRadius,roadHalfWidth} from '../源码/homeland-dimensions.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createLocalMarch} from '../源码/homeland-march.js';
@@ -73,10 +74,10 @@ test('路线自动寻找浅滩，折点累计里程严格递增，反向绕行�
 
 test('点聚点院内和门前都落到入口，资源入口仅在近处吸附',()=>{
  const {plan,state,worker}=fixture();
- const entrance=point(state.site.x,state.site.z+1.18),village=state.outposts[0].site;
+ const entrance=point(state.site.x,state.site.z+hallDoor),village=state.outposts[0].site;
  const site=point(5,4),sites=[site,point(5.36,4)];
- for(const [target,end] of [[state.site,entrance],[point(-5.1,-2.67),entrance],
-  [village,point(village.x,village.z+1.36)],[point(5.16,4),site]]){
+ for(const [target,end] of [[state.site,entrance],[point(-5.1,-4+hallDoor+.1),entrance],
+  [village,point(village.x,village.z+villageDoor)],[point(5.16,4),site]]){
   const preview=plan(worker,target,{sites});
   assert.equal(preview.error,'');
   assert.equal(preview.snapped,true);
@@ -95,18 +96,18 @@ test('道路路肩避开居民屋，点屋面和门前都能接路，屋内不�
   assert.equal(road.error,'');
   if(dest.x!==7){
    assert.equal(road.snapped,true);
-   assert.deepEqual(road.goal,point(Math.round(dest.x),1.95));
+   assert.deepEqual(road.goal,point(Math.round(dest.x),1+houseDoor));
   }
   for(let i=1;i<road.path.length;i++){
    const a=road.path[i-1],b=road.path[i],dx=b.x-a.x,dz=b.z-a.z;
    for(const {site} of state.houses){
     const t=Math.max(0,Math.min(1,((site.x-a.x)*dx+(site.z-a.z)*dz)/(dx*dx+dz*dz)));
-    assert.ok(distance(site,point(a.x+dx*t,a.z+dz*t))>=.75+.19-1e-8);
+    assert.ok(distance(site,point(a.x+dx*t,a.z+dz*t))>=houseRadius+roadHalfWidth-1e-8);
    }
   }
  }
  assert.match(plan(point(0,1),point(9,1)).error,/屋外/);
- assert.equal(plan(point(0,1.95),point(9,1)).error,'');
+ assert.equal(plan(point(0,1+houseDoor),point(9,1)).error,'');
 });
 
 test('施工中和完工的路都能汇合、交叉、延伸，不能正向、反向或跨多段重铺',()=>{
@@ -154,7 +155,7 @@ test('两端相同但中途经过指定路点的旧路，不妨碍再铺一条�
  }
 });
 
-test('苇湾西侧勘察前即可铺路，远处路点与普通劳作队行军路线一致',()=>{
+test('苇湾西侧勘察前即可铺路，远处路点按路肩宽度避让建筑',()=>{
  const land=generateHomeland('大河向东流'),march=createLocalMarch(land,land.ground);
  const state={trail:0,moved:0,founded:true,site:land.hub,roads:[]};
  const worker={x:land.hub.x+1.02,z:.13,id:6},west=point(-8.5,1.05);
@@ -170,5 +171,6 @@ test('苇湾西侧勘察前即可铺路，远处路点与普通劳作队行军�
  assert.equal(road.error,'');
  assert.ok(road.length>120);
  assert.equal(march.send(worker,goal.x,goal.z,state),'');
- assert.deepEqual(worker.path,road.path.slice(1).map(({x,z})=>point(x,z)));
+ assert.deepEqual(worker.path.at(-1),road.goal);
+ assert.deepEqual(march.query(worker,goal.x,goal.z,state,roadHalfWidth).path,road.path.slice(1).map(({x,z})=>point(x,z)));
 });

@@ -1,3 +1,5 @@
+import {villageRadius} from './homeland-dimensions.js';
+
 // 迁出前的选择只保存在界面里。装载、返乡、定居都交给同一套人口规则核算。
 const sexes=[['men','男'],['women','女']];
 const write=(el,str)=>{if(el.textContent!==String(str))el.textContent=str};
@@ -150,7 +152,7 @@ export function bindMigration(root,read,refresh,inform){
   if(recommendation?.unit===u){
    const at=camp.screen(recommendation.p,.04);
    ctx.save();ctx.lineWidth=2.5;ctx.strokeStyle='#ffda86';ctx.fillStyle='#f1b53744';
-   ctx.beginPath();ctx.ellipse(at.x,at.y,1.35*at.scale,1.35*at.scale*camp.view.depth,0,0,Math.PI*2);
+   ctx.beginPath();ctx.ellipse(at.x,at.y,villageRadius*at.scale,villageRadius*at.scale*camp.view.depth,0,0,Math.PI*2);
    ctx.stroke();ctx.fill();
    ctx.textAlign='center';ctx.font='bold 15px sans-serif';
    ctx.fillStyle='#162924ee';ctx.fillRect(at.x-43,at.y-14,86,28);
@@ -159,14 +161,14 @@ export function bindMigration(root,read,refresh,inform){
   if(!pointer||root.classList.contains('camp-drag'))return;
   if(!document.elementFromPoint(pointer.x,pointer.y)?.matches('#camp-map'))return;
   const p=camp.unproject(pointer.x,pointer.y);
-  if(recommendation?.unit===u&&Math.hypot(p.x-recommendation.p.x,p.z-recommendation.p.z)<1.4)return;
+  if(recommendation?.unit===u&&Math.hypot(p.x-recommendation.p.x,p.z-recommendation.p.z)<villageRadius+.05)return;
   if(!chart.explored(p))return;
   const site=game.settlementSite(u,p);
   if(!site||!chart.explored(site))return;
   const error=game.settleReason(u,p),at=camp.screen(site,.03);
   const message=error||window.campBindings.text('march')+'前往 · '+(site.custom?'适合定居':'可入驻村落');
   ctx.save();
-  ctx.beginPath();ctx.ellipse(at.x,at.y,1.35*at.scale,1.35*at.scale*camp.view.depth,0,0,2*Math.PI);
+  ctx.beginPath();ctx.ellipse(at.x,at.y,villageRadius*at.scale,villageRadius*at.scale*camp.view.depth,0,0,2*Math.PI);
   ctx.lineWidth=1.6;ctx.strokeStyle=error?'#ec9674':'#edd18d';ctx.setLineDash([7,4]);ctx.stroke();
   ctx.font='bold 13px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
   const w=ctx.measureText(message).width+20;
